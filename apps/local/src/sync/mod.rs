@@ -3,6 +3,9 @@
 //! operation id and body. No local or cloud deletions are inferred.
 mod import;
 mod placements;
+mod progress;
+pub(crate) use progress::{read as progress_snapshot, Progress};
+use progress::{Stage, Transfer};
 mod queue;
 use crate::{
     account::{cloud, Active, Device},
@@ -32,6 +35,7 @@ struct Manifest {
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary {
+    online: bool,
     uploaded: usize,
     downloaded: usize,
     skipped: usize,
@@ -66,7 +70,12 @@ fn prioritize(pulls: impl Iterator<Item = (Entry, bool)>) -> impl Iterator<Item 
     writes.into_iter().chain(others)
 }
 
-async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
+async fn transfer(
+    a: &Active,
+    d: &Device,
+    client: &Client,
+    updates: &Transfer<'_>,
+) -> Result<Summary> {
     let audience = a.audience();
     let enabled = local(a, move |db| {
         let s = Store::authorized(db, "personal")?.for_session(audience);
@@ -74,14 +83,10 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
         Ok(s.require("device.sync").is_ok())
     })
     .await?;
-    let identity = cloud::request(client, Some(d), Method::GET, "/current", None).await?;
-    if identity["account"] != d.account
-        || identity["id"] != d.id
-        || identity["personal"] != d.personal
-    {
-        return Err(Error::Revoked);
-    }
-    let mut result = Summary::default();
+    let mut result = Summary {
+        online: cloud::current(client, d).await?,
+        ..Default::default()
+    };
     if !d.personal {
         result.last_sync = now();
         return Ok(result);
@@ -91,7 +96,9 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
     }
     let mut conflicts = BTreeSet::new();
     let writes = local(a, queue::dirty).await?;
-    for (kind, key) in writes {
+    let total = writes.len();
+    for (i, (kind, key)) in writes.into_iter().enumerate() {
+        updates.publish(Stage::Upload, i, total, &result);
         let delivery = match local(a, move |db| queue::stage(db, kind, key)).await {
             Ok(v) => v,
             Err(Error::Missing | Error::Conflict) => {
@@ -162,6 +169,7 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
             Err(e) => return Err(e),
         }
     }
+    updates.publish(Stage::Comparing, 0, 0, &result);
     let index: Manifest =
         serde_json::from_value(cloud::request(client, Some(d), Method::GET, "/sync", None).await?)?;
     let pull = local(a, move |db| {
@@ -183,11 +191,15 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
     // and rejected writes before importing their clean siblings. Otherwise a
     // sibling that sorts first by UUID still sees an unconfirmed local edit
     // and must skip its download. Preserve manifest order within each group.
+    let total = pull.len();
     let pulls = pull.into_iter().map(|item| {
         let conflict = conflicts.contains(&(item.kind.clone(), item.id.clone()));
         (item, conflict)
     });
-    for (item, conflict) in prioritize(pulls) {
+    // At each boundary the previous transaction is committed. Skipped
+    // items count as processed, but never as material available locally.
+    for (i, (item, conflict)) in prioritize(pulls).enumerate() {
+        updates.publish(Stage::Download, i, total, &result);
         let body = json!({"kind":item.kind,"id":item.id});
         let data =
             match cloud::request(client, Some(d), Method::POST, "/sync/read", Some(&body)).await {
@@ -229,8 +241,11 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
             Err(e) => return Err(e),
         }
     }
+    updates.publish(Stage::Favorites, 0, 0, &result);
     let changes = local(a, move |db| import::favorites(db, &index.favorites)).await?;
-    for (id, favorite) in changes {
+    let total = changes.len();
+    for (i, (id, favorite)) in changes.into_iter().enumerate() {
+        updates.publish(Stage::Favorites, i, total, &result);
         let request = json!({"id":id,"favorite":favorite});
         match cloud::request(
             client,
@@ -249,6 +264,7 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
             Err(e) => return Err(e),
         }
     }
+    updates.publish(Stage::Finishing, 0, 0, &result);
     result.pending = local(a, |db| Ok(queue::dirty(db)?.len())).await?;
     result.copies = local(a, import::copies).await?;
     result.last_sync = now();
@@ -261,8 +277,9 @@ pub async fn synchronize(
     let _lock = app.accounts.transfers.lock().await;
     app.accounts.unchanged(&a)?;
     let d = a.device.as_ref().ok_or(Error::Forbidden)?;
+    let updates = a.progress.begin();
     match if d.valid() {
-        transfer(&a, d, &cloud::client()?).await
+        transfer(&a, d, &cloud::client()?, &updates).await
     } else {
         Err(Error::Revoked)
     } {

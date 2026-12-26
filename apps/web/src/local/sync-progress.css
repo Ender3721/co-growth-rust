@@ -1,0 +1,24 @@
+.lc-transfer {display:grid;gap:10px;min-width:0;color:var(--ink);font-size:14px;line-height:1.55}
+.lc-entry-page .lc-transfer{margin:0 0 25px}
+.lc-transfer-phase {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.lc-transfer-phase strong {font-size:13px;color:var(--teal);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lc-transfer progress {appearance:none;display:block;width:100%;height:7px;border:none;border-radius:8px;overflow:hidden;color:var(--teal);background:#dfebe7;accent-color:var(--teal)}
+.lc-transfer progress::-webkit-progress-bar {background:#dfebe7;border-radius:8px}
+.lc-transfer progress::-webkit-progress-value {background:var(--teal);border-radius:8px;transition:width .22s ease}
+.lc-transfer progress::-moz-progress-bar {background:var(--teal)}
+.lc-transfer progress:indeterminate {background:linear-gradient(100deg,#dfebe7 20%,#8bc6b9 35%,#dfebe7 60%) 100% 0/260% 100%;animation:lc-transfer-flow 1.7s linear infinite}
+.lc-transfer progress:indeterminate::-webkit-progress-bar{background:transparent}
+.lc-transfer p {margin:0;color:var(--muted);font-size:13px}
+@keyframes lc-transfer-flow {to{background-position:-60% 0}}
+@media(prefers-reduced-motion:reduce){.lc-transfer progress:indeterminate{animation:none}.lc-transfer progress::-webkit-progress-value{transition:none}}
+.lc-entry-page .lc-transfer+.lc-choice-login{margin-top:0}
+.lc-transfer-compact {gap:4px}
+.lc-transfer-compact progress{height:4px}
+.lc-transfer-compact .lc-transfer-phase,.lc-transfer-compact strong {font-size:12px}
+.lc-background-transfer{box-sizing:border-box;border-bottom:1px solid var(--line);padding:8px clamp(14px,2vw,32px);background:var(--paper)}
+.lc-background-transfer .lc-transfer-compact {display:flex;gap:12px;align-items:center;justify-content:center}
+.lc-background-transfer .lc-transfer-phase {flex:none}
+.lc-background-transfer progress {max-width:240px;min-width:32px}
+.lc-canvas-transfer {position:absolute;z-index:22;top:10px;left:50%;transform:translateX(-50%);width:min(240px,50%);padding:7px 12px;border-radius:7px;background:var(--paper);box-shadow:0 1px 5px #12392e19;border:1px solid var(--line);pointer-events:none}
+.lc-account .lc-transfer{margin:12px 0}
+.lc-device .lc-online-tag,.lc-account .lc-online-tag{font-size:12px;font-weight:500;color:var(--teal)}

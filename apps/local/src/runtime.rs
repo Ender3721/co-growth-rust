@@ -51,31 +51,46 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             |r| r.get(0),
         )?)
     };
-    if !exists("runtime_settings_v3")? {
-        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v3(
+    if !exists("runtime_settings_v4")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v4(
           scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
         );")?;
-        if schema == 1 {
+        let has_projects = exists("runtime_settings_v3")?;
+        if has_projects {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v3
+                "INSERT INTO module_host.runtime_settings_v4
+                SELECT * FROM module_host.runtime_settings_v3 WHERE scope='@device';",
+            )?;
+        } else if schema == 1 {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v4
                 SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
             )?;
         } else {
             if exists("runtime_settings")? {
                 tx.execute_batch(
-                    "INSERT INTO module_host.runtime_settings_v3
+                    "INSERT INTO module_host.runtime_settings_v4
                     SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
                 )?;
             }
-            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v3
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v4
                 SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
         }
         let defaults = catalog().defaults();
         let mut saved = read(&tx, DEVICE, defaults.clone())?;
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
-                let mut added = vec!["projects.index", "projects.ui"];
-                if schema == 0 {
+                let mut added = vec![
+                    "online.gateway",
+                    "friends.chat",
+                    "knowledge.qa",
+                    "trace.square",
+                    "recycle.cloud",
+                ];
+                if !has_projects {
+                    added.extend(["projects.index", "projects.ui"]);
+                }
+                if !has_projects && schema == 0 {
                     added.extend([
                         "home.start",
                         "home.timeline",
@@ -102,7 +117,7 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v3 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v4 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -160,7 +175,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v3"
+        "module_host.runtime_settings_v4"
     } else {
         "main.runtime_settings"
     })

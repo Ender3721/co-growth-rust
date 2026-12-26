@@ -42,11 +42,11 @@ export function QuickStart({repo,views,detail,enabled,connected,page,createCanva
   useEffect(()=>{
     if(!expanded.cards||!showStars)return;
     const ctrl=new AbortController();
-    load(undefined);report(false);
+    report(false);
     void repo.recentStars(ctrl.signal).then(items=>{if(!ctrl.signal.aborted)load(items);})
       .catch(()=>{if(!ctrl.signal.aborted)report(true);});
     return ()=>ctrl.abort();
-  },[expanded.cards,showStars,repo]);
+  },[expanded.cards,showStars,repo,views]);
   return <section className="dashboard-quick" aria-labelledby="dashboard-quick-title">
     <div className="lc-quick-heading">
       <h2 id="dashboard-quick-title">快速开始</h2>

@@ -2,6 +2,7 @@ import {ArrowUpRight,Cloud,HardDrive,LoaderCircle} from "lucide-react";
 import {useAccount} from "./useAccount";
 import {Workbench} from "./Workbench";
 import {Brand} from "./Brand";
+import {SyncProgress} from "./SyncProgress";
 import "./account.css";
 
 export function LocalApp(){
@@ -36,8 +37,12 @@ export function LocalApp(){
         <a className="primary-button lc-choice-login lc-connect" href={a.pair.url} rel="noopener noreferrer" target="_blank">打开网页登录 <ArrowUpRight size={17}/></a>
         <button className="lc-plain" onClick={()=>void a.cancel()} disabled={a.busy}>取消登录</button>
       </>:a.page==="locked"?<button className="secondary-button lc-choice-login" onClick={()=>location.reload()}>重试连接</button>:<>
-        <LoaderCircle className="lc-loading" size={21}/>
-        {a.page==="initial"&&<button className="lc-plain" onClick={a.skip}>先使用本机内容</button>}
+        {a.page==="initial"&&a.device?.personal?<><SyncProgress progress={a.progress}/>
+          <button type="button" className="primary-button lc-choice-login" onClick={a.skip}><HardDrive size={17}/>
+            {a.progress?.downloaded?"查看已同步内容":"先进入工作台"}</button>
+          <p className="lc-hint">同步会在后台继续，不影响已保存的内容。</p>
+        </>:<><LoaderCircle className="lc-loading" size={21}/>
+          {a.page==="initial"&&<button className="lc-plain" onClick={a.skip}>先使用本机内容</button>}</>}
       </>}
       {a.notice&&a.page!=="locked"&&<p className="lc-entry-note" role="status">{a.notice}</p>}
     </section>

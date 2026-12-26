@@ -19,6 +19,7 @@ fn approval(url: &Url) -> bool {
     let prefix = format!("{}/#connect-device/", cloud::site());
     url.as_str()
         .strip_prefix(&prefix)
+        .map(|id| id.strip_suffix("/online").unwrap_or(id))
         .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
@@ -138,7 +139,10 @@ mod tests {
     fn only_device_authorization_may_leave_the_window() {
         let valid = format!("{}/#connect-device/{}", cloud::site(), "a".repeat(32));
         assert!(approval(&valid.parse().unwrap()));
+        assert!(approval(&format!("{valid}/online").parse().unwrap()));
         for denied in [
+            format!("{valid}/online/extra"),
+            format!("{valid}/online?extra"),
             format!("{valid}/"),
             format!("{valid}?extra"),
             valid.replace("/#", "/other#"),

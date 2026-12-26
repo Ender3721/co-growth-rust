@@ -113,6 +113,7 @@ fn windows_user_roundtrip() {
         name: "本机登录".into(),
         until: 123456,
         personal: true,
+        online: true,
         token: format!("dv1.{}", "Q".repeat(43)),
     };
     save(dir.path(), &d).unwrap();

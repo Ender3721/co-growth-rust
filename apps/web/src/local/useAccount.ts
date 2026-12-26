@@ -2,10 +2,12 @@ import {useEffect,useRef,useState} from "react";
 import {api,post,session} from "../api";
 import {failure} from "./repository";
 
-export type Device={id:string;account:string;name:string;personal:boolean;until:number;resumable:boolean};
+export type Device={id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
 type Identity={session?:string;device:Device|null;revoked?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
-type Report={uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
+export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
+  completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
+type Report={online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
 type Page="opening"|"welcome"|"authorizing"|"initial"|"work"|"locked";
@@ -25,11 +27,46 @@ export function useAccount(){
     tell("暂时连不上云端。内容保存在本机，联网后会重试。");
   }
   const [syncing,setSyncing]=useState(false);
+  const [progress,observe]=useState<TransferProgress>();
+  const [libraryRevision,refreshLibrary]=useState(0);
+  const [onlineAccess,allowOnline]=useState(false);
+  const early=useRef(false);
+  // An owner may change the online grant while a long first download is in progress.
+  const grantVersion=useRef(0),syncGrant=useRef(0);
+  const probe=useRef<AbortController|undefined>(undefined);
+  const [checkingOnline,checking]=useState(false);
+  const [reviewUrl,review]=useState("");
+  useEffect(()=>()=>probe.current?.abort(),[]);
+  // Poll the loopback process only during this account's personal sync.
+  // A new identity, completion or cancellation invalidates pending reads.
+  useEffect(()=>{
+    if(!device?.personal||!syncing)return;
+    const controller=new AbortController();
+    let last=0,timer=0;
+    const poll=async()=>{
+      try{
+        const value=await api<TransferProgress|null>("/session/sync/progress",{signal:controller.signal,cache:"no-store"});
+        if(controller.signal.aborted||!value)return;
+        observe(value);
+        if(value.online!=null){
+          if(syncGrant.current===grantVersion.current)allowOnline(value.online);
+          if(!disconnected.current)setOffline(false);
+        }
+        if(value.downloaded>last){last=value.downloaded;refreshLibrary(n=>n+1);}
+      }catch{/* The authoritative transfer reports any failure. */}
+      finally{if(!controller.signal.aborted)timer=window.setTimeout(poll,650);}
+    };
+    void poll();
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[device?.id,device?.personal,syncing]);
   const paused=useRef(false);
   const flight=useRef(false),repeat=useRef(false),polling=useRef(false);
   const guest=()=>{sessionStorage.setItem(direct,"1");tell("");show("work");};
   function apply(value:Identity){
     if(value.session)session.token=value.session;
+    early.current=false;probe.current?.abort();grantVersion.current++;
+    review("");checking(false);
+    observe(undefined);refreshLibrary(0);allowOnline(!!value.device?.online);
     setDevice(value.device);
     setOffline(Boolean(value.device)&&!navigator.onLine);
     disconnected.current=!navigator.onLine;
@@ -51,7 +88,8 @@ export function useAccount(){
     if(flight.current){repeat.current=true;return false;}
     flight.current=true;paused.current=false;
     repeat.current=false;
-    setSyncing(true);tell("");
+    syncGrant.current=grantVersion.current;
+    observe(undefined);setSyncing(true);tell("");
     try{
       const value=await post<Report|Identity>("/session/sync");
       if("device" in value){
@@ -62,10 +100,14 @@ export function useAccount(){
       if(manual)disconnected.current=false;
       if(disconnected.current){lost();return false;}
       setOffline(false);
-      record(value);
-      if(!initial&&(value.downloaded||value.conflicts.length))mark(true);
+      record(value);if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
+      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||manual)){
+        if(value.downloaded||value.conflicts.length)mark(true);
+        refreshLibrary(n=>n+1);
+      }
       return true;
     }catch(error){
+      if(device?.personal&&(!initial||early.current))refreshLibrary(n=>n+1);
       const status=(error as {status?:number}).status;
       if(status===409)paused.current=true;
       if(status===403){locked();return false;}
@@ -74,7 +116,7 @@ export function useAccount(){
       return false;
     }finally{
       flight.current=false;
-      setSyncing(false);
+      setSyncing(false);observe(undefined);
       if(initial)show(page=>page==="initial"?"work":page);
     }
   }
@@ -167,6 +209,31 @@ export function useAccount(){
       clearInterval(retry);clearTimeout(timer);
     };
   },[device,page,notice,report,syncing,offline,busy]);
+  async function checkOnline(){
+    if(!device||disconnected.current||checkingOnline||busy)return;
+    probe.current?.abort();
+    const controller=new AbortController();
+    probe.current=controller;
+    checking(true);
+    try{
+      const value=await api<{online:boolean;url:string}>("/session/online",{signal:controller.signal});
+      if(controller.signal.aborted)return;
+      grantVersion.current++;
+      allowOnline(value.online);review(value.url);setOffline(false);
+      if(offline)tell("");
+    }catch(error){
+      if(controller.signal.aborted)return;
+      onlineError(error);
+    }finally{if(!controller.signal.aborted)checking(false);}
+  }
+  function onlineError(error:unknown){
+    const status=(error as {status?:number}).status;
+    if(status===412){grantVersion.current++;allowOnline(false);}
+    else if(status===401)void refresh(false,true);
+    else if(status===403)locked();
+    else if(status===503||!status)lost();
+    else tell(failure(error));
+  }
   async function logout(){
     if(busy||flight.current)return;
     wait(true);
@@ -180,7 +247,7 @@ export function useAccount(){
   const summary=notice||(syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
     [time(report.lastSync)+" 已同步","上传 "+report.uploaded,"下载 "+report.downloaded,
       report.pending?"待上传 "+report.pending:"",report.skipped?"暂未同步 "+report.skipped:""].filter(Boolean).join(" · "):"");
-  return {page,device,pair,notice,summary,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),
-    guest,login,cancel,logout,sync:()=>refresh(false,true),skip:()=>show("work")};
+  return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),
+    guest,login,cancel,logout,sync:()=>refresh(false,true),skip:()=>{early.current=true;show("work");}};
 }
 export type AccountControls=ReturnType<typeof useAccount>;

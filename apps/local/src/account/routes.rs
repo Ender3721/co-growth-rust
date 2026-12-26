@@ -38,7 +38,7 @@ async fn start(State(app): State<App>, Extension(a): Extension<Active>) -> Reply
     } else {
         "Linux"
     };
-    let body = json!({"platform":platform});
+    let body = json!({"platform":platform,"online":true});
     let value =
         cloud::request(&cloud::client()?, None, Method::POST, "/start", Some(&body)).await?;
     let text = |k: &str| {
@@ -145,4 +145,8 @@ pub fn routes() -> Router<App> {
         .route("/api/session/poll", post(poll))
         .route("/api/session/logout", post(logout))
         .route("/api/session/sync", post(crate::sync::synchronize))
+        .route(
+            "/api/session/sync/progress",
+            get(crate::sync::progress_snapshot),
+        )
 }

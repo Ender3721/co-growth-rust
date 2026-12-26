@@ -27,6 +27,7 @@ pub enum Error {
     Unavailable,
     Limited,
     Revoked,
+    OnlineConsent,
     Rule(&'static str),
 }
 impl From<rusqlite::Error> for Error {

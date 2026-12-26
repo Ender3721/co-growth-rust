@@ -35,16 +35,42 @@ fn login_limits_runtime_and_offline_ui_never_rewrites_wires() {
     runtime::attach(&db, home.path()).unwrap();
     let view = |db: &Connection, audience| store(db).for_session(audience).runtime().unwrap();
     let guest = view(&db, Guest);
-    for id in ["device.sync", "ai.hosted"] {
+    for id in [
+        "device.sync",
+        "ai.hosted",
+        "online.gateway",
+        "friends.chat",
+        "knowledge.qa",
+        "trace.square",
+        "recycle.cloud",
+    ] {
         assert!(!guest.to_string().contains(id));
     }
     assert_eq!(guest["network"], json!([]));
     assert_eq!(guest["hideOffline"], false);
     assert_eq!(guest["report"]["bound"]["model"], json!(["ai.local"]));
-    assert_eq!(view(&db, Account)["network"], json!(["ai.hosted"]));
+    assert_eq!(
+        view(&db, Account)["network"],
+        json!([
+            "ai.hosted",
+            "friends.chat",
+            "knowledge.qa",
+            "online.gateway",
+            "recycle.cloud",
+            "trace.square"
+        ])
+    );
     assert_eq!(
         view(&db, Personal)["network"],
-        json!(["ai.hosted", "device.sync"])
+        json!([
+            "ai.hosted",
+            "device.sync",
+            "friends.chat",
+            "knowledge.qa",
+            "online.gateway",
+            "recycle.cloud",
+            "trace.square"
+        ])
     );
     let mut cloud =
         json!({"revision":0,"operation":{"op":"connect","slot":"model","id":"ai.hosted"}});
@@ -59,7 +85,16 @@ fn login_limits_runtime_and_offline_ui_never_rewrites_wires() {
     let signed = runtime_change(&mut db, cloud).unwrap();
     assert_eq!(
         signed["network"],
-        json!(["ai.explain", "ai.hosted", "device.sync"])
+        json!([
+            "ai.explain",
+            "ai.hosted",
+            "device.sync",
+            "friends.chat",
+            "knowledge.qa",
+            "online.gateway",
+            "recycle.cloud",
+            "trace.square"
+        ])
     );
     assert!(signed["enabled"]
         .as_array()
@@ -88,6 +123,72 @@ fn login_limits_runtime_and_offline_ui_never_rewrites_wires() {
     assert_eq!(restored["revision"], expected["revision"]);
     assert_eq!(restored["device"], expected["device"]);
 }
+#[test]
+fn version_three_profiles_gain_online_features_once_without_rewiring_or_overwriting_undo() {
+    use crate::runtime;
+    let home = tempfile::tempdir().unwrap();
+    let mut old = runtime::catalog().defaults();
+    let online = [
+        "online.gateway",
+        "friends.chat",
+        "knowledge.qa",
+        "trace.square",
+        "recycle.cloud",
+    ];
+    old.installed.retain(|id, _| !online.contains(&id.as_str()));
+    old.links
+        .retain(|slot, _| !online.contains(&runtime::catalog().slots[slot].consumer.as_str()));
+    old.links.remove("projectStars");
+    let undo = serde_json::to_string(&old).unwrap();
+    old.installed.insert("study.practice".into(), false);
+    let original = serde_json::to_string(&old).unwrap();
+    let device = Connection::open(home.path().join("modules.sqlite3")).unwrap();
+    device.execute_batch("CREATE TABLE runtime_settings_v3(scope TEXT PRIMARY KEY, revision INTEGER, current TEXT, previous TEXT);").unwrap();
+    device
+        .execute(
+            "INSERT INTO runtime_settings_v3 VALUES('@device',3,?1,?2)",
+            [&original, &undo],
+        )
+        .unwrap();
+    drop(device);
+
+    let mut db = db::open(&home.path().join("library.sqlite3")).unwrap();
+    runtime::attach(&db, home.path()).unwrap();
+    let state = store(&db).runtime().unwrap();
+    assert_eq!(state["revision"], 3);
+    assert_eq!(state["undo"], true);
+    assert!(!state["report"]["bound"]
+        .get("projectStars")
+        .is_some_and(|v| v.as_array().is_some_and(|items| !items.is_empty())));
+    assert!(store(&db).require("study.practice").is_err());
+    for id in online {
+        store(&db).require(id).unwrap();
+    }
+    change(&mut db, json!({"undo":"device"}));
+    store(&db).require("study.practice").unwrap();
+    store(&db).require("friends.chat").unwrap();
+    change(&mut db, json!({"op":"uninstall","id":"friends.chat"}));
+    change(
+        &mut db,
+        json!({"op":"disconnect","slot":"tracesOnline","id":"online.gateway"}),
+    );
+    drop(db);
+
+    let db = db::open(&home.path().join("other.sqlite3")).unwrap();
+    runtime::attach(&db, home.path()).unwrap();
+    assert!(store(&db).require("friends.chat").is_err());
+    assert!(store(&db).require("trace.square").is_err());
+    store(&db).require("knowledge.qa").unwrap();
+    let preserved: String = db
+        .query_row(
+            "SELECT current FROM module_host.runtime_settings_v3",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(preserved, original);
+}
+
 #[test]
 fn first_change_is_reversible_and_old_preview_cannot_modify_new_config() {
     let mut db = db::open(":memory:".as_ref()).unwrap();

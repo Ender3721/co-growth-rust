@@ -1,9 +1,10 @@
 import {useEffect,useState,type ReactNode} from "react";
-import {ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
+import {Footprints,MessageCircleMore,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
 import type {ObjectKind,SpaceObject} from "@co-growth/contracts/graph";
 import {CanvasIcon,CardIcon,LinkedGraphIcon} from "../ConceptIcons";
 import {SidebarResizeHandle} from "../SidebarResizeHandle";
-import {WorkbenchNavigation,OfflineLabel} from "../workbench-ui";
+import {onlineModules,onlinePanel,names,type OnlinePanel} from "./online/features";
+import {WorkbenchNavigation,OfflineLabel,type Availability} from "../workbench-ui";
 import {Brand} from "./Brand";
 import {PersonalActivityHeatmap} from "../PersonalActivityHeatmap";
 import {PersonalPlans} from "../PersonalPlans";
@@ -13,12 +14,13 @@ import {failure,type Catalog,type Filter,type Repository,type View} from "./repo
 import "./home.css";
 
 export const localSidebarWidth=234;
-export type Panel="library"|"settings"|"canvases"|"tools"|"study"|"generate"|"explain";
+export type Panel=OnlinePanel|"library"|"settings"|"canvases"|"tools"|"study"|"generate"|"explain";
 const labels={card:"卡片",canvas:"画布",graph:"联图",favorites:"收藏"};
 const icons={canvas:CanvasIcon,card:CardIcon,graph:LinkedGraphIcon};
 const kinds=["canvas","graph","card"] as const;
 type Props={
   repo:Repository; catalog:Catalog; current?:View; space:string; panel?:Panel; filter:Filter;
+  transfer?:ReactNode; moduleState:(id:string)=>Availability;
   wide:boolean; collapsed:boolean; width:number; resize:(n:number)=>void; collapse:(v:boolean)=>void;
   busy:boolean; enabled:(k:string)=>boolean; offline:boolean; explainVisible:boolean; account?:string; children?:ReactNode;
   detail?:CanvasDetail; connected:(slot:string)=>boolean;
@@ -110,6 +112,16 @@ export function WorkHome(props:Props){
   const canRead=enabled("object.operations"),canEdit=enabled("canvas.workspace");
   const tools=canEdit&&(props.explainVisible||enabled("graph.generate"));
   const active=panel==="library"?filter:panel==="generate"||panel==="explain"?"tools":panel;
+  function online(id:OnlinePanel,icon:ReactNode){
+    const state=props.moduleState(onlineModules[id]);
+    if(state==="hidden")return null;
+    const disabled=state==="offline",label=names[id];
+    return <button type="button" className={"nav-button"+(panel===id?" active":"")} aria-label={label}
+      title={label+(disabled?" · 离线":"")} aria-current={panel===id?"page":undefined}
+      disabled={disabled} onClick={()=>{menu(false);page(id);}}>
+      {icon}<span>{label}</span>{disabled&&<OfflineLabel/>}
+    </button>;
+  }
   function nav(label:string,icon:ReactNode,id?:Panel,kind?:Filter,badge?:number){
     const selected=active===(kind??id);
     return <button className={selected?"nav-button active":"nav-button"} aria-label={label} title={label}
@@ -128,15 +140,17 @@ export function WorkHome(props:Props){
       <WorkbenchNavigation label="主导航" items={{
         home:<div className="nav-group" role="group" aria-label="核心空间">
           {nav("首页",<LayoutDashboard size={18}/>)}
+          {online("friends",<MessageCircleMore size={18}/>)}
           {nav("空间",<UsersRound size={18}/>,"canvases",undefined,catalog.spaces.length)}
         </div>,
         content:<div className="nav-group nav-primary-sections" role="group" aria-label="内容导航">
           {kinds.filter(k=>canRead||k==="canvas"&&canEdit).map(k=>{const Icon=icons[k];
             return <div className="nav-primary-section" key={k}>{nav(labels[k],<Icon size={18}/>,canRead?"library":"canvases",canRead?k:undefined,catalog.counts?.[k])}</div>;})}
         </div>,
-        study:enabled("study.session")&&<div className="nav-group">{nav("交互学习",<BrainCircuit size={18}/>,"study")}</div>,
+        study:<div className="nav-group">{enabled("study.session")&&nav("交互学习",<BrainCircuit size={18}/>,"study")}
+          {online("knowledge-qa",<Sparkles size={18}/>)}</div>,
         tools:tools&&nav("其他功能",<Lightbulb size={18}/>,"tools"),
-        traces:null,recycle:null
+        traces:online("traces",<Footprints size={18}/>),recycle:online("recycle",<Trash2 size={18}/>)
       }}/>
       <div className="sidebar-footer">{nav("设置",<Settings size={18}/>,"settings")}</div>
       {!collapsed&&<SidebarResizeHandle width={width} resetWidth={localSidebarWidth} onChange={resize}/>}
@@ -145,10 +159,11 @@ export function WorkHome(props:Props){
       <header className="topbar">
         <button className="icon-button menu-button" aria-label="打开导航" onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
         <LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>
-        <button className="lc-device" data-offline={props.offline} title="账号设置" onClick={()=>page("settings")}><span>{account||"本地版"}</span>{props.offline&&<OfflineLabel/>}</button>
+        <button className="lc-device" data-offline={props.offline} title="账号设置" onClick={()=>page("settings")}><span>{account||"本地版"}</span>{props.offline?<OfflineLabel/>:account&&<small className="lc-online-tag">在线</small>}</button>
       </header>
+      {props.transfer&&<div className="lc-background-transfer">{props.transfer}</div>}
       <div className="content-stage">
-        {(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
+        {!onlinePanel(panel)&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
           <UsersRound size={18}/><select data-personal={space==="personal"} aria-label="切换工作空间" value={space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
             {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?(account?account+"的个人空间":"个人空间")+" · 个人":s.title+" · 本机"}</option>)}

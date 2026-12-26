@@ -21,6 +21,9 @@ import {Study} from "./Study";
 import {Explain,type Snippet} from "./Explain";
 import {assemble,type Proposal} from "./draft";
 import type {AccountControls} from "./useAccount";
+import {SyncProgress} from "./SyncProgress";
+import {onlinePanel,onlineModules,names,panelFor} from "./online/features";
+import {OnlineSection} from "./online";
 import {AccountSettings} from "./AccountSettings";
 import {Header} from "./Header";
 import {FocusHeader} from "./FocusHeader";
@@ -30,7 +33,7 @@ import {WorkHome,localSidebarWidth,type Panel} from "./WorkHome";
 import {Brand} from "./Brand";
 import {clampSidebarWidth,SIDEBAR_COUNTS_WIDTH} from "../SidebarResizeHandle";
 import type {Filter} from "./repository";
-const labels={library:"对象库",settings:"基础设置",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
+const labels={...names,library:"对象库",settings:"基础设置",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
 const unavailableHere=new Set(["canvas.agents","guide.ai","canvas.fast","canvas.growth","canvas.generation","card.auto-title"]);
 function Construction(props:Parameters<typeof Builder>[0]){
   const ref=useRef<HTMLDialogElement>(null);
@@ -86,6 +89,7 @@ export function Workbench({account}:{account:AccountControls}){
   const [layout,style]=useState(loadLayout);
   const [catalog,list]=useState<Catalog>();
   const [runtime,configure]=useState<Runtime>();
+  const [savingVisibility,saveVisibility]=useState(false);
   const [build,construct]=useState<string>();
   const [access,connect]=useState<CanvasAccess|null>(null);
   const [snippet,selectText]=useState<Snippet>({term:"",context:""});
@@ -152,7 +156,7 @@ export function Workbench({account}:{account:AccountControls}){
     change(target);configure(config);list(data);accept(next);locate(node);mount(prev=>prev+1);preserve(undefined);
     pending.current=null;showGuide(0);close();
     if(open&&config.enabled.includes("object.operations")){filterBy(targetObject?.kind??"card");choose(targetObject?.id??open);setPanel("library");}
-    else if(!found&&config.enabled.includes("canvas.workspace")){filterBy("canvas");setPanel("library");}
+    else if(!found&&!account.device?.personal&&config.enabled.includes("canvas.workspace")){filterBy("canvas");setPanel("library");}
     document.title=(next?.canvas.title||"本地工作台")+" · Co-Growth";
   },[profile]);
   function handle(e:unknown){
@@ -175,6 +179,27 @@ export function Workbench({account}:{account:AccountControls}){
       if(target)history.replaceState(null,"",location.pathname);
     },false);
   },[locked,load]);
+  // A background import may finish while the user edits. Only refresh the
+  // browsing lists. Never remount the editor or replace an open draft.
+  const displayed=useRef(0);
+  useEffect(()=>{
+    const rev=account.libraryRevision;
+    if(!rev||rev<=displayed.current||!account.device?.personal||!catalog||space!=="personal"||locked||busy||editor||build)return;
+    const token=serial.current;
+    let stale=false;
+    void repo.catalog().then(next=>{
+      if(stale||token!==serial.current)return;
+      displayed.current=rev;list(next);refreshProjects(n=>n+1);
+      if(!live.current&&next.views.length&&enabled("canvas.library")){
+        const first=next.views[0];
+        void repo.read(first.id).then(value=>{
+          if(!stale&&token===serial.current&&!live.current)accept(value);
+        }).catch(e=>{if(!stale&&token===serial.current)handle(e);});
+      }
+      if(!account.syncing)account.loaded();
+    }).catch(e=>{if(!stale&&token===serial.current)handle(e);});
+    return ()=>{stale=true;};
+  },[account.libraryRevision,account.device?.id,!!catalog,space,repo,editor,locked,busy,build]);
   const save=useCallback(async(draft:CanvasDraft)=>{
     const view=live.current?.canvas.id;
     if(!view)return;
@@ -250,6 +275,20 @@ export function Workbench({account}:{account:AccountControls}){
       if(stored){mount(n=>n+1);locate(focus);close();screen(true);}
     });
   }
+  async function chooseProvider(id:"ai.local"|"ai.hosted"){
+    if(!runtime||busy)return;
+    const operation={op:"connect" as const,slot:"model",id};
+    const repo=runtimeRepo();
+    const current=await repo.read();
+    if(current.revision!==runtime.revision)configure(current);
+    if(!current.device.installed[id]||current.report.bound.model?.[0]!==runtime.report.bound.model?.[0]){
+      throw Error("解词接线已经改变，请核对最新设置后重试。");
+    }
+    const change=await repo.preview(current.revision,operation);
+    if(change.stopIO||change.impact.gaps.length)throw Error("切换会影响其他功能，请在构建空间查看。");
+    if(change.outbound&&!confirm("将本机的解词方式切换到 Co-Growth 云端？只有逐次确认并点击生成后，才会发送词句和你勾选的上下文或提示。"))return;
+    configure(await repo.apply(current.revision,operation,change.token,false,change.outbound));
+  }
   function enterBuilder(key:string){
     void perform(async()=>{
       configure(await runtimeRepo().read());construct(key);
@@ -258,6 +297,11 @@ export function Workbench({account}:{account:AccountControls}){
   function leaveBuilder(key?:string){
     construct(undefined);
     const app=runtime?.catalog.modules[key??""];
+    const targetPanel=key&&panelFor(key);
+    if(targetPanel&&key&&loaded(key)){
+      screen(false);page(targetPanel);return;
+    }
+    if(!key&&onlinePanel(panel))return;
     if(!editor&&!key){
       void perform(async()=>{
         if(!detail&&enabled("canvas.library")){
@@ -350,12 +394,13 @@ export function Workbench({account}:{account:AccountControls}){
   };
   if(locked)return <Lock message={error}/>;
   if(!catalog||!runtime)return <Lock message={error||"正在打开本地库…"}/>;
+  const transfer=account.syncing&&account.device?.personal&&!account.offline&&panel!=="settings"&&<SyncProgress compact progress={account.progress}/>;
   const Chrome=runtime.report.bound.baseUI?.[0]==="ui.focus"?FocusHeader:Header;
   const projectPage=!editor&&panel==="library";
   const projectSlot=(id:string)=>!!runtime.report.bound[id]?.length;
   const projectStars=enabled("favorites")&&projectSlot("projectStars");
   const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
-  const tools=panel&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
+  const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
       title={projectPage?projectNames[projectKind]+"详情":undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<div className="lc-options">
@@ -367,7 +412,8 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>
         <Generate runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
       {panel==="explain"&&<div hidden={!loaded("ai.explain")||!editing}>
-        <Explain offline={account.offline} lost={account.lost} logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
+        <Explain canUseCloud={accessPolicy.usable("ai.hosted")} canUseLocal={!!runtime.device.installed["ai.local"]}
+          switchProvider={chooseProvider} offline={account.offline} lost={account.lost} logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!loaded("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
       {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
@@ -393,15 +439,17 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="settings"&&<>
         <AccountSettings available={loaded} sync={accessPolicy.state("device.sync")} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
         <h3><Blocks size={18}/> 工作界面</h3>
-        <label className="lc-choice lc-visibility"><input type="checkbox" checked={runtime.hideOffline} disabled={busy}
+        <label className="lc-choice lc-visibility"><input type="checkbox" checked={runtime.hideOffline} disabled={busy||savingVisibility}
           onChange={event=>{
             const hide=event.currentTarget.checked;
             const before=runtime.hideOffline;
             configure(r=>r&&({...r,hideOffline:hide}));
-            void perform(async()=>{
-              try{await runtimeRepo().visibility(hide);}
-              catch(e){configure(r=>r&&({...r,hideOffline:before}));throw e;}
-            },false);
+            saveVisibility(true);
+            void runtimeRepo().visibility(hide).then(saved=>{
+              configure(r=>r&&({...r,hideOffline:saved.hideOffline}));
+            }).catch(e=>{
+              configure(r=>r&&({...r,hideOffline:before}));handle(e);
+            }).finally(()=>saveVisibility(false));
           }}/>离线时隐藏不可用的模块</label>
         <p className="lc-muted">只隐藏工作台和画布里的入口，联网后自动显示。构建空间仍可管理已加载的模块。</p>
         <button className="lc-primary" onClick={()=>enterBuilder("all")}>进入构建空间</button>
@@ -417,7 +465,7 @@ export function Workbench({account}:{account:AccountControls}){
 
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
   return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?layout:defaultLayout}>
-    {!editor?<WorkHome repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
+    {!editor?<WorkHome moduleState={accessPolicy.state} transfer={transfer} repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
       collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={account.offline} explainVisible={explanation!=="hidden"} account={account.device?.name}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}
       collapse={value=>{collapse(value);localStorage.setItem("cg.local.collapsed",value?"1":"0");}}
@@ -427,7 +475,9 @@ export function Workbench({account}:{account:AccountControls}){
       })} selectView={(view,feature)=>selectView(view,undefined,feature)} page={page}
       connected={slot=>!!runtime.report.bound[slot]?.length} detail={detail} build={()=>enterBuilder("all")}>
       {(!panel||projectPage&&!chosen)&&error&&<p className="form-error" role="alert">{error}</p>}
-      {account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
+      {account.changed&&space!=="personal"&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
+      {onlinePanel(panel)&&<OnlineSection key={panel} panel={panel} account={account}
+        enabled={loaded(onlineModules[panel])} configure={()=>enterBuilder(onlineModules[panel])}/>}
       {projectPage&&!enabled("projects.ui")&&<section className="lc-project-empty">
         <p>项目列表已暂停，已保存的内容仍在本机。</p>
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
@@ -445,6 +495,7 @@ export function Workbench({account}:{account:AccountControls}){
         <div ref={titleRef} className="canvas-title-slot"/>
       </Chrome>
       <div className="canvas-fullscreen-stage">
+        {transfer&&!panel&&!error&&!conflict&&<div className="lc-canvas-transfer">{transfer}</div>}
         {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>从一张卡片开始</strong><span>双击空白处写下想法，或拖入文件</span><button onClick={()=>action.current?.create()}>新建第一张卡片</button></div>}
         {editing&&detail&&<KnowledgeCanvas key={stamp} host={host} detail={detail} titleTarget={titleElement} collectionWorkspaceId={space}
           onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}

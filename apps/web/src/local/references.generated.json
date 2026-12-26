@@ -57,25 +57,25 @@
     "from": "device.sync",
     "to": "card.content",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 7
+    "line": 10
   },
   {
     "from": "device.sync",
     "to": "device.login",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 7
+    "line": 10
   },
   {
     "from": "device.sync",
     "to": "identity",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 7
+    "line": 10
   },
   {
     "from": "device.sync",
     "to": "space.access",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 7
+    "line": 10
   },
   {
     "from": "favorites",
@@ -220,6 +220,30 @@
     "to": "space.access",
     "file": "apps/local/src/reuse.rs",
     "line": 1
+  },
+  {
+    "from": "online.gateway",
+    "to": "card.content",
+    "file": "apps/local/src/online.rs",
+    "line": 7
+  },
+  {
+    "from": "online.gateway",
+    "to": "device.login",
+    "file": "apps/local/src/online.rs",
+    "line": 4
+  },
+  {
+    "from": "online.gateway",
+    "to": "identity",
+    "file": "apps/local/src/online.rs",
+    "line": 6
+  },
+  {
+    "from": "online.gateway",
+    "to": "space.access",
+    "file": "apps/local/src/online.rs",
+    "line": 5
   },
   {
     "from": "plans.local",

@@ -58,6 +58,7 @@ impl IntoResponse for Error {
             Error::Stopped => (409, "此操作所需的功能已停用，可在基础设置中恢复。"),
             Error::Storage => (500, "保存未完成，请检查本地存储。"),
             Error::Revoked => (401, "设备授权已失效，请重新登录。"),
+            Error::OnlineConsent => (412, "请先在官网确认这台设备的在线功能。"),
             Error::Limited => (429, "请求频繁，请稍后重试。"),
             Error::Unavailable => (503, "服务暂时不可用，输入已保留。"),
         };
@@ -287,6 +288,7 @@ async fn explain(
 pub fn router(a: App) -> Router {
     Router::new()
         .merge(crate::account::routes())
+        .merge(crate::online::routes())
         .merge(crate::plans::routes())
         .route("/", get(asset))
         .route("/index.html", get(asset))

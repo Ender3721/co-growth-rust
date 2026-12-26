@@ -42,6 +42,17 @@ pub async fn read(mut reply: Response, max: usize) -> Result<Value> {
     }
     serde_json::from_slice(&bytes).map_err(|_| Error::Unavailable)
 }
+pub async fn current(client: &Client, d: &Device) -> Result<bool> {
+    let identity = request(client, Some(d), Method::GET, "/current", None).await?;
+    if identity["account"] != d.account
+        || identity["id"] != d.id
+        || identity["personal"] != d.personal
+    {
+        return Err(Error::Revoked);
+    }
+    Ok(identity["online"] == true)
+}
+
 pub async fn request(
     client: &Client,
     device: Option<&Device>,

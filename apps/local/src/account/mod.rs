@@ -20,6 +20,8 @@ pub struct Device {
     name: String,
     until: u64,
     pub personal: bool,
+    #[serde(default)]
+    pub online: bool,
     pub token: String,
 }
 impl Device {
@@ -32,11 +34,12 @@ impl Device {
     }
     fn visible(&self) -> Value {
         json!({"id":self.id,"account":self.account,"name":self.name,"until":self.until,
-            "personal":self.personal, "resumable":cfg!(windows)})
+            "personal":self.personal, "online":self.online, "resumable":cfg!(windows)})
     }
 }
 #[derive(Clone)]
 pub struct Active {
+    pub(crate) progress: crate::sync::Progress,
     pub db: Arc<Mutex<Connection>>,
     pub device: Option<Device>,
     pub key: String,
@@ -70,6 +73,7 @@ impl Active {
         };
         crate::runtime::attach(&db, dir)?;
         Ok(Self {
+            progress: Default::default(),
             db: Arc::new(Mutex::new(db)),
             device,
             key: format!("{}{}", id(), id()),
@@ -180,6 +184,7 @@ mod tests {
             token: format!("dv1.{}", "a".repeat(43)),
             until: now() + 60000,
             personal: true,
+            online: false,
             name: "离线".into(),
         };
         let result = owner.switch(&guest, Some(account)).unwrap();

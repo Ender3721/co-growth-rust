@@ -41,6 +41,86 @@
       "role": "服务"
     },
     {
+      "id": "online.gateway",
+      "name": "在线功能授权",
+      "scope": "账号",
+      "task": "核对在线权限，按功能调用云端服务",
+      "entry": "apps/local/src/online.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "friends.chat",
+      "name": "好友",
+      "scope": "工作台",
+      "task": "查看好友和消息，处理申请与发送文字",
+      "entry": "apps/web/src/local/online/Friends.tsx",
+      "layer": "extension",
+      "actions": [
+        "apps/web/src/local/online/Friends.tsx:59",
+        "查看更早的消息 · apps/web/src/local/online/Friends.tsx:62",
+        "apps/web/src/local/online/Friends.tsx:77",
+        "apps/web/src/local/online/Friends.tsx:102",
+        "apps/web/src/local/online/Friends.tsx:105",
+        "申请 · apps/web/src/local/online/Friends.tsx:115",
+        "接受 · apps/web/src/local/online/Friends.tsx:120",
+        "拒绝 · apps/web/src/local/online/Friends.tsx:121",
+        "取消申请 · apps/web/src/local/online/Friends.tsx:122",
+        "apps/web/src/local/online/Friends.tsx:124"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "knowledge.qa",
+      "name": "知我问答",
+      "scope": "工作台",
+      "task": "结合线上个人资料回答问题并查阅历史",
+      "entry": "apps/web/src/local/online/KnowledgeQA.tsx",
+      "layer": "extension",
+      "actions": [
+        "apps/web/src/local/online/KnowledgeQA.tsx:29",
+        "apps/web/src/local/online/KnowledgeQA.tsx:32",
+        "上一页 · apps/web/src/local/online/KnowledgeQA.tsx:39",
+        "下一页 · apps/web/src/local/online/KnowledgeQA.tsx:40",
+        "apps/web/src/local/online/KnowledgeQA.tsx:51"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "trace.square",
+      "name": "痕迹广场",
+      "scope": "工作台",
+      "task": "浏览、筛选和收藏公开痕迹",
+      "entry": "apps/web/src/local/online/Traces.tsx",
+      "layer": "extension",
+      "actions": [
+        "apps/web/src/local/online/Traces.tsx:53",
+        "返回广场 · apps/web/src/local/online/Traces.tsx:59",
+        "apps/web/src/local/online/Traces.tsx:66",
+        "搜索 · apps/web/src/local/online/Traces.tsx:73",
+        "apps/web/src/local/online/Traces.tsx:74",
+        "apps/web/src/local/online/Traces.tsx:82",
+        "查看详情 · apps/web/src/local/online/Traces.tsx:86",
+        "上一页 · apps/web/src/local/online/Traces.tsx:92",
+        "下一页 · apps/web/src/local/online/Traces.tsx:93"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "recycle.cloud",
+      "name": "回收空间",
+      "scope": "工作台",
+      "task": "查看和恢复云端个人空间的内容",
+      "entry": "apps/web/src/local/online/Recycle.tsx",
+      "layer": "extension",
+      "actions": [
+        "刷新 · apps/web/src/local/online/Recycle.tsx:23",
+        "恢复 · apps/web/src/local/online/Recycle.tsx:29"
+      ],
+      "role": "界面"
+    },
+    {
       "id": "device.sync",
       "name": "个人空间同步",
       "scope": "账号",
@@ -345,11 +425,13 @@
       "entry": "apps/web/src/local/Explain.tsx",
       "layer": "extension",
       "actions": [
-        "切换实现 · apps/web/src/local/Explain.tsx:45",
-        "保存到当前画布 · apps/web/src/local/Explain.tsx:52",
-        "修改输入 · apps/web/src/local/Explain.tsx:53",
-        "apps/web/src/local/Explain.tsx:64",
-        "停止等待 · apps/web/src/local/Explain.tsx:65"
+        "切换实现 · apps/web/src/local/Explain.tsx:52",
+        "使用云端解词 · DeepSeek · apps/web/src/local/Explain.tsx:53",
+        "使用本机模型 · apps/web/src/local/Explain.tsx:54",
+        "保存到当前画布 · apps/web/src/local/Explain.tsx:61",
+        "修改输入 · apps/web/src/local/Explain.tsx:62",
+        "apps/web/src/local/Explain.tsx:73",
+        "停止等待 · apps/web/src/local/Explain.tsx:74"
       ],
       "role": "服务"
     },
@@ -637,28 +719,28 @@
       "from": "device.sync",
       "to": "card.content",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 7,
+      "line": 10,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "device.login",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 7,
+      "line": 10,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "identity",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 7,
+      "line": 10,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "space.access",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 7,
+      "line": 10,
       "kind": "code"
     },
     {
@@ -830,6 +912,34 @@
       "kind": "code"
     },
     {
+      "from": "online.gateway",
+      "to": "card.content",
+      "file": "apps/local/src/online.rs",
+      "line": 7,
+      "kind": "code"
+    },
+    {
+      "from": "online.gateway",
+      "to": "device.login",
+      "file": "apps/local/src/online.rs",
+      "line": 4,
+      "kind": "code"
+    },
+    {
+      "from": "online.gateway",
+      "to": "identity",
+      "file": "apps/local/src/online.rs",
+      "line": 6,
+      "kind": "code"
+    },
+    {
+      "from": "online.gateway",
+      "to": "space.access",
+      "file": "apps/local/src/online.rs",
+      "line": 5,
+      "kind": "code"
+    },
+    {
       "from": "plans.local",
       "to": "card.content",
       "file": "apps/local/src/plans.rs",
@@ -919,7 +1029,7 @@
       "kind": "composition",
       "label": "卡片组成联图",
       "file": "apps/local/src/model.rs",
-      "line": 105
+      "line": 106
     },
     {
       "from": "canvas.library",
@@ -927,7 +1037,7 @@
       "kind": "composition",
       "label": "画布放置联图",
       "file": "apps/local/src/model.rs",
-      "line": 117
+      "line": 118
     },
     {
       "from": "canvas.library",
@@ -935,7 +1045,7 @@
       "kind": "composition",
       "label": "画布可放独立卡片",
       "file": "apps/local/src/model.rs",
-      "line": 128
+      "line": 129
     },
     {
       "from": "space.access",

@@ -4,7 +4,8 @@ import {failure} from "./repository";
 import type {Commit} from "./draft";
 import {definitionInput,definitionCard,type DefinitionCard} from "@co-growth/contracts/explain";
 export type Snippet={term:string;context:string;source?:string};
-export function Explain({offline,lost,logged,space,provider,selection,commit,busy,configure}:{
+export function Explain({canUseCloud,canUseLocal,switchProvider,offline,lost,logged,space,provider,selection,commit,busy,configure}:{
+  canUseCloud:boolean;canUseLocal:boolean;switchProvider:(id:"ai.hosted"|"ai.local")=>Promise<void>;
   offline:boolean;lost:()=>void;logged:boolean;space:string;provider?:string;selection:Snippet;commit:Commit;busy:boolean;configure:()=>void
 }){
   const [term,edit]=useState(selection.term);
@@ -18,6 +19,7 @@ export function Explain({offline,lost,logged,space,provider,selection,commit,bus
   const [consent,agree]=useState(false);
   const [error,say]=useState("");
   const [running,start]=useState(false);
+  const [switching,change]=useState(false);
   const requestId=useRef<string | undefined>(undefined);
   const controller=useRef<AbortController | undefined>(undefined);
   const cloud=provider==="ai.hosted", local=provider==="ai.local";
@@ -25,8 +27,13 @@ export function Explain({offline,lost,logged,space,provider,selection,commit,bus
   useEffect(()=>{if(cloud&&offline)agree(false);},[cloud,offline]);
   useEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider]);
   useEffect(()=>()=>controller.current?.abort(),[]);
+  async function choose(id:"ai.hosted"|"ai.local"){
+    if(switching||running||busy)return;
+    change(true);say("");
+    try{await switchProvider(id);}catch(e){say(failure(e));}finally{change(false);}
+  }
   async function request(){
-    if(!available||running||!term.trim()||cloud&&!consent)return;
+    if(!available||running||switching||!term.trim()||cloud&&!consent)return;
     start(true);say("");
     const input={term:term.trim(),...(include&&context.trim()?{context:context.trim()}:{}),...(addHint&&hint.trim()?{hint:hint.trim()}:{})};
     controller.current=new AbortController();
@@ -42,7 +49,9 @@ export function Explain({offline,lost,logged,space,provider,selection,commit,bus
   }
   return <>
     <div className="lc-row"><span>{cloud?(offline?"Co-Growth 云端 · 离线":"Co-Growth 云端 · 默认 DeepSeek"):local?"本机模型 · 可离线使用":"未接入模型"}</span>
-      <button onClick={configure} disabled={running}>切换实现</button></div>
+      <button onClick={configure} disabled={running||switching}>切换实现</button></div>
+    {!cloud&&logged&&canUseCloud&&<button className="lc-back" disabled={running||switching||busy} onClick={()=>void choose("ai.hosted")}>使用云端解词 · DeepSeek</button>}
+    {cloud&&canUseLocal&&<button className="lc-back" disabled={running||switching||busy} onClick={()=>void choose("ai.local")}>使用本机模型</button>}
     {draft?<><p>卡片草稿 · 尚未入库</p>
       {origin!==provider&&<p role="status">这份草稿来自{origin==="ai.hosted"?"云端解词":"本机模型"}。切换实现后内容已保留，没有重新发送。</p>}
       <label className="lc-field">标题<input value={draft.title} maxLength={120} onChange={e=>preview({...draft,title:e.target.value})}/></label>
@@ -61,7 +70,7 @@ export function Explain({offline,lost,logged,space,provider,selection,commit,bus
         允许本次将词句{include&&context.trim()?"、上下文":""}{addHint&&hint.trim()?"、提示":""}发送到 Co-Growth 云端和解词模型</label>:
         <p className="lc-muted">{local?"仅请求本机配置的模型。连接失败时可保留输入、手动切换。":"请先接入可用的解词实现。"}</p>}
       {error&&<p role="alert">{error}</p>}
-      <button className="lc-primary" disabled={!term.trim()||!available||cloud&&!consent||running} onClick={()=>void request()}>{running?"正在解词…":"生成解释草稿"}</button>
+      <button className="lc-primary" disabled={!term.trim()||!available||cloud&&!consent||running||switching} onClick={()=>void request()}>{running?"正在解词…":"生成解释草稿"}</button>
       {running&&<button onClick={()=>controller.current?.abort()}>停止等待</button>}
     </>}
   </>;

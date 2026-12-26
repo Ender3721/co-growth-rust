@@ -13,6 +13,7 @@ mod launcher;
 mod library;
 mod link;
 mod model;
+mod online;
 mod plans;
 mod progress;
 mod projects;
