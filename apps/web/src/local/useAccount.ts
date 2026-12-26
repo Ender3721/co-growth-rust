@@ -18,6 +18,12 @@ export function useAccount(){
   const [notice,tell]=useState("");
   const [report,record]=useState<Report>();
   const [changed,mark]=useState(false);
+  const [offline,setOffline]=useState(false);
+  const disconnected=useRef(!navigator.onLine);
+  function lost(){
+    setOffline(true);
+    tell("暂时连不上云端。内容保存在本机，联网后会重试。");
+  }
   const [syncing,setSyncing]=useState(false);
   const paused=useRef(false);
   const flight=useRef(false),repeat=useRef(false),polling=useRef(false);
@@ -25,6 +31,9 @@ export function useAccount(){
   function apply(value:Identity){
     if(value.session)session.token=value.session;
     setDevice(value.device);
+    setOffline(Boolean(value.device)&&!navigator.onLine);
+    disconnected.current=!navigator.onLine;
+    repeat.current=false;paused.current=false;
     setPair(undefined);
     record(undefined);
     mark(false);
@@ -35,7 +44,10 @@ export function useAccount(){
     show("locked");
     tell("此页面的本机访问已结束。请从本地版重新打开。");
   }
-  async function refresh(initial=false){
+  async function refresh(initial=false,manual=false){
+    if(!manual&&disconnected.current&&(!device||Date.now()<device.until)){
+      lost();if(initial)show("work");return false;
+    }
     if(flight.current){repeat.current=true;return false;}
     flight.current=true;paused.current=false;
     repeat.current=false;
@@ -47,6 +59,9 @@ export function useAccount(){
         tell("设备授权已到期或被撤销。账号内容仍保存在这台电脑上，重新登录可继续。");
         return false;
       }
+      if(manual)disconnected.current=false;
+      if(disconnected.current){lost();return false;}
+      setOffline(false);
       record(value);
       if(!initial&&(value.downloaded||value.conflicts.length))mark(true);
       return true;
@@ -54,7 +69,8 @@ export function useAccount(){
       const status=(error as {status?:number}).status;
       if(status===409)paused.current=true;
       if(status===403){locked();return false;}
-      tell(status===503?"暂时连不上云端，已切换到本机内容。联网后会重试。":failure(error));
+      if(status===503||status===502||status===504||!status)lost();
+      else {if(status===409||status===429)setOffline(false);tell(failure(error));}
       return false;
     }finally{
       flight.current=false;
@@ -125,23 +141,32 @@ export function useAccount(){
     if(!device||page!=="work")return;
     let timer=0;
     const queue=()=>{
+      if(disconnected.current||offline)return;
       clearTimeout(timer);
       timer=window.setTimeout(()=>{if(flight.current)repeat.current=true;else void refresh();},4000);
     };
-    const wake=()=>{void refresh();};
-    const visible=()=>{if(!document.hidden&&Date.now()-(report?.lastSync||0)>120000)queue();};
+    const wake=()=>{if(!busy)void refresh();};
+    const down=()=>{disconnected.current=true;clearTimeout(timer);lost();};
+    const up=()=>{disconnected.current=false;wake();};
+    const stale=()=>!document.hidden&&!paused.current&&Date.now()-(report?.lastSync||0)>120000;
+    const visible=()=>{if(stale()&&!flight.current)wake();};
+    // Online events only trigger a probe. A successful authenticated response clears the offline state.
     if(device.personal)window.addEventListener("cg-local-write",queue);
-    window.addEventListener("online",wake);
+    window.addEventListener("online",up);
+    window.addEventListener("offline",down);
     document.addEventListener("visibilitychange",visible);
-    const retry=window.setInterval(()=>{if(!flight.current&&(repeat.current||notice&&!paused.current||Date.now()>=device.until))wake();},30000);
+    const retry=window.setInterval(()=>{
+      if(!flight.current&&(Date.now()>=device.until||!disconnected.current&&(repeat.current||notice&&!paused.current||stale())))wake();
+    },30000);
     if(!syncing&&repeat.current)queue();
     return ()=>{
       window.removeEventListener("cg-local-write",queue);
-      window.removeEventListener("online",wake);
+      window.removeEventListener("online",up);
+      window.removeEventListener("offline",down);
       document.removeEventListener("visibilitychange",visible);
       clearInterval(retry);clearTimeout(timer);
     };
-  },[device,page,notice,report,syncing]);
+  },[device,page,notice,report,syncing,offline,busy]);
   async function logout(){
     if(busy||flight.current)return;
     wait(true);
@@ -155,7 +180,7 @@ export function useAccount(){
   const summary=notice||(syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
     [time(report.lastSync)+" 已同步","上传 "+report.uploaded,"下载 "+report.downloaded,
       report.pending?"待上传 "+report.pending:"",report.skipped?"暂未同步 "+report.skipped:""].filter(Boolean).join(" · "):"");
-  return {page,device,pair,notice,summary,busy,syncing,report,changed,loaded:()=>mark(false),
-    guest,login,cancel,logout,sync:()=>refresh(false),skip:()=>show("work")};
+  return {page,device,pair,notice,summary,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),
+    guest,login,cancel,logout,sync:()=>refresh(false,true),skip:()=>show("work")};
 }
 export type AccountControls=ReturnType<typeof useAccount>;

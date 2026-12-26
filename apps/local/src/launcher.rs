@@ -1,4 +1,4 @@
-//! Portable Windows build. Only the current numeric loopback URL is opened.
+//! Portable Windows launch and activation. External targets are checked by the caller.
 //! Do not put the link on a public command line, clipboard or in a log.
 use crate::account::Accounts;
 use sha2::{Digest, Sha256};
@@ -29,25 +29,38 @@ fn wide(s: &str) -> Vec<u16> {
 fn open(host: &str, accounts: &Accounts) {
     if let Some(key) = accounts.launch_key() {
         let url = format!("http://{host}/#unlock={key}");
-        let action = wide("open");
-        let target = wide(&url);
-        // SAFETY: Both strings have a trailing NUL and stay live during this call.
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                action.as_ptr(),
-                target.as_ptr(),
-                null(),
-                null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        if result as isize <= 32 {
+        if !open_url(&url) {
             eprintln!("无法自动打开浏览器。请在本机打开下方私人链接，请勿转发。\n{url}");
         }
     }
 }
-// The event only requests a fresh browser launch. No profile, URL or credentials
+pub fn open_url(url: &str) -> bool {
+    let action = wide("open");
+    let target = wide(url);
+    // SAFETY: Both strings have a trailing NUL and stay live during this call.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            action.as_ptr(),
+            target.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    result as isize > 32
+}
+#[cfg(feature = "desktop")]
+pub fn console(fallback: bool) {
+    // SAFETY: The GUI binary needs a console only for the browser fallback.
+    unsafe {
+        windows_sys::Win32::System::Console::AllocConsole();
+    }
+    if fallback {
+        println!("未能启动独立窗口，将使用本机浏览器。要恢复独立窗口，请检查 Microsoft Edge WebView2 运行环境。");
+    }
+}
+// The event only requests activation. No profile, URL or credentials
 // pass between processes. The file lock remains the sole authority for the DB.
 fn event_name(data: &Path) -> io::Result<Vec<u16>> {
     use std::os::windows::ffi::OsStrExt;
@@ -94,18 +107,22 @@ pub fn reopen(data: &Path) -> bool {
     })
 }
 
+pub fn on_reopen(wake: OwnedHandle, activate: impl Fn() + Send + 'static) {
+    std::thread::spawn(move || {
+        // SAFETY: This thread owns the event for the entire wait loop.
+        while unsafe { WaitForSingleObject(wake.as_raw_handle(), INFINITE) } == WAIT_OBJECT_0 {
+            activate();
+        }
+    });
+}
+
 pub fn start(host: String, accounts: Arc<Accounts>, wake: OwnedHandle) {
     let title = wide("Co-Growth · 本地版 · 按回车打开工作台");
     // SAFETY: A live NUL-terminated title is provided for this call.
     unsafe { SetConsoleTitleW(title.as_ptr()) };
     let owner = accounts.clone();
     let address = host.clone();
-    std::thread::spawn(move || {
-        // SAFETY: This thread owns the event for the entire wait loop.
-        while unsafe { WaitForSingleObject(wake.as_raw_handle(), INFINITE) } == WAIT_OBJECT_0 {
-            open(&address, &owner);
-        }
-    });
+    on_reopen(wake, move || open(&address, &owner));
     println!(
         "Co-Growth · 本地版 {}\n请保留此窗口。双击 Co-Growth.exe 或按回车重新打开工作台，按 Ctrl+C 退出。",
         env!("CARGO_PKG_VERSION")
@@ -120,6 +137,23 @@ pub fn start(host: String, accounts: Arc<Accounts>, wake: OwnedHandle) {
         }
     });
 }
+pub fn retry_upgrade() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDRETRY, MB_ICONINFORMATION, MB_RETRYCANCEL,
+    };
+    let title = wide("Co-Growth · 打开已有本机库");
+    let message = wide("本机库正在使用。请先在原窗口保存内容并关闭旧版，再点“重试”。\n\n如果旧版在浏览器里运行，请在它的程序窗口按 Ctrl+C 退出。只关网页不会退出程序。");
+    // SAFETY: Both strings remain valid while the system dialog is open.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            message.as_ptr(),
+            title.as_ptr(),
+            MB_RETRYCANCEL | MB_ICONINFORMATION,
+        ) == IDRETRY
+    }
+}
+
 pub fn failure(error: &std::io::Error) {
     let title = wide("Co-Growth · 本地版");
     let value = wide(&error.to_string());

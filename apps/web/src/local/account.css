@@ -19,5 +19,16 @@
 .lc-account .lc-sync-result{color:#0a6e60;font-size:13px}
 .lc-account .lc-sync-result svg{flex:none}
 .lc-account-actions{flex-wrap:wrap}
+.lc-offline-tag,.lc-right button .lc-offline-tag {
+  display:inline-flex;align-items:center;flex:none;white-space:nowrap;
+  color:#775212;background:#fff4d9;border:1px solid #efd9a8;
+  border-radius:4px;padding:1px 6px;font-size:12px;font-weight:500;line-height:1.4;
+}
+.lc-desktop .lc-device[data-offline="true"]:before {background:#b57923;box-shadow:0 0 0 3px #fff4d9}
+.lc-desktop .lc-device span:first-child {overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lc-panel .lc-visibility{cursor:pointer;margin-bottom:6px}
+.lc-panel .lc-options button:disabled{opacity:.84;cursor:default;color:var(--muted)}
+.lc-panel .lc-options button .lc-offline-tag{justify-self:start}
+.lc-panel .lc-account button:disabled .lc-offline-tag{opacity:1}
 .lc-account .lc-copy{max-width:100%;margin:5px 0}
 .lc-alert.lc-remote{top:72px;bottom:auto}

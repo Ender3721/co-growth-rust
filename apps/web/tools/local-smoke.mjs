@@ -10,6 +10,42 @@ import {chromium} from "playwright";
 const root=fileURLToPath(new URL("../../../",import.meta.url));
 const evidence=join(root,".tmp","local-ui");
 await mkdir(evidence,{recursive:true});
+// A native smoke test supplies a private WebView2 port for its disposable
+// application instance only. Production launches never request debugging.
+if(process.env.CG_TEST_WEBVIEW_PORT){
+  assert(process.env.CG_DESKTOP_CLIENT&&process.platform==="win32");
+  const port=Number(process.env.CG_TEST_WEBVIEW_PORT);
+  assert(Number.isInteger(port)&&port>0&&port<65536);
+  const host=await chromium.connectOverCDP("http://127.0.0.1:"+port,{timeout:15000});
+  try{
+    const context=host.contexts()[0];
+    const view=context.pages()[0]??await context.waitForEvent("page");
+    view.setDefaultTimeout(20000);
+    await view.getByRole("button",{name:"暂不登录，直接使用",exact:true}).click();
+    await view.locator(".lc-desktop .stat-band").waitFor();
+    assert.equal(new URL(view.url()).hostname,"127.0.0.1");
+    assert.equal(new URL(view.url()).hash,"");
+    assert(await view.evaluate(()=>!!window.chrome?.webview&&typeof window.__coGrowthClose==="function"));
+    assert.equal(await view.locator(".dashboard-quick-column").count(),3);
+    await view.getByRole("button",{name:"设置",exact:true}).first().click();
+    await view.getByRole("button",{name:"进入构建空间"}).click();
+    await view.locator(".mm-tile").first().waitFor();
+    assert.equal(await view.locator(".mm-tile",{hasText:/Co-Growth 云端|个人空间同步/}).count(),0);
+    await view.screenshot({path:join(evidence,"window.png")});
+    await view.getByRole("button",{name:"返回工作界面"}).first().click();
+    await view.getByRole("button",{name:"首页",exact:true}).first().click();
+    await view.locator(".lc-resume button").first().click();
+    await view.locator(".react-flow__pane").first().waitFor();
+    assert.equal(context.pages().length,1);
+    await view.getByRole("button",{name:"新建卡片",exact:true}).first().click();
+    const input=view.locator('.react-flow__node [contenteditable="true"]:visible,.react-flow__node textarea:visible').last();
+    await input.fill("桌面关闭前输入");
+    await view.locator(".react-flow__node input.node-title-input").first().fill("窗口关闭自动保存");
+    await view.locator(".react-flow__pane").first().click({position:{x:330,y:330}});
+    console.log("PASS Tauri WebView2 single window, guest, workbench, builder and editor");
+  }finally{await host.close();}
+  process.exit(0);
+}
 const data=await mkdtemp(join(evidence,"sample-"));
 const binary=process.env.CG_DESKTOP_CLIENT||join(root,"target","debug",process.platform==="win32"?"co-growth-local.exe":"co-growth-local");
 const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN}:
@@ -53,6 +89,15 @@ try{
   const headers={Authorization:"Bearer "+server.url.hash.slice(8)};
   assert.equal((await fetch(request,{headers:{...headers,Origin:"https://outside.invalid"}})).status,403);
   assert.equal((await fetch(request,{headers})).status,200);
+  const api=server.url.origin+"/api/runtime";
+  const guest=await (await fetch(api,{headers})).json();
+  assert.deepEqual(guest.network,[]);
+  assert(!JSON.stringify(guest).includes("ai.hosted"));
+  assert(!JSON.stringify(guest).includes("device.sync"));
+  assert(guest.enabled.includes("canvas.workspace")&&guest.enabled.includes("ai.local"));
+  const reject=await fetch(api,{method:"POST",headers:{...headers,"content-type":"application/json"},
+    body:JSON.stringify({revision:guest.revision,operation:{op:"connect",id:"ai.hosted",slot:"model"}})});
+  assert.equal(reject.status,400,"a guest must not wire a network provider");
   const enter=async(first=false)=>{
     await page.goto(server.url.href);
     await page.locator(".login-brand .cg-local-brand").waitFor();
@@ -181,31 +226,21 @@ try{
   await more("AI 解词");
   await page.getByLabel("待解词句").fill("叶绿体");
   await click("切换实现");
-  await page.locator(".run-info .run-row",{hasText:"Co-Growth 云端"}).getByText("换用").click();
-  assert(await page.getByRole("button",{name:"确认应用"}).isDisabled());
-  await page.locator(".run-review input").check();
-  await apply();
+  await page.locator(".run-info .run-row",{hasText:"本机模型"}).first().waitFor();
+  assert.equal(await page.locator(".run-info .run-row",{hasText:"Co-Growth 云端"}).count(),0);
   await click("返回工作界面");
   assert.equal(await page.getByLabel("待解词句").inputValue(),"叶绿体");
-  assert(await page.getByRole("button",{name:"生成解释草稿"}).isDisabled());
-  await shot("outbound");await click("切换实现");
-  await click("恢复上次接线");await apply();
-  await click("返回工作界面");
   await click("生成解释草稿");
   await page.getByText("卡片草稿 · 尚未入库").waitFor();
   assert.deepEqual(modelCalls,[{term:"叶绿体"}]);
   const explanation=page.locator(".lc-explain textarea");
   await explanation.fill("已在本机修改的草稿");
   await click("切换实现");
-  await page.locator(".run-info .run-row",{hasText:"Co-Growth 云端"}).getByText("换用").click();
-  await page.locator(".run-review input").check();await apply();
+  await page.locator(".run-info .run-row",{hasText:"本机模型"}).first().waitFor();
+  assert.equal(await page.locator(".run-info .run-row",{hasText:"Co-Growth 云端"}).count(),0);
   await click("返回工作界面");
-  await page.getByText(/这份草稿来自本机模型/).waitFor();
   assert.equal(await explanation.inputValue(),"已在本机修改的草稿");
   assert.deepEqual(modelCalls,[{term:"叶绿体"}]);
-  await click("切换实现");await click("恢复上次接线");await apply();
-  await click("返回工作界面");
-  assert.equal(await explanation.inputValue(),"已在本机修改的草稿");
   await click("保存到当前画布");
   await page.locator(".lc-explain").waitFor({state:"hidden"});
   await more("交互学习");

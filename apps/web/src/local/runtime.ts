@@ -18,7 +18,7 @@ export type Runtime={
   revision:number;device:{installed:Record<string,boolean>;links:Record<string,string[]>};
   undo:boolean;
   report:{active:string[];gaps:Missing[];bound:Record<string,string[]>};
-  enabled:string[]
+  enabled:string[];network:string[];hideOffline:boolean;offline?:boolean
 };
 export type Change={op:"enable"|"disable"|"uninstall"|"install";id:string}
   |{op:"connect"|"disconnect";slot:string;id:string}
@@ -31,6 +31,7 @@ export function runtimeRepo() {
   const route="/runtime";
   return {
     read:()=>api<Runtime>(route),
+    visibility:(hideOffline:boolean)=>post<{hideOffline:boolean}>(route+"/visibility",{hideOffline}),
     preview:(revision:Runtime["revision"],operation:Change)=>post<Impact>(route,{revision,operation}),
     apply:(revision:Runtime["revision"],operation:Change,confirm:string,stopIo:boolean,outbound:boolean)=>
       post<Runtime>(route,{revision,operation,confirm,stopIo,outbound})
@@ -43,5 +44,9 @@ export function tasks(space:string,canvas:string):ProgressStore{
   }};
 }
 export const layers={core:"常驻内核",base:"基础模块",extension:"进阶模块"};
-export function phase(r:Runtime,id:string){return phaseNames[r.phases[id]];}
+export function phase(r:Runtime,id:string){
+  const tag=r.offline&&r.network.includes(id)&&r.device.installed[id];
+  const phase=r.phases[id];
+  return tag&&phase==="running"?"离线":tag?"离线 · "+phaseNames[phase]:phaseNames[phase];
+}
 export type Apply=(operation:Change)=>void;

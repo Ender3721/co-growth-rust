@@ -3,7 +3,7 @@ import {ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,
 import type {ObjectKind,SpaceObject} from "@co-growth/contracts/graph";
 import {CanvasIcon,CardIcon,LinkedGraphIcon} from "../ConceptIcons";
 import {SidebarResizeHandle} from "../SidebarResizeHandle";
-import {WorkbenchNavigation} from "../workbench-ui";
+import {WorkbenchNavigation,OfflineLabel} from "../workbench-ui";
 import {Brand} from "./Brand";
 import {PersonalActivityHeatmap} from "../PersonalActivityHeatmap";
 import {PersonalPlans} from "../PersonalPlans";
@@ -20,7 +20,7 @@ const kinds=["canvas","graph","card"] as const;
 type Props={
   repo:Repository; catalog:Catalog; current?:View; space:string; panel?:Panel; filter:Filter;
   wide:boolean; collapsed:boolean; width:number; resize:(n:number)=>void; collapse:(v:boolean)=>void;
-  busy:boolean; enabled:(k:string)=>boolean; account?:string; children?:ReactNode;
+  busy:boolean; enabled:(k:string)=>boolean; offline:boolean; explainVisible:boolean; account?:string; children?:ReactNode;
   detail?:CanvasDetail; connected:(slot:string)=>boolean;
   createCanvas:()=>void; selectSpace:(id:string)=>void; selectView:(id:string,feature?:"guide"|"engineering"|"card")=>void;
   page:(panel?:Panel,filter?:Filter,id?:string)=>void; build:()=>void;
@@ -108,7 +108,7 @@ export function WorkHome(props:Props){
   const {wide,collapsed,width,resize,collapse,page,panel,filter,catalog,space,enabled,selectSpace,busy,children,account}=props;
   const [mobile,menu]=useState(false);
   const canRead=enabled("object.operations"),canEdit=enabled("canvas.workspace");
-  const tools=canEdit&&(enabled("ai.explain")||enabled("graph.generate"));
+  const tools=canEdit&&(props.explainVisible||enabled("graph.generate"));
   const active=panel==="library"?filter:panel==="generate"||panel==="explain"?"tools":panel;
   function nav(label:string,icon:ReactNode,id?:Panel,kind?:Filter,badge?:number){
     const selected=active===(kind??id);
@@ -145,7 +145,7 @@ export function WorkHome(props:Props){
       <header className="topbar">
         <button className="icon-button menu-button" aria-label="打开导航" onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
         <LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>
-        <button className="lc-device" title="账号设置" onClick={()=>page("settings")}>{account||"本地版"}</button>
+        <button className="lc-device" data-offline={props.offline} title="账号设置" onClick={()=>page("settings")}><span>{account||"本地版"}</span>{props.offline&&<OfflineLabel/>}</button>
       </header>
       <div className="content-stage">
         {(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">

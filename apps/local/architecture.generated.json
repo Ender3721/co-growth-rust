@@ -32,7 +32,7 @@
     },
     {
       "id": "device.login",
-      "name": "账号登录",
+      "name": "本机账号与登录",
       "scope": "账号",
       "task": "在网页确认本机登录和离线权限",
       "entry": "apps/local/src/account/mod.rs",
@@ -345,11 +345,11 @@
       "entry": "apps/web/src/local/Explain.tsx",
       "layer": "extension",
       "actions": [
-        "切换实现 · apps/web/src/local/Explain.tsx:41",
-        "保存到当前画布 · apps/web/src/local/Explain.tsx:48",
-        "修改输入 · apps/web/src/local/Explain.tsx:49",
-        "apps/web/src/local/Explain.tsx:60",
-        "停止等待 · apps/web/src/local/Explain.tsx:61"
+        "切换实现 · apps/web/src/local/Explain.tsx:45",
+        "保存到当前画布 · apps/web/src/local/Explain.tsx:52",
+        "修改输入 · apps/web/src/local/Explain.tsx:53",
+        "apps/web/src/local/Explain.tsx:64",
+        "停止等待 · apps/web/src/local/Explain.tsx:65"
       ],
       "role": "服务"
     },
@@ -943,7 +943,7 @@
       "kind": "access",
       "label": "设备身份",
       "file": "apps/local/src/db.rs",
-      "line": 30
+      "line": 31
     }
   ]
 }

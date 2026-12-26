@@ -23,6 +23,7 @@ export interface CanvasMenuPorts {
 }
 export interface CanvasMenuView {
   canExplain?:boolean;
+  explanation?:"available"|"offline"|"hidden";
   enabled?:(name:string)=>boolean;
   agentRecipients?: {identity:NonNullable<CanvasNode["agentRecipient"]>;label:string}[];
   nodes: CanvasNode[]; edges: CanvasEdge[]; canEdit: boolean; canUseAi: boolean; loggedIn: boolean;

@@ -1,12 +1,16 @@
 [package]
 name = "co-growth-local"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 publish = false
 description = "Co-Growth personal workspace, loopback only"
 
 [features]
 embedded = []
+desktop = ["embedded", "dep:tauri", "dep:tauri-build"]
+
+[target.'cfg(windows)'.build-dependencies]
+tauri-build = { version = "2", optional = true }
 
 [dependencies]
 capability-runtime = { path = "../../crates/capability-runtime" }
@@ -21,6 +25,7 @@ sha2 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json"] }
 
 [target.'cfg(windows)'.dependencies]
+tauri = { version = "2", optional = true, default-features = false, features = ["wry", "common-controls-v6", "custom-protocol"] }
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Console", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]

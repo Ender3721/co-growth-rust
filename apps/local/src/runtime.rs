@@ -9,43 +9,18 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
+mod audience;
+pub use audience::Audience;
+
 #[derive(Deserialize)]
 struct Manifest {
+    network: capability_runtime::Map<Audience>,
     entries: Set,
     modules: Vec<Module>,
     slots: Vec<Slot>,
 }
-struct Host {
-    graph: Catalog,
-    entries: Set,
-}
 pub fn catalog() -> &'static Catalog {
-    &host().graph
-}
-fn activate(state: &Config) -> Result<Activation> {
-    catalog()
-        .activate(state, &host().entries)
-        .map_err(Error::Rule)
-}
-fn host() -> &'static Host {
-    static GRAPH: OnceLock<Host> = OnceLock::new();
-    GRAPH.get_or_init(|| {
-        let manifest: Manifest = serde_json::from_str(include_str!("../capabilities.json"))
-            .expect("local capability manifest");
-        let mut graph = Catalog::default();
-        for m in manifest.modules {
-            graph.register(m).expect("invalid module")
-        }
-        for s in manifest.slots {
-            graph.require(s).expect("invalid input")
-        }
-        let entries = manifest.entries;
-        let status = graph
-            .activate(&graph.defaults(), &entries)
-            .expect("invalid defaults");
-        assert!(status.live.gaps.iter().all(|g| !g.required));
-        Host { graph, entries }
-    })
+    &Audience::Personal.host().graph
 }
 #[derive(Serialize, Deserialize)]
 struct Revision<T> {
@@ -140,8 +115,43 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             )?;
         }
     }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS module_host.ui_preferences(
+        device INTEGER PRIMARY KEY CHECK(device=1),
+        hide_offline INTEGER NOT NULL CHECK(hide_offline IN (0,1))
+    );",
+    )?;
     tx.commit()?;
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Visibility {
+    hide_offline: bool,
+}
+
+pub fn set_visibility(db: &Connection, preference: Visibility) -> Result<Value> {
+    db.execute(
+        "INSERT INTO module_host.ui_preferences(device,hide_offline) VALUES(1,?1)
+        ON CONFLICT(device) DO UPDATE SET hide_offline=excluded.hide_offline",
+        [preference.hide_offline],
+    )?;
+    Ok(json!({"hideOffline":preference.hide_offline}))
+}
+
+fn hide_offline(db: &Connection) -> Result<bool> {
+    if table(db)? == "main.runtime_settings" {
+        return Ok(false);
+    }
+    Ok(db
+        .query_row(
+            "SELECT hide_offline FROM module_host.ui_preferences WHERE device=1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
 }
 fn table(db: &Connection) -> Result<&'static str> {
     let attached: bool = db.query_row(
@@ -250,7 +260,8 @@ impl Store<'_> {
         read(self.db, DEVICE, catalog().defaults())
     }
     pub fn resolution(&self) -> Result<Resolution> {
-        Ok(activate(&self.config()?.current)?.live)
+        let host = self.audience.host();
+        Ok(host.activate(&host.visible(self.config()?.current))?.live)
     }
     pub fn require(&self, module: &str) -> Result<Self> {
         if !self.resolution()?.active.contains(module) {
@@ -259,22 +270,27 @@ impl Store<'_> {
         Ok(*self)
     }
     pub fn runtime(&self) -> Result<Value> {
+        let host = self.audience.host();
         let device = self.config()?;
+        let current = host.visible(device.current);
+        let undo = device.previous.is_some_and(|p| host.visible(p) != current);
         let Activation {
             live: report,
             phases,
-        } = activate(&device.current)?;
-        let evidence = serde_json::from_str(include_str!("../architecture.generated.json"))
-            .map_err(|_| Error::Invalid)?;
-        let diagram = capability_runtime::architecture::project(
-            catalog(),
-            &device.current,
-            &report,
-            evidence,
-        );
+        } = host.activate(&current)?;
+        let mut evidence: capability_runtime::architecture::Evidence =
+            serde_json::from_str(include_str!("../architecture.generated.json"))
+                .map_err(|_| Error::Invalid)?;
+        let visible = |id: &str| host.graph.modules.contains_key(id);
+        evidence.declarations.retain(|m| visible(&m.id));
+        evidence
+            .references
+            .retain(|r| visible(&r.from) && visible(&r.to));
+        let diagram =
+            capability_runtime::architecture::project(&host.graph, &current, &report, evidence);
         Ok(
-            json!({"diagram":diagram,"catalog":catalog(),"device":device.current,"revision":device.version,
-            "undo":device.previous.is_some(),"report":report,"enabled":report.active,"phases":phases}),
+            json!({"diagram":diagram,"catalog":host.graph,"device":current,"revision":device.version,
+            "undo":undo,"hideOffline":hide_offline(self.db)?,"network":host.internet(&report),"report":report,"enabled":report.active,"phases":phases}),
         )
     }
 }
@@ -301,25 +317,28 @@ pub struct Request {
     #[serde(default)]
     outbound: bool,
 }
-pub fn control(db: &mut Connection, input: Request) -> Result<Value> {
+pub fn control(db: &mut Connection, audience: Audience, input: Request) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let here = Store::authorized(&tx, "personal")?;
+    let here = Store::authorized(&tx, "personal")?.for_session(audience);
     let machine = here.config()?;
     if input.revision != machine.version {
         return Err(Error::Conflict);
     }
-    let g = catalog();
+    let host = audience.host();
+    let g = &host.graph;
+    let current = host.visible(machine.current.clone());
     let next = match input.operation {
         Operation::Change(op) => g
-            .edit(&machine.current, Authority { device: true }, &op)
+            .edit(&current, Authority { device: true }, &op)
             .map_err(Error::Rule)?,
         Operation::Undo(Undo { undo }) if undo == "device" => {
-            machine.previous.ok_or(Error::Missing)?
+            host.visible(machine.previous.ok_or(Error::Missing)?)
         }
         Operation::Undo(_) => return Err(Error::Forbidden),
     };
-    let before = activate(&machine.current)?;
-    let after = activate(&next)?;
+    let before = host.activate(&current)?;
+    let after = host.activate(&next)?;
+    let saved = host.merge(machine.current.clone(), &current, &next)?;
     let diff = before.live.delta(&after.live);
     let stop = diff.stopped.contains("object.operations");
     // Consent is required both when selecting a hosted provider on an idle
@@ -329,7 +348,7 @@ pub fn control(db: &mut Connection, input: Request) -> Result<Value> {
             .get("model")
             .is_some_and(|ids| ids.iter().any(|id| id == "ai.hosted"))
     };
-    let outbound = (!hosted(&machine.current) && hosted(&next))
+    let outbound = (!hosted(&current) && hosted(&next))
         || (before.live.provider("model") != Some("ai.hosted")
             && after.live.provider("model") == Some("ai.hosted"));
     let gaps = after
@@ -349,7 +368,14 @@ pub fn control(db: &mut Connection, input: Request) -> Result<Value> {
         .map(|(id, phase)| json!({"id":id,"from":before.phases[id],"to":phase}))
         .collect();
     let impact = json!({"changes":diff,"gaps":gaps,"transitions":transitions});
-    let token = digest(&json!([input.revision, next, impact, stop, outbound]));
+    let token = digest(&json!([
+        input.revision,
+        current,
+        next,
+        impact,
+        stop,
+        outbound
+    ]));
     let Some(confirm) = input.confirm else {
         return Ok(json!({"impact":impact,"token":token,"stopIO":stop,"outbound":outbound}));
     };
@@ -362,8 +388,8 @@ pub fn control(db: &mut Connection, input: Request) -> Result<Value> {
     if outbound && !input.outbound {
         return Err(Error::Rule("请先确认云端解词的外发范围。"));
     }
-    if machine.current != next {
-        write(&tx, DEVICE, &next, &machine.current)?;
+    if machine.current != saved {
+        write(&tx, DEVICE, &saved, &machine.current)?;
     }
     let result = here.runtime()?;
     tx.commit()?;

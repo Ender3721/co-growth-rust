@@ -10,16 +10,83 @@ mod projects;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 fn store(db: &Connection) -> Store<'_> {
-    Store::authorized(db, "personal").unwrap()
+    Store::authorized(db, "personal")
+        .unwrap()
+        .for_session(crate::runtime::Audience::Personal)
 }
 fn runtime_change(db: &mut Connection, req: Value) -> Result<Value> {
-    crate::runtime::control(db, serde_json::from_value(req)?)
+    crate::runtime::control(
+        db,
+        crate::runtime::Audience::Personal,
+        serde_json::from_value(req)?,
+    )
 }
 fn change(db: &mut Connection, op: Value) -> Value {
     let mut req = json!({"operation":op,"revision":store(db).runtime().unwrap()["revision"]});
     let preview = runtime_change(db, req.clone()).unwrap();
     req["confirm"] = preview["token"].clone();
     runtime_change(db, req).unwrap()
+}
+#[test]
+fn login_limits_runtime_and_offline_ui_never_rewrites_wires() {
+    use crate::runtime::{self, Audience::*};
+    let home = tempfile::tempdir().unwrap();
+    let mut db = db::open(&home.path().join("library.sqlite3")).unwrap();
+    runtime::attach(&db, home.path()).unwrap();
+    let view = |db: &Connection, audience| store(db).for_session(audience).runtime().unwrap();
+    let guest = view(&db, Guest);
+    for id in ["device.sync", "ai.hosted"] {
+        assert!(!guest.to_string().contains(id));
+    }
+    assert_eq!(guest["network"], json!([]));
+    assert_eq!(guest["hideOffline"], false);
+    assert_eq!(guest["report"]["bound"]["model"], json!(["ai.local"]));
+    assert_eq!(view(&db, Account)["network"], json!(["ai.hosted"]));
+    assert_eq!(
+        view(&db, Personal)["network"],
+        json!(["ai.hosted", "device.sync"])
+    );
+    let mut cloud =
+        json!({"revision":0,"operation":{"op":"connect","slot":"model","id":"ai.hosted"}});
+    assert!(runtime::control(
+        &mut db,
+        Guest,
+        serde_json::from_value(cloud.clone()).unwrap()
+    )
+    .is_err());
+    cloud["confirm"] = runtime_change(&mut db, cloud.clone()).unwrap()["token"].clone();
+    cloud["outbound"] = json!(true);
+    let signed = runtime_change(&mut db, cloud).unwrap();
+    assert_eq!(
+        signed["network"],
+        json!(["ai.explain", "ai.hosted", "device.sync"])
+    );
+    assert!(signed["enabled"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("canvas.workspace")));
+    assert!(store(&db).for_session(Guest).require("ai.explain").is_err());
+    let mut req = json!({"revision":1,"operation":{"op":"disable","id":"study.practice"}});
+    let guest_edit = |db: &mut Connection, req: Value| {
+        runtime::control(db, Guest, serde_json::from_value(req).unwrap()).unwrap()
+    };
+    req["confirm"] = guest_edit(&mut db, req.clone())["token"].clone();
+    let changed = guest_edit(&mut db, req);
+    assert!(!changed.to_string().contains("ai.hosted"));
+    let expected = view(&db, Personal);
+    assert_eq!(expected["report"]["bound"]["model"], json!(["ai.hosted"]));
+    runtime::set_visibility(
+        &db,
+        serde_json::from_value(json!({"hideOffline":true})).unwrap(),
+    )
+    .unwrap();
+    drop(db);
+    let reopened = db::open(&home.path().join("account.sqlite3")).unwrap();
+    runtime::attach(&reopened, home.path()).unwrap();
+    let restored = view(&reopened, Personal);
+    assert_eq!(restored["hideOffline"], true);
+    assert_eq!(restored["revision"], expected["revision"]);
+    assert_eq!(restored["device"], expected["device"]);
 }
 #[test]
 fn first_change_is_reversible_and_old_preview_cannot_modify_new_config() {

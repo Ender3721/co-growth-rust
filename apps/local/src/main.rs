@@ -1,6 +1,9 @@
+#![cfg_attr(all(windows, feature = "desktop"), windows_subsystem = "windows")]
 mod account;
 mod activity;
 mod db;
+#[cfg(all(windows, feature = "desktop"))]
+mod desktop;
 mod editor;
 mod explain;
 mod history;
@@ -34,9 +37,9 @@ fn data_dir() -> std::io::Result<PathBuf> {
         .ok_or_else(|| std::io::Error::other("Please set CO_GROWTH_DATA"))?;
     Ok(base.join("CoGrowthLocal"))
 }
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let result = run().await;
+fn main() -> std::io::Result<()> {
+    // The Windows event loop owns this thread. Axum runs on the workers.
+    let result = tokio::runtime::Runtime::new().and_then(run);
     #[cfg(all(windows, feature = "embedded"))]
     if let Err(e) = &result {
         if env::var_os("CO_GROWTH_NO_OPEN").is_none() {
@@ -46,7 +49,7 @@ async fn main() -> std::io::Result<()> {
     result
 }
 
-async fn run() -> std::io::Result<()> {
+fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
     #[cfg(not(feature = "embedded"))]
     let root = env::var_os("CO_GROWTH_WEB")
         .map(PathBuf::from)
@@ -76,52 +79,81 @@ async fn run() -> std::io::Result<()> {
         .open(data.join("instance.lock"))?;
     let automatic =
         cfg!(all(windows, feature = "embedded")) && env::var_os("CO_GROWTH_NO_OPEN").is_none();
-    match guard.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
-            #[cfg(all(windows, feature = "embedded"))]
-            if automatic && launcher::reopen(&data) {
-                return Ok(());
+    loop {
+        match guard.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) => {
+                #[cfg(all(windows, feature = "embedded"))]
+                if automatic {
+                    if launcher::reopen(&data) {
+                        return Ok(());
+                    }
+                    // Older builds do not listen for activation. Never terminate
+                    // their server or move a library while it is still open.
+                    if launcher::retry_upgrade() {
+                        continue;
+                    }
+                    return Ok(());
+                }
+                return Err(std::io::Error::other(
+                    "本机库正在使用。请先保存内容并关闭旧版。",
+                ));
             }
-            return Err(std::io::Error::other(
-                "已有程序打开了本机库。若正在使用旧版，请回到原程序窗口按回车继续。升级前请先保存，再关闭旧版。",
-            ));
+            Err(std::fs::TryLockError::Error(error)) => return Err(error),
         }
-        Err(std::fs::TryLockError::Error(error)) => return Err(error),
     }
     #[cfg(all(windows, feature = "embedded"))]
     let wake = automatic.then(|| launcher::listen(&data)).transpose()?;
-    let (accounts, token) = account::Accounts::open(data)
+    let (accounts, token) = account::Accounts::open(data.clone())
         .map_err(|_| std::io::Error::other("无法打开本机库，请检查数据目录"))?;
     let port = env::var("CO_GROWTH_PORT")
         .unwrap_or_else(|_| "4328".into())
         .parse::<u16>()
         .map_err(|_| std::io::Error::other("Invalid port"))?;
-    let socket = match tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
+    let bind = |port| {
+        runtime.block_on(tokio::net::TcpListener::bind((
+            std::net::Ipv4Addr::LOCALHOST,
+            port,
+        )))
+    };
+    let socket = match bind(port) {
         Ok(socket) => socket,
         Err(e)
             if e.kind() == std::io::ErrorKind::AddrInUse
                 && env::var_os("CO_GROWTH_PORT").is_none() =>
         {
-            tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?
+            bind(0)?
         }
         Err(e) => return Err(e),
     };
     let host = socket.local_addr()?.to_string();
+    let router = http::router(http::App {
+        accounts: accounts.clone(),
+        #[cfg(not(feature = "embedded"))]
+        root,
+        host: host.clone(),
+    });
+    let server = runtime.spawn(async move { axum::serve(socket, router).await });
     if automatic {
         #[cfg(all(windows, feature = "embedded"))]
-        launcher::start(host.clone(), accounts.clone(), wake.unwrap());
+        {
+            let wake = wake.unwrap();
+            #[cfg(all(windows, feature = "desktop"))]
+            {
+                let browser = env::args_os().skip(1).any(|v| v == "--browser");
+                if !browser {
+                    if let Ok(app) = desktop::create(&host, &token, &data) {
+                        desktop::run(app, wake);
+                        server.abort();
+                        return Ok(());
+                    }
+                }
+                launcher::console(!browser);
+            }
+            launcher::start(host, accounts, wake);
+        }
     } else {
         println!("Co-Growth · 本地版\n请用本机浏览器打开以下私人链接，请勿转发。\nhttp://{host}/#unlock={token}");
     }
-    axum::serve(
-        socket,
-        http::router(http::App {
-            accounts,
-            #[cfg(not(feature = "embedded"))]
-            root,
-            host,
-        }),
-    )
-    .await
+    runtime.block_on(server).map_err(std::io::Error::other)?
 }

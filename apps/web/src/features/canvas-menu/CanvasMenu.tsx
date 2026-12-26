@@ -78,7 +78,7 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
           <button role="menuitem" onClick={()=>setAnnotationNote("")}>标注</button>
           {annotationNote!==null && <><textarea autoFocus aria-label="标注内容" placeholder="写下标注…" maxLength={4000} value={annotationNote} onChange={e=>setAnnotationNote(e.target.value)}/><button onClick={()=>annotateSelection(annotationNote)}>保存标注</button></>}
           {canvasNodes.some(node=>node.id===canvasContextMenu.nodeIds?.[0]&&annotationsOf(node).some(mark=>annotationMatchesSelection(mark,canvasContextMenu.selection!))) && <button role="menuitem" onClick={removeSelectedAnnotation}>移除高亮与标注</button>}</>}
-          <button role="menuitem" disabled={!(view.canExplain??canUseAi)} onClick={actions.explain}>解词</button>
+          {view.explanation!=="hidden"&&<button role="menuitem" disabled={!(view.canExplain??canUseAi)} onClick={actions.explain}>解词{view.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
           {canvasContextMenu.selection.field !== "title" && !canvasContextMenu.selection.image && <button role="menuitem" onClick={actions.selectionContext}>{t("加入上文")}</button>}
         </> : canvasContextMenu.nodeIds?.every(id=>objectOf(canvasNodes.find(node=>node.id===id))) ? <>
           <span>画布对象 · {canvasContextMenu.nodeIds.length}</span>

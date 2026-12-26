@@ -20,7 +20,7 @@ def cargo(*args):
 
 
 def crates():
-    meta = json.loads(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET))
+    meta = json.loads(cargo("metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET, "--features", "co-growth-local/desktop"))
     packages = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n["deps"] for n in meta["resolve"]["nodes"]}
     pending = [p["id"] for p in meta["packages"] if p["name"] in
@@ -95,7 +95,7 @@ def main():
         f"--remap-path-prefix={home}=~", f"--remap-path-prefix={ROOT}=co-growth",
     ])
     subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET,
-                    "-p", "co-growth-local", "--features", "embedded"], cwd=ROOT, env=env, check=True)
+                    "-p", "co-growth-local", "--features", "desktop"], cwd=ROOT, env=env, check=True)
     binary = (ROOT / "target" / TARGET / "release/co-growth-local.exe").read_bytes()
     assert binary[:2] == b"MZ"
     for word in (str(home), str(ROOT), "CO_GROWTH_TEST_PORT", "CO_GROWTH_WEB", "CO_GROWTH_CLOUD_TOKEN"):

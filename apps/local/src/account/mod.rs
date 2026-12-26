@@ -75,6 +75,14 @@ impl Active {
             key: format!("{}{}", id(), id()),
         })
     }
+    pub fn audience(&self) -> crate::runtime::Audience {
+        use crate::runtime::Audience;
+        match self.device.as_ref().filter(|d| d.valid()) {
+            None => Audience::Guest,
+            Some(d) if d.personal => Audience::Personal,
+            Some(_) => Audience::Account,
+        }
+    }
     pub fn identity(&self) -> Value {
         json!({"device":self.device.as_ref().map(Device::visible)})
     }

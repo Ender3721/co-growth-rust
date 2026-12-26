@@ -25,6 +25,7 @@ pub fn open(path: &Path) -> Result<Connection> {
 pub struct Store<'a> {
     pub db: &'a Connection,
     pub space: &'a str,
+    pub(crate) audience: crate::runtime::Audience,
 }
 impl<'a> Store<'a> {
     pub fn authorized(db: &'a Connection, space: &'a str) -> Result<Self> {
@@ -33,7 +34,14 @@ impl<'a> Store<'a> {
             [space],
             |_| Ok(()),
         )?;
-        Ok(Self { db, space })
+        Ok(Self {
+            db,
+            space,
+            audience: crate::runtime::Audience::Guest,
+        })
+    }
+    pub fn for_session(self, audience: crate::runtime::Audience) -> Self {
+        Self { audience, ..self }
     }
     pub fn get(&self, oid: &str) -> Result<Object> {
         let q="SELECT snapshot FROM objects WHERE space=?1 AND id=?2 AND redirect IS NULL AND archived=0";

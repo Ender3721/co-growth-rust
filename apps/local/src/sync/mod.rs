@@ -67,8 +67,9 @@ fn prioritize(pulls: impl Iterator<Item = (Entry, bool)>) -> impl Iterator<Item 
 }
 
 async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
-    let enabled = local(a, |db| {
-        let s = Store::authorized(db, "personal")?;
+    let audience = a.audience();
+    let enabled = local(a, move |db| {
+        let s = Store::authorized(db, "personal")?.for_session(audience);
         s.require("device.login")?;
         Ok(s.require("device.sync").is_ok())
     })

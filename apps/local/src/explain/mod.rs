@@ -85,7 +85,10 @@ pub async fn execute(a: &crate::account::Active, space: Id, request: Request) ->
     // Never retain a lock over a model call or execute a provider supplied by the browser.
     {
         let db = a.db.lock().map_err(|_| Error::Storage)?;
-        allowed(&Store::authorized(&db, &space)?, &request)?;
+        allowed(
+            &Store::authorized(&db, &space)?.for_session(a.audience()),
+            &request,
+        )?;
     }
     match request.provider.as_str() {
         "ai.local" => local::run(request.input).await,

@@ -5,6 +5,7 @@ dist/
 .env.*
 .tmp/
 .local/
+/apps/local/gen/
 *.tsbuildinfo
 *.sqlite*
 *.db

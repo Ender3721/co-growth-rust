@@ -38,7 +38,9 @@ fn main() {
     source.push_str("_ => None, } }\n");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("assets.rs"), source).unwrap();
-    if env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {
+    #[cfg(all(windows, feature = "desktop"))]
+    tauri_build::build();
+    if !cfg!(feature = "desktop") && env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {
         windows_resources(out);
     }
 }

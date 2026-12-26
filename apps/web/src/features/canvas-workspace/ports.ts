@@ -19,6 +19,7 @@ export type CanvasHost = {
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
   compact?:boolean;
+  explanation?:"available"|"offline"|"hidden";
   explain?:(nodeId:string,term:string)=>void;
   collect?:(kind:"card"|"graph",nodeId:string)=>void;
   transport?:GenerationTransport;

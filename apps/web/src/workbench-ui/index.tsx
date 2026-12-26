@@ -2,6 +2,7 @@ import { createContext, Fragment, useContext, useLayoutEffect, type CSSPropertie
 import { typographyStyle, type Typography } from "../features/presentation";
 import { defaultLayout, type Layout, type Section } from "./layout";
 import "./layout.css";
+export {moduleAvailability,OfflineLabel,type Availability} from "./availability";
 
 const Arrangement = createContext(defaultLayout);
 

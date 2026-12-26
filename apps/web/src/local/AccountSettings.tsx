@@ -1,8 +1,9 @@
 import {Cloud,CloudOff,LogOut,RefreshCw,UserRound} from "lucide-react";
 import type {AccountControls} from "./useAccount";
-type Props={available:(id:string)=>boolean;configure:(id:string)=>void;account:AccountControls;busy:boolean;perform:(op:()=>Promise<void>)=>Promise<void>;
+import {OfflineLabel,type Availability} from "../workbench-ui";
+type Props={sync:Availability;available:(id:string)=>boolean;configure:(id:string)=>void;account:AccountControls;busy:boolean;perform:(op:()=>Promise<void>)=>Promise<void>;
   reload:(id?:string)=>Promise<void>};
-export function AccountSettings({account:a,busy,perform,reload,available,configure}:Props){
+export function AccountSettings({account:a,busy,perform,reload,available,configure,sync}:Props){
   const d=a.device,disabled=busy||a.busy||a.syncing;
   const missing=!available("device.login")?"device.login":d?.personal&&!available("device.sync")?"device.sync":"";
   const paused=missing&&<button disabled={disabled} onClick={()=>configure(missing)}>在构建空间恢复{missing==="device.login"?"登录":"同步"}</button>;
@@ -13,14 +14,15 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
     {a.notice&&<p role="alert">{a.notice}</p>}
   </section>;
   return <section className="lc-account">
-    <h3><UserRound size={18}/> {d.name}</h3>
+    <h3><UserRound size={18}/> {d.name}{a.offline&&<OfflineLabel/>}</h3>
     <p>{missing?"账号连接或同步已暂停。之前的内容保存在本机。":d.personal?"个人空间自动同步。其他空间只保存在本机。":"仅登录使用云端解词。本机库不同步。"}</p>
     <p className="lc-muted">{d.resumable?"离线授权至 "+new Date(d.until).toLocaleString():"本次运行有效，关闭程序后需重新登录。"} · 设备 {d.id.slice(-6).toUpperCase()}</p>
     {!missing&&a.summary&&<p className="lc-sync-result" role="status">{a.notice?<CloudOff size={16}/>:<Cloud size={16}/>}{a.summary}</p>}
     <div className="lc-account-actions">
-      {paused||d.personal&&<button disabled={disabled} onClick={()=>void perform(async()=>{
+      {paused||d.personal&&sync!=="hidden"&&<button disabled={disabled||sync==="offline"} onClick={()=>void perform(async()=>{
         if(await a.sync()){await reload();a.loaded();}
-      })}><RefreshCw size={14}/> 立即同步</button>}
+      })}><RefreshCw size={14}/> 立即同步{sync==="offline"&&<OfflineLabel/>}</button>}
+      {a.offline&&!missing&&<button disabled={disabled} onClick={()=>void a.sync()}><RefreshCw size={14}/> 重新连接</button>}
       <button disabled={disabled} onClick={()=>{
         if(confirm("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。"))void perform(a.logout);
       }}><LogOut size={14}/> 退出登录</button>

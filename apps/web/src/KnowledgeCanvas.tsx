@@ -236,7 +236,7 @@ type CanvasFlowData = {
 };
 type CanvasFlowNode = Node<CanvasFlowData>;
 
-const CanvasExtensions=createContext<Pick<CanvasHost,"favorites"|"enabled"|"explain">|undefined>(undefined);
+const CanvasExtensions=createContext<Pick<CanvasHost,"favorites"|"enabled"|"explain"|"explanation">|undefined>(undefined);
 
 export type KnowledgeCanvasProps = {
   host?: CanvasHost;
@@ -293,7 +293,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const [canvasTitle, setCanvasTitle] = useState(detail.canvas.title);
   const enabled = (key:string) => host?.enabled(key) ?? true;
   const drawingEnabled=enabled("canvas.drawing");
-  const extensions=useMemo(()=>host&&({enabled:host.enabled,favorites:host.favorites,explain:host.explain}),[host?.enabled,host?.favorites,host?.explain]);
+  const extensions=useMemo(()=>host&&({enabled:host.enabled,favorites:host.favorites,explain:host.explain,explanation:host.explanation}),[host?.enabled,host?.favorites,host?.explain,host?.explanation]);
   const agents = useCanvasAgents(detail.canvas.id, !sharePermission && !guest && enabled("canvas.agents"));
   const collaborative = Boolean(gemTeamId || detail.canvas.agent_bound || agents.rows.some(row=>row.enabled&&row.usable));
   const [canvasNodes, setCanvasNodes] = useState<CanvasNode[]>(() => migrateAnnotationObjects(normalizePositions(detail.nodes)));
@@ -433,7 +433,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const { compact: compactRestore, layouts: cardLayouts, resize: cardResize, report: reportCardLayout,
     startResize: startCardResize, previewResize: previewCardResize, finishResize: finishCardResize, replaceCompact: updateCompactRestore } = canvasLayout;
   const canUseAi = canEdit && Boolean(guest || session.token) && enabled("canvas.generation");
-  const canExplain=canEdit && (canUseAi||Boolean(host?.explain));
+  const canExplain=canEdit && (host?.explanation?host.explanation==="available"&&Boolean(host.explain):canUseAi||Boolean(host?.explain));
   const fastMode = useCanvasFastMode(detail.canvas.id, canUseAi && !sharePermission && !guest);
   const generation = useCanvasGeneration({ canvasId: detail.canvas.id, token: session.token, getToken: () => session.token, canUseAi, transport: guest?.transport ?? host?.transport,
     ports: {
@@ -2588,7 +2588,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     window.getSelection()?.removeAllRanges();
     setNotice(t(action === "copy" ? "已复制" : action === "cut" ? "已剪切" : "已粘贴"));
   };
-  const menuView = { enabled:host?.enabled,canExplain,agentRecipients:agents.rows.filter(row=>row.enabled&&row.usable).map(row=>({label:agentLabel(row),identity:{id:row.connection_id,name:row.name,display_no:row.display_no,canvas_id:detail.canvas.id}})), nodes: canvasNodes, edges: canvasEdges, canEdit, canUseAi, loggedIn: Boolean(session.token),
+  const menuView = { enabled:host?.enabled,canExplain,explanation:host?.explanation,agentRecipients:agents.rows.filter(row=>row.enabled&&row.usable).map(row=>({label:agentLabel(row),identity:{id:row.connection_id,name:row.name,display_no:row.display_no,canvas_id:detail.canvas.id}})), nodes: canvasNodes, edges: canvasEdges, canEdit, canUseAi, loggedIn: Boolean(session.token),
     folded: foldedByRepresentative, foldedIds: foldedNodeIds, pending: pendingExplanationIds, htmlPending: htmlPendingIds, conciseBusy, collectingGroup,
     importingStructure, busyNodeId, collectionCardIds, duplicateShortcut: shortcutLabel("canvas.duplicate", shortcuts) };
   const menuActions: CanvasMenuActions = {
@@ -2830,13 +2830,13 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           <button className={interactionMode === "select" ? "active" : ""} aria-pressed={interactionMode === "select"} title={shortcutTitle(t("左键框选卡片；按住 Ctrl 可追加框选或点选"), "canvas.select", shortcuts)} onClick={() => chooseMode("select")}><MousePointer2 size={14} />{t("框选卡片")}</button>
           {drawingEnabled && <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title="使用画笔、图形或文本工具" onClick={() => chooseMode("draw")}><Pencil size={14} />自由绘写</button>}
         </div>}
-        {canEdit && <button
+        {canEdit && host?.explanation!=="hidden" && <button
           className={`canvas-instant-explain-toggle nodrag nopan${instantExplainEnabled ? " active" : ""}`}
           aria-pressed={instantExplainEnabled}
-          title={canExplain ? (instantExplainEnabled ? t("关闭后，划词只会选中内容") : t("开启后，划词会立即在画布中生成解释卡")) : t("登录后可开启划词即解")}
+          title={host?.explanation==="offline"?"当前解词模型需要联网":canExplain ? (instantExplainEnabled ? t("关闭后，划词只会选中内容") : t("开启后，划词会立即在画布中生成解释卡")) : t("登录后可开启划词即解")}
           disabled={!canExplain}
           onClick={() => setInstantExplainEnabled((enabled) => !enabled)}
-        ><Sparkles size={14} />{t("划词即解")}</button>}
+        ><Sparkles size={14} />{t("划词即解")}{host?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
         {drawingEnabled && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
         </div>}
 
@@ -3031,7 +3031,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
   const extensions=useContext(CanvasExtensions);
   const favorites=extensions?.favorites;
   const active=(id:string)=>extensions?.enabled(id)??true;
-  const canExplain=canUseAi||Boolean(extensions?.explain);
+  const canExplain=extensions?.explanation?extensions.explanation==="available"&&Boolean(extensions.explain):canUseAi||Boolean(extensions?.explain);
   const collected = favorites ? favorites.has(node.identity?.card.id || "") : Boolean(node.cardId || node.collectionCardId);
   const displayContent = canvasFailureDisplayContent(node);
   const imageTexts = presentationOf(node)?.imageTexts;
@@ -3476,7 +3476,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
           {!generating && retryHint === "missing-source" && <small>{t("原卡片或问题已缺失，无法恢复上下文")}</small>}
         </div>}
         {!readOnly && !isStructureNode && !generating && <div className="node-quick-actions nodrag">
-          <button title={selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span></button>
+          {extensions?.explanation!=="hidden"&&<button title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
           {active("favorites") && <button data-tour="collect-node" title={favorites ? collected ? t("取消空间收藏") : t("加入空间收藏") : collected ? t("已经收藏") : t("收藏为个人卡片")} onClick={() => onCollect(node.id)} disabled={busy || generating || (collected && !favorites)}><Star size={14} fill={collected ? "currentColor" : "none"} /><span>{collected ? t("已收藏") : t("收藏")}</span></button>}
           {active("canvas.drawing") && <button title={t("创建草图")} onClick={() => setCreatingSketch(true)}>✎<span>{t("草图")}</span></button>}
           <button title={t("管理附件")} onClick={() => setShowMedia((value) => !value)}><Paperclip size={14} /><span>{t("附件")}</span></button>
@@ -3485,7 +3485,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         {isStructureNode && <div className="node-quick-actions structure-node-actions nodrag">
           {node.type === "file" && !readOnly && <>
             {active("canvas.engineering") && <button disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={14}/> : <File size={14}/>}<span>{t("读取文件本体")}</span></button>}
-            <button title={selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14}/><span>{selectedText ? t("解释划词") : t("划词解释")}</span></button>
+            {extensions?.explanation!=="hidden"&&<button title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14}/><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
           </>}
           {active("canvas.engineering") && node.type === "folder" && !readOnly && <button onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/><span>{t("导入下级目录")}</span></button>}
           {node.type === "folder" && directoryChildCount > 0 && <button title={directoryExpanded ? t("收起这个目录的全部后代") : t("显示这个目录的下一层")} onClick={() => onToggleDirectory(node.id)}>
