@@ -6,6 +6,7 @@ use information_core::{
     actions::{branch, edit, parents, Edit},
     graph::{canvas, partition, repair_conversation, Edge, Graph, Id},
     objects::{binding, check_revision, project, reference, Revision, Snapshot},
+    save::{plan, Save},
 };
 use serde::Deserialize;
 use serde_json::to_vec;
@@ -41,6 +42,7 @@ enum Request {
     },
     Project(Snapshot),
     CheckRevision(Revision),
+    PlanSave(Save),
 }
 
 fn execute(bytes: &[u8]) -> serde_json::Result<Vec<u8>> {
@@ -58,6 +60,7 @@ fn execute(bytes: &[u8]) -> serde_json::Result<Vec<u8>> {
         Request::Reference { hash, team } => to_vec(&reference(&hash, team)),
         Request::Project(snapshot) => to_vec(&project(snapshot)),
         Request::CheckRevision(revision) => to_vec(&check_revision(&revision)),
+        Request::PlanSave(input) => to_vec(&plan(input)),
     }
 }
 

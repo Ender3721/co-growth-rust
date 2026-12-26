@@ -65,8 +65,8 @@ export function describeObjects(owner:ObjectReference, entries:Entry[], groups:s
 
 // Keep links portable between the workbench, a published site and a local
 // preview. A pasted link conveys no access and goes through the usual reader.
-export function markdownReference({kind,id,teamId}:ObjectReference,title:string) {
-  const href = (teamId ? "?team_id="+encodeURIComponent(teamId) : "")+"#"+kind+"/"+id;
+export function markdownReference({kind,id,teamId,library}:ObjectReference,title:string) {
+  const href = (teamId ? "?team_id="+encodeURIComponent(teamId)+(library?"&object=1":"") : "")+"#"+kind+"/"+id;
   if (!parseObjectReference(href,"https://local.invalid/")) return null;
   const name = title.replace(/\s+/g," ").trim().slice(0,160) || id;
   return "[" + name.replace(/[!#*_[\]\\`<>~&$]/g,"\\$&") + "](" + href + ")";

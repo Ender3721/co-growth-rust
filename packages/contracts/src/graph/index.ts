@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { cardMediaSchema } from "../card-editor/index.js";
+import { canvasConnectionSchema } from "./objects.js";
+export * from "./objects.js";
 export { makeCanvasDelta, restoreCanvasDelta, type CanvasGraphDelta } from "./delta.js";
 
 export const CANVAS_RELATION_LABEL_LIMIT = 255;
@@ -29,14 +31,14 @@ const linkedId = z.string().trim().min(1).max(120);
 
 // Older clients omit directed. New edges default to directed, and updates can
 // distinguish omission from an explicit change back to a directed edge.
-export const canvasEdgeSchema = z.object({
+export const canvasEdgeSchema = canvasConnectionSchema.extend({
   id: canvasId.optional(),
   source: canvasId,
   target: canvasId,
   label: z.string().max(CANVAS_RELATION_LABEL_LIMIT).default(""),
   directed: z.boolean().optional()
 });
-export const linkedGraphEdgeSchema = canvasEdgeSchema.extend({
+export const linkedGraphEdgeSchema = canvasEdgeSchema.omit({role:true,mergeTarget:true}).extend({
   id: linkedId, source: linkedId, target: linkedId,
   label: z.string().max(LINKED_RELATION_LABEL_LIMIT).optional()
 });

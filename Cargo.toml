@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "apps/local",
     "crates/canvas-layout", "crates/canvas-layout-wasm",
     "crates/information-core", "crates/information-core-wasm",
 ]

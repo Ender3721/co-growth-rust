@@ -1,0 +1,211 @@
+//! SQLite adapter. The caller owns one transaction for the entire operation.
+//! Every query is scoped to the authorized space, including redirects and history.
+use crate::model::*;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Value};
+use std::path::Path;
+
+pub fn open(path: &Path) -> Result<Connection> {
+    let db = Connection::open(path)?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    db.execute_batch("PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;")?;
+    let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version > 1 {
+        return Err(Error::Conflict);
+    }
+    db.execute_batch(include_str!("schema.sql"))?;
+    Ok(db)
+}
+#[derive(Clone, Copy)]
+pub struct Store<'a> {
+    pub db: &'a Connection,
+    pub space: &'a str,
+}
+impl<'a> Store<'a> {
+    pub fn authorized(db: &'a Connection, space: &'a str) -> Result<Self> {
+        db.query_row(
+            "SELECT 1 FROM spaces WHERE id=?1 AND owner='device'",
+            [space],
+            |_| Ok(()),
+        )?;
+        Ok(Self { db, space })
+    }
+    pub fn get(&self, oid: &str) -> Result<Object> {
+        let q="SELECT snapshot FROM objects WHERE space=?1 AND id=?2 AND redirect IS NULL AND archived=0";
+        let s: String = self.db.query_row(q, [self.space, oid], |r| r.get(0))?;
+        Ok(serde_json::from_str(&s)?)
+    }
+    pub fn resolve(&self, oid: &str) -> Result<Object> {
+        let to: String = self.db.query_row(
+            "SELECT COALESCE(redirect,id) FROM objects WHERE space=?1 AND id=?2 AND archived=0",
+            [self.space, oid],
+            |r| r.get(0),
+        )?;
+        self.get(&to)
+    }
+    pub fn put(&self, obj: &Object) -> Result<()> {
+        let s = serde_json::to_string(obj)?;
+        let n=self.db.execute("INSERT INTO objects(space,id,kind,title,revision,created,parent,reason,snapshot)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+         ON CONFLICT(space,id) DO UPDATE SET title=excluded.title,revision=excluded.revision,
+         snapshot=excluded.snapshot WHERE objects.revision=excluded.revision-1 AND objects.archived=0 AND
+         objects.redirect IS NULL AND objects.kind=excluded.kind",
+         params![self.space,obj.id,obj.kind,obj.title,obj.version,obj.created,obj.split_from,obj.reason,s])?;
+        if n != 1 {
+            return Err(Error::Conflict);
+        }
+        self.db.execute(
+            "INSERT INTO history(space,id,revision,saved,snapshot) VALUES (?1,?2,?3,?4,?5)",
+            params![self.space, obj.id, obj.version, now(), s],
+        )?;
+        Ok(())
+    }
+    pub fn update(&self, obj: &mut Object, body: Value, title: &str) -> Result<bool> {
+        if obj.body == body && obj.title == title {
+            return Ok(false);
+        }
+        obj.version += 1;
+        obj.body = body;
+        obj.title = title.into();
+        self.put(obj)?;
+        Ok(true)
+    }
+    pub fn alias(&self, from: &str, to: &str) -> Result<()> {
+        let a = self.get(from)?;
+        let b = self.get(to)?;
+        if from == to || a.kind != "graph" || b.kind != "graph" {
+            return Err(Error::Invalid);
+        }
+        self.db.execute(
+            "UPDATE objects SET redirect=?3 WHERE space=?1 AND (id=?2 OR redirect=?2)",
+            [self.space, from, to],
+        )?;
+        self.db.execute("INSERT OR IGNORE INTO favorites(space,id) SELECT space,?3 FROM favorites WHERE space=?1 AND id=?2",[self.space,from,to])?;
+        self.db.execute(
+            "DELETE FROM favorites WHERE space=?1 AND id=?2",
+            [self.space, from],
+        )?;
+        Ok(())
+    }
+    pub fn favorite(&self, id: &str, add: bool) -> Result<Value> {
+        let o = self.resolve(id)?;
+        self.db.execute(
+            if add {
+                "INSERT OR IGNORE INTO favorites(space,id) VALUES (?1,?2)"
+            } else {
+                "DELETE FROM favorites WHERE space=?1 AND id=?2"
+            },
+            [self.space, &o.id],
+        )?;
+        Ok(json!({"favorite":add,"id":o.id}))
+    }
+    pub fn related(&self, oid: &str) -> Result<Vec<String>> {
+        let mut stmt = self
+            .db
+            .prepare("SELECT DISTINCT view FROM refs WHERE space=?1 AND object=?2 ORDER BY view")?;
+        let ids = stmt
+            .query_map([self.space, oid], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(ids)
+    }
+    pub fn view(&self, vid: &str) -> Result<View> {
+        let (object, version, s): (String, u64, String) = self.db.query_row(
+            "SELECT object,revision,layout FROM views WHERE space=?1 AND id=?2",
+            [self.space, vid],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        Ok(View {
+            id: vid.into(),
+            object,
+            version,
+            sheet: serde_json::from_str(&s)?,
+        })
+    }
+    pub fn put_view(&self, v: &View) -> Result<()> {
+        v.sheet.check()?;
+        let n=self.db.execute("INSERT INTO views(space,id,object,revision,layout) VALUES (?1,?2,?3,?4,?5)
+            ON CONFLICT(space,id) DO UPDATE SET revision=excluded.revision,object=excluded.object,layout=excluded.layout
+            WHERE views.revision=excluded.revision-1",params![self.space,v.id,v.object,v.version,serde_json::to_string(&v.sheet)?])?;
+        if n != 1 {
+            return Err(Error::Conflict);
+        }
+        self.db.execute(
+            "DELETE FROM refs WHERE space=?1 AND view=?2",
+            [self.space, &v.id],
+        )?;
+        let mut stmt = self.db.prepare_cached(
+            "INSERT INTO refs(space,view,object,placement,node) VALUES (?1,?2,?3,?4,?5)",
+        )?;
+        stmt.execute([self.space, &v.id, &v.object, &v.id, ""])?;
+        for (node, pin) in &v.sheet.pins {
+            stmt.execute([self.space, &v.id, &pin.card, node, node])?;
+            if let Some(g) = &pin.group {
+                stmt.execute([self.space, &v.id, &g.graph, &g.placement, node])?;
+            }
+        }
+        Ok(())
+    }
+    pub fn load(&self, view: &str) -> Result<Index<Object>> {
+        let mut stmt = self.db.prepare(
+            "SELECT o.snapshot FROM objects o WHERE o.space=?1 AND o.redirect IS NULL
+            AND o.archived=0 AND o.id IN (SELECT object FROM refs WHERE space=?1 AND view=?2)",
+        )?;
+        let mut rows = stmt.query([self.space, view])?;
+        let mut objects = Index::new();
+        while let Some(row) = rows.next()? {
+            let o: Object = serde_json::from_str(&row.get::<_, String>(0)?)?;
+            objects.insert(o.id.clone(), o);
+        }
+        Ok(objects)
+    }
+    pub fn detail(&self, id: &str) -> Result<Value> {
+        let v = self.view(id)?;
+        render(&v, &self.load(id)?)
+    }
+    pub fn new_canvas(&self, name: &str) -> Result<View> {
+        let sheet = Sheet::default();
+        let o = Object::new(
+            "canvas",
+            &title(name, "未命名画布"),
+            serde_json::to_value(&sheet)?,
+        );
+        self.put(&o)?;
+        let view = View {
+            id: o.id.clone(),
+            object: o.id,
+            version: 1,
+            sheet,
+        };
+        self.put_view(&view)?;
+        Ok(view)
+    }
+    pub fn check_version(&self, id: &str, expected: u64) -> Result<View> {
+        let v = self.view(id)?;
+        if v.version != expected {
+            return Err(Error::Conflict);
+        }
+        Ok(v)
+    }
+    pub fn receipt(&self, key: &str, hash: &str) -> Result<Option<Value>> {
+        let old: Option<(String, String)> = self
+            .db
+            .query_row(
+                "SELECT digest,result FROM receipts WHERE space=?1 AND id=?2",
+                [self.space, key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match old {
+            Some((prev, body)) if prev == hash => Ok(Some(serde_json::from_str(&body)?)),
+            Some(_) => Err(Error::Conflict),
+            None => Ok(None),
+        }
+    }
+    pub fn remember(&self, key: &str, hash: &str, result: &Value) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO receipts (space,id,digest,result) VALUES (?1,?2,?3,?4)",
+            params![self.space, key, hash, serde_json::to_string(result)?],
+        )?;
+        Ok(())
+    }
+}

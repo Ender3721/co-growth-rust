@@ -34,16 +34,17 @@ export type CanvasConnectedGroup = {
   cardCount: number;
   cards: CanvasNode[];
 };
-export type CanvasLinkedGraph = CanvasConnectedGroup & { edges: CanvasEdge[] };
+export type CanvasLinkedGraph = CanvasConnectedGroup & { edges: CanvasEdge[]; identity?: NonNullable<CanvasNode["identity"]>["graph"] };
 
 function groupIndex({ components, incoming, isolatedNodeIds }: Partition, cards: ReadonlyMap<string, CanvasNode>) {
   const groups: CanvasLinkedGraph[] = [], byNode = new Map<string, CanvasLinkedGraph>();
   for (const ids of components) {
-    if (ids.length < 2) continue;
+    if (ids.length < 2 && !cards.get(ids[0])?.identity?.graph) continue;
     const members = ids.flatMap(id => cards.get(id) ?? []);
-    if (members.length < 2) continue;
+    if (!members.length || (members.length < 2 && !members[0].identity?.graph)) continue;
     members.sort((a,b) => Number(incoming.has(a.id)) - Number(incoming.has(b.id)) || a.id.localeCompare(b.id));
-    const group = { representative: members[0], nodeIds: new Set(ids), cardCount: members.length, cards: members, edges: [] as CanvasEdge[] };
+    const identity = members.find(n=>n.identity?.graph?.anchor===n.id)?.identity?.graph;
+    const group = { representative: members[0], nodeIds: new Set(ids), cardCount: members.length, cards: members, edges: [] as CanvasEdge[],identity };
     groups.push(group);
     for (const id of ids) byNode.set(id, group);
   }
@@ -68,14 +69,22 @@ export function canvasHierarchy(nodes: readonly CanvasNode[], edges: readonly Ca
       else drawingGroups.set(object.groupId, node.id);
     }
   }
-  const topology = canvasTopology(nodes, edges, objects.keys(), attachments);
-  const objectEdges = topology.visualEdges.map(i => edges[i]);
+  const structural:CanvasEdge[] = [], relationsOnly:CanvasEdge[] = [];
+  for (const edge of edges) {
+    const from = cards.get(edge.source)?.identity?.graph;
+    const to = cards.get(edge.target)?.identity?.graph;
+    if (edge.role==="relation" || (!edge.role && from && to && from.placement!==to.placement)) {
+      if ((cards.has(edge.source)||objects.has(edge.source)) && (cards.has(edge.target)||objects.has(edge.target))) relationsOnly.push(edge);
+    } else structural.push(edge);
+  }
+  const topology = canvasTopology(nodes, structural, objects.keys(), attachments);
+  const objectEdges = [...topology.visualEdges.map(i => structural[i]),...relationsOnly];
   const cardGraphs = groupIndex(topology.content, cards);
   for (const index of topology.cardEdges) {
-    const edge = edges[index];
+    const edge = structural[index];
     cardGraphs.byNode.get(edge.source)!.edges.push(edge);
   }
-  const standalone = cardGraphs.isolatedNodeIds.map(id => cards.get(id)!);
+  const standalone = cardGraphs.isolatedNodeIds.filter(id=>!cardGraphs.byNode.has(id)).map(id => cards.get(id)!);
   // A canvas-level link can refer to a card inside a linked graph without
   // changing that graph's own edges. Keep both the graph and the exact endpoint.
   function endpoint(id: string) {

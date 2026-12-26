@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ChevronRight, Crosshair, Layers3, Network, X } from "lucide-react";
 import type { CanvasHierarchy, CanvasLinkedGraph } from "../graph-structure";
 import { CopyReference, describeObjects, objectLabel, openReference } from "../object-relations";
+import { ObjectLibrary, ObjectActions, useSpaceFavorites } from "../space-objects";
 import { UI } from "../presentation";
 import { t, useUiLanguage } from "../../i18n";
 import type { CanvasNode } from "../../types";
@@ -10,6 +11,7 @@ import "./canvasStructure.css";
 
 type Props = {
   canvasId: string;
+  objectId?: string;
   teamId?: string;
   privateView: boolean;
   structure: CanvasHierarchy;
@@ -17,20 +19,28 @@ type Props = {
   title: string;
   groupTitle: (graph: CanvasLinkedGraph) => string;
   locate: (ids: string[]) => void;
+  editable?: boolean;
+  registered?: boolean;
+  merge?: (edgeId:string,target:string)=>void;
 };
 
-export function CanvasStructure({ canvasId, teamId, privateView, structure, collected, title, groupTitle, locate }: Props) {
+export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
   useUiLanguage();
   const [open, setOpen] = useState(false);
+  const [library,setLibrary]=useState(false);
+  const space=privateView && teamId || undefined;
+  const favorites=useSpaceFavorites(space,canvasId,open);
+  const actions=(id:string|undefined,kind:"graph"|"card"|"canvas",label:string)=>space && id
+    ? <ObjectActions id={id} title={label} kind={kind} teamId={space} editable={editable} favorites={favorites}/> : null;
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); }, [open]);
   const { cards, graphs, standalone, objects } = structure;
   const index = useMemo(()=>open ? describeObjects(
-    {kind:"canvas",id:canvasId,teamId},
+    {kind:"canvas",id:objectId,teamId},
     [...cards.values()].map(n=>({node:n.id,source:n.cardId,collection:n.collectionCardId,
       personal:collected.get(n.id),content:n.content,summary:n.subtitle})),
     graphs.map(graph=>[...graph.nodeIds]),location.href
-  ) : null,[open,cards,graphs,canvasId,teamId,collected]);
+  ) : null,[open,cards,graphs,objectId,teamId,collected]);
   function show(ids: string[]) {
     dialog.current?.close();
     locate(ids);
@@ -43,11 +53,12 @@ export function CanvasStructure({ canvasId, teamId, privateView, structure, coll
     return title === label ? title : title + " / " + label;
   }
   const row = (node: CanvasNode) => {
-    const saved = index?.saved.has(node.id);
-    return <li key={node.id}><UI.Button type="button" className="outline-node" onClick={() => show([node.id])}>
+    const id=node.identity?.card.id;
+    const saved = id ? favorites.ids.has(id) : index?.saved.has(node.id);
+    return <li className="space-row" key={node.id}><UI.Button type="button" className="outline-node" onClick={() => show([node.id])}>
       <i data-collected={saved}/><span>{name(node)}</span>
-      <UI.Note>{saved ? t("已收藏") : t("仅在画布")}</UI.Note><Crosshair size={15}/>
-    </UI.Button></li>;
+      <UI.Note>{saved ? t("已收藏") : id ? t("已入库") : t("仅在画布")}</UI.Note><Crosshair size={15}/>
+    </UI.Button>{actions(id,"card",name(node))}</li>;
   };
   return <>
     <UI.Button type="button" className="canvas-outline-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -55,7 +66,7 @@ export function CanvasStructure({ canvasId, teamId, privateView, structure, coll
     </UI.Button>
     {index && createPortal(<dialog className="canvas-outline" aria-labelledby="canvas-outline-title"
       ref={dialog}
-      onClose={() => setOpen(false)} onKeyDown={event => event.stopPropagation()}>
+      onClose={() => {setOpen(false);setLibrary(false);}} onKeyDown={event => event.stopPropagation()}>
       <header>
         <div><UI.Note>{t("画布 · 整图")}</UI.Note><UI.Heading id="canvas-outline-title">{title}</UI.Heading></div>
         <UI.Button type="button" className="icon-button" aria-label={t("关闭")} onClick={() => dialog.current?.close()}><X size={18}/></UI.Button>
@@ -63,19 +74,26 @@ export function CanvasStructure({ canvasId, teamId, privateView, structure, coll
       <div className="outline-summary">
         <UI.Body>{t("{0} 个联图", graphs.length)}</UI.Body>
         <UI.Body>{t("{0} 张卡片", cards.size)}</UI.Body>
-        <UI.Note>{t("已收藏 {0} 张", index.projection.collected)}</UI.Note>
-        {privateView && <CopyReference owner={index.projection.owner} title={title}/>}
+        <UI.Note>{t("已收藏 {0} 张", registered ? new Set([...cards.values()].map(n=>n.identity?.card.id).filter(id=>id&&favorites.ids.has(id))).size : index.projection.collected)}</UI.Note>
+        {registered ? actions(objectId,"canvas",title) : privateView && <CopyReference owner={index.projection.owner} title={title}/>}
       </div>
+      {space && <nav className="space-switch">
+        <UI.Button type="button" aria-pressed={!library} onClick={()=>setLibrary(false)}>{t("当前画布")}</UI.Button>
+        <UI.Button type="button" aria-pressed={library} onClick={()=>setLibrary(true)}>{t("空间库与收藏")}</UI.Button>
+      </nav>}
+      {favorites.error && <UI.Note role="alert">{favorites.error}</UI.Note>}
       <div className="outline-content">
+        {library && space ? <ObjectLibrary key={space} teamId={space} canvasId={canvasId} editable={editable}
+          favorites={favorites} locate={show} close={()=>dialog.current?.close()}/> : <>
         {graphs.map(graph => <section key={graph.representative.id}>
           <details>
             <summary><ChevronRight size={16}/><Network size={17}/><strong>{groupTitle(graph)}</strong>
               <UI.Note>{t("{0} 张卡片", graph.cardCount)} · {t("{0} 条连线", graph.edges.length)}</UI.Note>
             </summary>
             <ul>{graph.cards.map(row)}</ul>
-            <UI.Button type="button" className="outline-locate" onClick={() => show(graph.cards.map(node => node.id))}>
+            <div className="space-row"><UI.Button type="button" className="outline-locate" onClick={() => show(graph.cards.map(node => node.id))}>
               <Crosshair size={16}/>{t("定位整个联图")}
-            </UI.Button>
+            </UI.Button>{actions(graph.identity?.id,"graph",groupTitle(graph))}</div>
             <ul className="outline-relations">{graph.edges.map(edge => <li key={edge.id}>
               <UI.Note as="span">{name(cards.get(edge.source)!)} {edge.directed === false ? "—" : "→"} {name(cards.get(edge.target)!)}</UI.Note>
               {edge.label && <UI.Note>{edge.label}</UI.Note>}
@@ -123,12 +141,20 @@ export function CanvasStructure({ canvasId, teamId, privateView, structure, coll
             <ul className="outline-relations">{structure.relations.map((link,i) => <li key={i}>
               <UI.Note as="span">{endpoint(link.from)} {link.kind==="edge" && link.edge.directed!==false ? "→" : "—"} {endpoint(link.to)}</UI.Note>
               <UI.Note>{link.kind==="edge" ? link.edge.label || t("连线") : link.kind==="drawing" ? t("同组图形") : t("标注")}</UI.Note>
+              {link.kind==="edge" && merge && editable && link.from.graph?.identity && link.to.graph?.identity
+                && link.from.graph.identity.id!==link.to.graph.identity.id &&
+                <UI.Button type="button" className="outline-merge" onClick={()=>{
+                  const to=link.to.graph!.identity!;
+                  if(!window.confirm(t("保存时合并到「{0}」？原链接会指向合并结果。保存前可以撤销。",to.title)))return;
+                  dialog.current?.close();merge(link.edge.id,to.id);
+                }}>{t("合并为联图")}</UI.Button>}
             </li>)}</ul>
           </details>
         </section>}
         {objects.size>0 && !structure.relations.length && <UI.Note as="p">{t("{0} 个图形或标注", objects.size)}</UI.Note>}
+        </>}
       </div>
-      <footer><UI.Note>{t("有连线的卡片组成联图。收藏只影响卡片是否进入卡片库。")}</UI.Note></footer>
+      <footer><UI.Note>{t("保存时登记卡片与联图。取消空间收藏会保留内容、位置和连线。")}</UI.Note></footer>
     </dialog>, document.body)}
   </>;
 }

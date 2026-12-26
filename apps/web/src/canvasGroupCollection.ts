@@ -7,7 +7,7 @@ import { t } from "./i18n";
 export function canvasGroupCollectionPayload(group: CanvasConnectedGroup, edges: CanvasEdge[], canvasId: string, title: string, teamId?: string) {
   if (group.cards.length > 100) throw new Error(t("搭建联图最多支持 100 张卡片，请先拆分连通图。"));
   const ids = new Set(group.cards.map(node => node.id));
-  const links = edges.filter(edge => ids.has(edge.source) && ids.has(edge.target)).sort((a, b) => a.id.localeCompare(b.id));
+  const links = edges.filter(edge => edge.role!=="relation" && ids.has(edge.source) && ids.has(edge.target)).sort((a, b) => a.id.localeCompare(b.id));
   if (links.length > 200) throw new Error(t("搭建联图最多支持 200 条连线，请先减少连线。"));
   const {invalid} = partitionGraph(group.cards, links);
   if (invalid === "self_edge" || invalid === "duplicate_edge") throw new Error(t("搭建联图暂不支持自连线或同一对卡片间的多条连线。"));

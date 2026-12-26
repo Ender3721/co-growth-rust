@@ -38,7 +38,10 @@ if (process.argv[2] === "--check") {
     "--target-dir", target, "-p", "information-core-wasm"], { cwd:root, stdio:"inherit",
       env:{...process.env,CARGO_ENCODED_RUSTFLAGS:[
         process.env.CARGO_ENCODED_RUSTFLAGS, "--remap-path-prefix="+homedir()+"=/home/builder",
-        "--remap-path-prefix="+resolve(root)+"=/co-growth"
+        "--remap-path-prefix="+resolve(root)+"=/co-growth",
+        // An exported source tree can have timestamps older than Cargo's
+        // dependency cache. Never stamp a prior binary with a new source hash.
+        "--cfg=cg_sources_"+fingerprint
       ].filter(Boolean).join("\x1f")} });
   const data = readFileSync(resolve(target,"wasm32-unknown-unknown/information-wasm/information_core_wasm.wasm"));
   if (!WebAssembly.validate(data)) throw Error("Invalid WebAssembly output");

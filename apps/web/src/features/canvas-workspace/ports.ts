@@ -1,0 +1,22 @@
+import type {CanvasNode} from "../../types";
+import type {GenerationTransport} from "../canvas-generation";
+
+/** The workspace owns selection and editing. Extensions can request an
+ * operation, but never receive mutable node objects or a store setter. */
+export type CanvasAccess = {
+  canvasId:string;
+  selection():readonly string[];
+  viewport():{x:number;y:number;zoom:number}|undefined;
+  locate(ids:readonly string[]):void;
+  select(ids:readonly string[]):void;
+  create():void;
+  cards():ReadonlyArray<Readonly<Pick<CanvasNode,"id"|"title">>>;
+};
+export type CanvasHost = {
+  enabled:(operation:string)=>boolean;
+  register?:(access:CanvasAccess|null)=>void;
+  favorites?:ReadonlySet<string>;
+  compact?:boolean;
+  collect?:(kind:"card"|"graph",nodeId:string)=>void;
+  transport?:GenerationTransport;
+};

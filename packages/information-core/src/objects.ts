@@ -1,6 +1,6 @@
 import { invoke } from "./bridge.js";
 
-export type ObjectReference = { kind:"card"|"graph"|"canvas";id:string;teamId?:string };
+export type ObjectReference = { kind:"card"|"graph"|"canvas";id:string;teamId?:string;library?:true;nodeId?:string };
 export type Placement = {node:string;source?:string;collection?:string;personal?:string};
 export type TextReference = {node:string|null;target:ObjectReference};
 export type ObjectRelation =
@@ -34,7 +34,7 @@ export function parseObjectReference(href: string, base: string): ObjectReferenc
     if (url.origin !== origin.origin || !url.hash || url.hash.length > 72) return null;
   } catch { return null; }
   const target = invoke<ObjectReference | null>({reference:{hash:url.hash,team:url.searchParams.get("team_id")}});
-  return target ? {...target,teamId:target.teamId} : null;
+  return target ? {...target,teamId:target.teamId,...(target.teamId && url.searchParams.get("object")==="1" ? {library:true as const} : {})} : null;
 }
 
 export type Revision = {

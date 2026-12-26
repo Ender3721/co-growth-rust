@@ -8,10 +8,10 @@ import { linkedGraphCache } from "./linkedGraphCache";
 import { cardClusterSnapshotCache, invalidatesClusterSnapshot, invalidateClusterSnapshot } from "./cardClusterCache";
 // Same-origin is the safe default: Vite proxies /api locally and production can
 // route /api to Express. VITE_API_BASE remains available for split deployments.
-const API_BASE = (import.meta.env?.VITE_API_BASE ?? "").replace(/\/$/, "");
+const API_BASE = "";
 export const apiServerIdentity = new URL(`${API_BASE}/api`, serverIdentity || "http://localhost").href;
 
-let verifiedSessionToken = localStorage.getItem(sessionKey) ?? "";
+let verifiedSessionToken = sessionStorage.getItem(sessionKey) ?? "";
 const changedSession = () => Object.assign(new Error(t("登录状态正在同步，请稍后重试。")), { code: "session_changed" });
 function requestToken(path: string) {
   const token = session.token;
@@ -24,9 +24,9 @@ function requestToken(path: string) {
 function requireRequestSession(token: string) { if (session.token !== token) throw changedSession(); }
 
 export const session = {
-  get token() { return localStorage.getItem(sessionKey) ?? ""; },
-  set token(value: string) { if (value !== this.token) { clearGenerationNotices(); canvasSnapshotCache.resetSession(); linkedGraphCache.resetSession(); cardClusterSnapshotCache.resetSession(); } verifiedSessionToken = value; value ? localStorage.setItem(sessionKey, value) : localStorage.removeItem(sessionKey); },
-  clear(expectedToken = localStorage.getItem(sessionKey) ?? "") { if (this.token !== expectedToken) return false; clearGenerationNotices(); canvasSnapshotCache.resetSession(); linkedGraphCache.resetSession(); cardClusterSnapshotCache.resetSession(); verifiedSessionToken = ""; localStorage.removeItem(sessionKey); localStorage.removeItem("cg.user"); return true; }
+  get token() { return sessionStorage.getItem(sessionKey) ?? ""; },
+  set token(value: string) { if (value !== this.token) { clearGenerationNotices(); canvasSnapshotCache.resetSession(); linkedGraphCache.resetSession(); cardClusterSnapshotCache.resetSession(); } verifiedSessionToken = value; value ? sessionStorage.setItem(sessionKey, value) : sessionStorage.removeItem(sessionKey); },
+  clear(expectedToken = sessionStorage.getItem(sessionKey) ?? "") { if (this.token !== expectedToken) return false; clearGenerationNotices(); canvasSnapshotCache.resetSession(); linkedGraphCache.resetSession(); cardClusterSnapshotCache.resetSession(); verifiedSessionToken = ""; sessionStorage.removeItem(sessionKey); localStorage.removeItem("cg.user"); return true; }
 };
 if (typeof window !== "undefined") window.addEventListener("storage", event => {
   if (event.key === sessionKey || event.key === null) { clearGenerationNotices(); canvasSnapshotCache.resetSession(); linkedGraphCache.resetSession(); cardClusterSnapshotCache.resetSession(); }

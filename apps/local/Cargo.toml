@@ -1,0 +1,20 @@
+[package]
+name = "co-growth-local"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Co-Growth personal workspace, loopback only"
+
+[dependencies]
+information-core = { path = "../../crates/information-core" }
+axum = { version = "0.8", default-features = false, features = ["json", "query", "http1", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json"] }
+
+[dev-dependencies]
+tempfile = "3"

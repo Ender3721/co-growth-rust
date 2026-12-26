@@ -1,0 +1,317 @@
+use crate::{
+    db::{self, Store},
+    model::*,
+    service::execute,
+};
+use rusqlite::Connection;
+use serde_json::{json, Value};
+fn store(db: &Connection) -> Store<'_> {
+    Store::authorized(db, "personal").unwrap()
+}
+fn new(db: &mut Connection, title: &str) -> String {
+    execute(
+        db,
+        "personal",
+        &id(),
+        json!({"action":"newCanvas","title":title}),
+    )
+    .unwrap()["view"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+fn read(db: &Connection, v: &str) -> Value {
+    store(db).detail(v).unwrap()
+}
+fn node(key: &str, x: f64) -> Value {
+    json!({"id":key,"type":"note","title":key,"content":format!("正文 {key}"),"x":x,"y":90})
+}
+fn edge(key: &str, a: &str, b: &str) -> Value {
+    json!({"id":key,"source":a,"target":b,"label":"edge","directed":true})
+}
+fn command(detail: &Value) -> Value {
+    json!({"action":"save","view":detail["canvas"]["id"],"version":detail["canvas"]["version"],
+    "draft":{"title":detail["canvas"]["title"],"nodes":detail["nodes"],"edges":detail["edges"]}})
+}
+fn save(db: &mut Connection, v: &str, d: &Value) -> Value {
+    execute(db, "personal", &id(), command(d)).unwrap();
+    read(db, v)
+}
+fn initial(db: &mut Connection, v: &str) -> Value {
+    let mut d = read(db, v);
+    d["nodes"] = json!([
+        node("a", 80.),
+        node("b", 440.),
+        node("c", 800.),
+        node("d", 1200.)
+    ]);
+    d["edges"] = json!([edge("ab", "a", "b"), edge("bc", "b", "c")]);
+    save(db, v, &d)
+}
+fn get<'a>(d: &'a Value, name: &str) -> &'a Value {
+    d["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["title"] == name)
+        .unwrap()
+}
+fn edit<'a>(d: &'a mut Value, name: &str) -> &'a mut Value {
+    d["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|v| v["title"] == name)
+        .unwrap()
+}
+fn graph<'a>(d: &'a Value, k: &str) -> &'a str {
+    get(d, k)["identity"]["graph"]["id"].as_str().unwrap()
+}
+fn card<'a>(d: &'a Value, k: &str) -> &'a str {
+    get(d, k)["identity"]["card"]["id"].as_str().unwrap()
+}
+fn place(db: &mut Connection, v: &str, key: &str) -> Value {
+    let version = read(db, v)["canvas"]["version"].clone();
+    execute(
+        db,
+        "personal",
+        &id(),
+        json!({"action":"place","object":key,"view":v,"version":version,"independent":false}),
+    )
+    .unwrap()
+}
+fn preview(db: &mut Connection, req: &Value) -> Value {
+    execute(
+        db,
+        "personal",
+        &id(),
+        json!({"action":"preview","request":req}),
+    )
+    .unwrap()
+}
+fn link(db: &mut Connection, req: Value) -> Value {
+    let p = preview(db, &req);
+    execute(
+        db,
+        "personal",
+        &id(),
+        json!({"action":"link","request":req,"token":p["token"]}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn reopen_unstarred_and_retry_once() {
+    let t = tempfile::tempdir().unwrap();
+    let path = t.path().join("library.sqlite");
+    let mut db = db::open(&path).unwrap();
+    let v = new(&mut db, "原画布");
+    let mut d = initial(&mut db, &v);
+    assert_eq!(store(&db).favorites(&v).unwrap()["ids"], json!([]));
+    let src = graph(&d, "a").to_owned();
+    store(&db).favorite(&src, true).unwrap();
+    store(&db).favorite(&src, true).unwrap();
+    assert_eq!(store(&db).favorites(&v).unwrap()["ids"], json!([src]));
+    d["edges"] = json!([edge("ab", "a", "b")]);
+    let key = id();
+    let cmd = command(&d);
+    let r = execute(&mut db, "personal", &key, cmd.clone()).unwrap();
+    assert_eq!(r, execute(&mut db, "personal", &key, cmd.clone()).unwrap());
+    assert!(matches!(
+        execute(&mut db, "personal", &id(), cmd),
+        Err(Error::Conflict)
+    ));
+    drop(db);
+    let db = db::open(&path).unwrap();
+    let d = read(&db, &v);
+    assert_eq!(graph(&d, "a"), src);
+    let branch = store(&db).object_detail(graph(&d, "c")).unwrap();
+    assert_eq!(branch["origins"][0]["id"], src);
+    assert_eq!(branch["favorite"], false);
+    assert!(branch["title"].as_str().unwrap().ends_with("分支 1"));
+    assert!(get(&d, "d")["identity"]["graph"].is_null());
+    assert_eq!(
+        store(&db).list(Default::default()).unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        7
+    );
+}
+
+#[test]
+fn two_canvases_split_keep_position_variant_and_intergraph_wire() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "甲");
+    let other = new(&mut db, "乙");
+    let mut d = initial(&mut db, &v);
+    let g = graph(&d, "a").to_owned();
+    place(&mut db, &other, &g);
+    place(&mut db, &other, card(&d, "d"));
+    let mut remote = read(&db, &other);
+    let b = get(&remote, "b")["id"].clone();
+    let c = get(&remote, "c")["id"].clone();
+    let last = get(&remote, "d")["id"].clone();
+    remote["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"rel","source":c,"target":last,"role":"relation","directed":false}));
+    let remote = save(&mut db, &other, &remote);
+    let x = get(&remote, "c")["x"].clone();
+    link(
+        &mut db,
+        json!({"mode":"one","object":card(&d,"b"),"view":other,"placement":b}),
+    );
+    let mut remote = read(&db, &other);
+    edit(&mut remote, "b")["content"] = json!("乙处的独立版本");
+    let remote = save(&mut db, &other, &remote);
+    let local = card(&remote, "b").to_owned();
+    assert_ne!(local, card(&d, "b"));
+    assert_eq!(get(&read(&db, &v), "b")["content"], "正文 b");
+    d["edges"] = json!([edge("ab", "a", "b")]);
+    let d = save(&mut db, &v, &d);
+    let d2 = read(&db, &other);
+    assert_eq!(get(&d2, "b")["content"], "乙处的独立版本");
+    assert_eq!(get(&d2, "c")["id"], c);
+    assert_eq!(get(&d2, "c")["x"], x);
+    assert_eq!(graph(&d2, "c"), graph(&d, "c"));
+    assert_ne!(graph(&d, "c"), g);
+    assert_eq!(graph(&d2, "a"), g);
+    assert!(d2["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["id"] == "rel"
+            && e["source"] == c
+            && e["target"] == last
+            && e["directed"] == false));
+    let req = json!({"mode":"link","object":card(&d,"b")});
+    assert_eq!(preview(&mut db, &req)["count"], 1);
+    let picked = json!({"mode":"link","object":card(&d,"b"),"base":local,"include":[local]});
+    let p = preview(&mut db, &picked);
+    assert_eq!(p["count"], 2);
+    let mut changed = read(&db, &other);
+    edit(&mut changed, "b")["content"] = json!("更新");
+    save(&mut db, &other, &changed);
+    assert!(matches!(
+        execute(
+            &mut db,
+            "personal",
+            &id(),
+            json!({"action":"link","request":picked,"token":p["token"]})
+        ),
+        Err(Error::Conflict)
+    ));
+    link(&mut db, picked);
+    assert_eq!(get(&read(&db, &v), "b")["content"], "更新");
+    assert_eq!(store(&db).get(&local).unwrap().content(), "更新");
+}
+
+#[test]
+fn merge_favorites_scope_history_and_removed_objects() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "甲");
+    let mut d = initial(&mut db, &v);
+    d["edges"] = json!([edge("ab", "a", "b")]);
+    let mut d = save(&mut db, &v, &d);
+    let a = graph(&d, "a").to_owned();
+    let c = graph(&d, "c").to_owned();
+    for g in [&a, &c] {
+        store(&db).favorite(g, true).unwrap();
+    }
+    d["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"bc","source":"b","target":"c","mergeTarget":c,"role":"structure"}));
+    let mut d = save(&mut db, &v, &d);
+    assert_eq!(graph(&d, "a"), c);
+    assert_eq!(store(&db).resolve(&a).unwrap().id, c);
+    assert_eq!(store(&db).favorites(&v).unwrap()["ids"], json!([c]));
+    let card = card(&d, "d").to_owned();
+    d["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|n| n["title"] != "d");
+    save(&mut db, &v, &d);
+    assert_eq!(
+        store(&db).object_detail(&card).unwrap()["content"],
+        "正文 d"
+    );
+    assert_eq!(store(&db).positions(&card).unwrap().len(), 0);
+    let area = execute(
+        &mut db,
+        "personal",
+        &id(),
+        json!({"action":"newSpace","title":"隔离"}),
+    )
+    .unwrap();
+    let scope = Store::authorized(&db, area["space"].as_str().unwrap()).unwrap();
+    assert!(matches!(scope.resolve(&a), Err(Error::Missing)));
+    assert!(matches!(scope.favorite(&card, true), Err(Error::Missing)));
+    assert!(matches!(scope.detail(&v), Err(Error::Missing)));
+}
+
+#[test]
+fn canvas_and_graph_links_can_be_changed_separately() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "甲");
+    let mut d = initial(&mut db, &v);
+    let second = place(&mut db, &v, &v)["view"].as_str().unwrap().to_owned();
+    let graph_id = graph(&d, "a").to_owned();
+    let other = read(&db, &second);
+    link(
+        &mut db,
+        json!({"object":graph_id,"mode":"one","view":second,
+        "placement":get(&other,"a")["identity"]["graph"]["placement"]}),
+    );
+    edit(&mut d, "d")["x"] = json!(1500.);
+    d["edges"] = json!([edge("ab", "a", "b")]);
+    let d = save(&mut db, &v, &d);
+    let other = read(&db, &second);
+    assert_eq!(get(&other, "d")["x"], 1500.);
+    assert_eq!(graph(&other, "c"), graph(&other, "a"));
+    assert_ne!(graph(&d, "c"), graph(&d, "a"));
+    link(&mut db, json!({"object":v,"mode":"all"}));
+    let mut a = read(&db, &v);
+    edit(&mut a, "d")["x"] = json!(1700.);
+    save(&mut db, &v, &a);
+    assert_eq!(get(&read(&db, &second), "d")["x"], 1500.);
+    link(&mut db, json!({"object":v,"mode":"link"}));
+    assert_eq!(read(&db, &second)["canvas"]["objectId"], v);
+}
+
+#[test]
+fn all_occurrences_detach_and_relink_and_split_on_same_board() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "甲");
+    let d = initial(&mut db, &v);
+    let key = card(&d, "a").to_owned();
+    place(&mut db, &v, graph(&d, "a"));
+    let result = link(&mut db, json!({"mode":"all","object":key}));
+    assert_eq!(result["count"], 2);
+    let req = json!({"mode":"link","object":key});
+    assert_eq!(preview(&mut db, &req)["count"], 2);
+    link(&mut db, req);
+    let mut d = read(&db, &v);
+    d["edges"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|e| e["id"] != "bc");
+    let d = save(&mut db, &v, &d);
+    let branches: Vec<_> = d["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["title"] == "c")
+        .collect();
+    assert_eq!(branches.len(), 2);
+    assert_eq!(
+        branches[0]["identity"]["graph"]["id"],
+        branches[1]["identity"]["graph"]["id"]
+    );
+    assert_ne!(
+        branches[0]["identity"]["graph"]["placement"],
+        branches[1]["identity"]["graph"]["placement"]
+    );
+    assert_eq!(d["edges"].as_array().unwrap().len(), 2);
+}
