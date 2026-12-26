@@ -1,5 +1,11 @@
 [
   {
+    "from": "ai.hosted",
+    "to": "device.login",
+    "file": "apps/local/src/explain/cloud.rs",
+    "line": 2
+  },
+  {
     "from": "canvas.library",
     "to": "card.content",
     "file": "apps/local/src/editor.rs",
@@ -40,6 +46,36 @@
     "to": "canvas.selection",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
     "line": 11
+  },
+  {
+    "from": "device.login",
+    "to": "card.content",
+    "file": "apps/local/src/account/mod.rs",
+    "line": 6
+  },
+  {
+    "from": "device.sync",
+    "to": "card.content",
+    "file": "apps/local/src/sync/mod.rs",
+    "line": 6
+  },
+  {
+    "from": "device.sync",
+    "to": "device.login",
+    "file": "apps/local/src/sync/mod.rs",
+    "line": 6
+  },
+  {
+    "from": "device.sync",
+    "to": "identity",
+    "file": "apps/local/src/sync/mod.rs",
+    "line": 6
+  },
+  {
+    "from": "device.sync",
+    "to": "space.access",
+    "file": "apps/local/src/sync/mod.rs",
+    "line": 6
   },
   {
     "from": "favorites",
@@ -98,6 +134,12 @@
   {
     "from": "identity",
     "to": "card.content",
+    "file": "apps/local/src/http.rs",
+    "line": 3
+  },
+  {
+    "from": "identity",
+    "to": "device.login",
     "file": "apps/local/src/http.rs",
     "line": 3
   },

@@ -11,7 +11,7 @@ const root=fileURLToPath(new URL("../../../",import.meta.url));
 const evidence=join(root,".tmp","local-ui");
 await mkdir(evidence,{recursive:true});
 const data=await mkdtemp(join(evidence,"sample-"));
-const binary=join(root,"target","debug",process.platform==="win32"?"co-growth-local.exe":"co-growth-local");
+const binary=process.env.CG_DESKTOP_CLIENT||join(root,"target","debug",process.platform==="win32"?"co-growth-local.exe":"co-growth-local");
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_BIN||undefined});
 const page=await browser.newPage({viewport:{width:1380,height:850},locale:"zh-CN"});
 page.setDefaultTimeout(5000);
@@ -31,7 +31,7 @@ const model=createServer(async(req,res)=>{
 model.listen(0,"127.0.0.1");
 await once(model,"listening");
 const run=async()=>{
-  const child=spawn(binary,[],{cwd:root,env:{...process.env,CO_GROWTH_DATA:data,CO_GROWTH_PORT:"0",CO_GROWTH_MODEL:"offline-test",CO_GROWTH_MODEL_PORT:String(model.address().port),CO_GROWTH_CLOUD_TOKEN:""},windowsHide:true,stdio:["ignore","pipe","inherit"]});
+  const child=spawn(binary,[],{cwd:data,env:{...process.env,CO_GROWTH_NO_OPEN:"1",...(process.env.CG_DESKTOP_CLIENT?{CO_GROWTH_WEB:join(data,"no-ui-here")} : {}),CO_GROWTH_DATA:data,CO_GROWTH_PORT:"0",CO_GROWTH_MODEL:"offline-test",CO_GROWTH_MODEL_PORT:String(model.address().port)},windowsHide:true,stdio:["ignore","pipe","inherit"]});
   let value="";
   for await(const chunk of child.stdout.iterator({destroyOnReturn:false})){
     value+=chunk.toString();
@@ -52,7 +52,7 @@ try{
   const headers={Authorization:"Bearer "+server.url.hash.slice(8)};
   assert.equal((await fetch(request,{headers:{...headers,Origin:"https://outside.invalid"}})).status,403);
   assert.equal((await fetch(request,{headers})).status,200);
-  await page.goto(server.url.href);
+  await page.goto(server.url.href);await click("暂不登录，直接使用");
   await expectCanvas();assert(!page.url().includes("unlock"));
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));await shot("opened");
   await click("新建卡片");
@@ -228,7 +228,7 @@ try{
   console.log("PASS real runtime, references, dependency closure and list recovery, space isolation, guide persistence, generation, study, model switch and field consent");
   await stop(server.child);
   server=await run();
-  await page.goto(server.url.href);await expectCanvas();
+  await page.goto(server.url.href);await click("暂不登录，直接使用");await expectCanvas();
   await page.locator(".react-flow__node",{hasText:"第一张本地卡片"}).first().waitFor();
   await page.setViewportSize({width:390,height:840});
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));

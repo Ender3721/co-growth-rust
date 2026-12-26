@@ -5,6 +5,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "build": "pnpm build:core && pnpm --filter @co-growth/web build && cargo build --locked -p co-growth-local",
+    "portable": "pnpm build:core && pnpm --filter @co-growth/web build && python -X utf8 tools/package-local.py",
     "start": "cargo run --locked -p co-growth-local",
     "local": "pnpm build && pnpm start",
     "test:local": "node apps/web/tools/local-smoke.mjs",

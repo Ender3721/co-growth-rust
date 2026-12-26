@@ -1,0 +1,182 @@
+use super::*;
+use rusqlite::{params, OptionalExtension};
+
+#[derive(Clone)]
+pub struct Row {
+    pub local: String,
+    pub stamp: String,
+    pub clean: u64,
+    pub refresh: bool,
+}
+pub fn lookup(db: &Connection, e: &Entry) -> Result<Option<Row>> {
+    Ok(db
+        .query_row(
+            "SELECT local,stamp,clean,refresh FROM sync_items WHERE kind=? AND remote=?",
+            [&e.kind, &e.id],
+            |r| {
+                Ok(Row {
+                    local: r.get(0)?,
+                    stamp: r.get(1)?,
+                    clean: r.get(2)?,
+                    refresh: r.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
+pub fn note(db: &Connection, e: &Entry, local: &str, revision: u64, refresh: bool) -> Result<()> {
+    db.execute("INSERT INTO sync_items(kind,remote,local,stamp,version,clean,refresh) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(kind,remote) DO UPDATE SET stamp=excluded.stamp,version=excluded.version,
+      clean=excluded.clean,refresh=excluded.refresh WHERE sync_items.local=excluded.local",
+      params![e.kind,e.id,local,e.stamp,e.version,revision,refresh])?;
+    if db.changes() != 1 {
+        return Err(Error::Conflict);
+    }
+    Ok(())
+}
+pub fn revision(s: Store<'_>, kind: &str, key: &str) -> Result<u64> {
+    if kind == "card" {
+        Ok(s.get(key)?.version)
+    } else {
+        Ok(s.view(key)?.version)
+    }
+}
+pub fn draft(s: Store<'_>, kind: &str, local: &str) -> Result<Value> {
+    if kind == "card" {
+        let obj = s.get(local)?;
+        let mut node = obj.body;
+        node["id"] = json!(local);
+        node["x"] = json!(0);
+        node["y"] = json!(0);
+        return Ok(json!({"title":obj.title,"nodes":[node],"edges":[]}));
+    }
+    let mut data = s.detail(local)?;
+    for n in data["nodes"].as_array_mut().ok_or(Error::Invalid)? {
+        if let Some(map) = n.as_object_mut() {
+            for field in [
+                "identity",
+                "agentAuthor",
+                "agentRecipient",
+                "generation",
+                "cardId",
+                "collectionCardId",
+                "createdAt",
+                "updatedAt",
+            ] {
+                map.remove(field);
+            }
+        }
+    }
+    Ok(json!({"title":data["canvas"]["title"],"nodes":data["nodes"],"edges":data["edges"]}))
+}
+pub struct Delivery {
+    pub kind: String,
+    pub local: String,
+    pub revision: u64,
+    pub body: Value,
+}
+pub fn dirty(db: &Connection) -> Result<Vec<(String, String)>> {
+    // An anonymous library never opens this schema. Only personal account
+    // views participate. Other local spaces and conflict copies are excluded.
+    let mut q = db.prepare(
+        "SELECT kind,local FROM sync_writes UNION
+      SELECT COALESCE(i.kind,'canvas'),v.id FROM views v
+      LEFT JOIN sync_items i ON i.kind IN ('canvas','graph') AND i.local=v.id
+      WHERE v.space='personal' AND (i.local IS NULL OR v.revision<>i.clean)
+        AND NOT EXISTS(SELECT 1 FROM sync_copies b WHERE b.local=v.id)
+      UNION SELECT 'card',o.id FROM objects o JOIN sync_items i ON i.kind='card' AND i.local=o.id
+        WHERE o.space='personal' AND o.archived=0 AND o.redirect IS NULL AND o.revision<>i.clean",
+    )?;
+    let rows = q
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+pub fn stage(db: &Connection, kind: String, local: String) -> Result<Delivery> {
+    let args = [kind.as_str(), local.as_str()];
+    let previous = db
+        .query_row(
+            "SELECT revision,body FROM sync_writes WHERE kind=? AND local=?",
+            args,
+            |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?;
+    let (revision, body) = if let Some((revision, saved)) = previous {
+        (revision, serde_json::from_str(&saved)?)
+    } else {
+        let s = Store::authorized(db, "personal")?;
+        let revision = revision(s, &kind, &local)?;
+        let current = db
+            .query_row(
+                "SELECT remote,stamp FROM sync_items WHERE kind=? AND local=?",
+                args,
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        let body = json!({"operation":id(),"kind":kind,"id":current.as_ref().map(|v|&v.0),
+            "base":current.as_ref().map(|v|&v.1),"draft":draft(s,&kind,&local)?});
+        db.execute(
+            "INSERT INTO sync_writes(kind,local,revision,body) VALUES(?,?,?,?)",
+            params![kind, local, revision, serde_json::to_string(&body)?],
+        )?;
+        (revision, body)
+    };
+    Ok(Delivery {
+        kind,
+        local,
+        revision,
+        body,
+    })
+}
+pub fn complete(db: &Connection, d: &Delivery, e: &Entry) -> Result<()> {
+    if d.kind != e.kind || d.body["id"].as_str().is_some_and(|v| v != e.id) {
+        return Err(Error::Invalid);
+    }
+    note(db, e, &d.local, d.revision, e.kind == "canvas")?;
+    clear(db, &d.kind, &d.local)
+}
+pub fn clear(db: &Connection, kind: &str, local: &str) -> Result<()> {
+    db.execute(
+        "DELETE FROM sync_writes WHERE kind=? AND local=?",
+        [kind, local],
+    )?;
+    Ok(())
+}
+pub fn fork(s: Store<'_>, kind: &str, local: &str) -> Result<String> {
+    let mut data: Draft = serde_json::from_value(draft(s, kind, local)?)?;
+    data.title = title(&format!("本机冲突副本 · {}", data.title), "本机冲突副本");
+    let view = s.new_canvas(&data.title)?;
+    s.save(&view.id, view.version, data)?;
+    s.db.execute(
+        "INSERT INTO sync_copies(local,source,reason) VALUES(?,?,'conflict')",
+        [&view.id, local],
+    )?;
+    Ok(view.id)
+}
+pub fn local_for(db: &Connection, remote: &str, preferred: Option<&str>) -> Result<String> {
+    if let Some(local) = db
+        .query_row(
+            "SELECT local FROM sync_bindings WHERE remote=?",
+            [remote],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+    {
+        return Ok(local);
+    }
+    let mut local = preferred.unwrap_or(remote).to_owned();
+    let busy: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sync_bindings WHERE local=?) OR
+        (? AND EXISTS(SELECT 1 FROM objects WHERE space='personal' AND id=?))",
+        params![local, preferred.is_none(), local],
+        |r| r.get(0),
+    )?;
+    if busy {
+        local = id();
+    }
+    db.execute(
+        "INSERT INTO sync_bindings(remote,local) VALUES(?,?)",
+        [remote, &local],
+    )?;
+    Ok(local)
+}

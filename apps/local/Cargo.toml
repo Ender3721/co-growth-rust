@@ -1,21 +1,27 @@
 [package]
 name = "co-growth-local"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 publish = false
 description = "Co-Growth personal workspace, loopback only"
+
+[features]
+embedded = []
 
 [dependencies]
 capability-runtime = { path = "../../crates/capability-runtime" }
 information-core = { path = "../../crates/information-core" }
 axum = { version = "0.8", default-features = false, features = ["json", "query", "http1", "tokio"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "sync", "time"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"

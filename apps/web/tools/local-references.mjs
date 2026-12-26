@@ -45,7 +45,8 @@ for(const m of rows){
     for(const match of clean.matchAll(/\buse\s+crate::([^;]+);/g)){
       for(const name of match[1].matchAll(/\b(\w+)\s*::/g)){
         const file=resolve(root,"apps/local/src",name[1]+".rs");
-        connect(m,entries.get(file),1+clean.slice(0,match.index).split("\n").length-1);
+        const folder=resolve(root,"apps/local/src",name[1],"mod.rs");
+        connect(m,entries.get(file)??entries.get(folder),1+clean.slice(0,match.index).split("\n").length-1);
       }
     }
     for(const match of clean.matchAll(/include_str!\("([^"]+\.sql)"\)/g)){
@@ -61,7 +62,7 @@ console.log("Read",entries.size,"entries,",result.length,"direct dependencies in
 const declarations=rows.map(({id,name,scope,task,entry,layer})=>({
   id,name,scope,task,entry,layer,actions:actions.get(id)??[],
   role:scope==="信息对象"||scope==="交互"||scope==="界面"?scope:
-    scope==="内核"?"内核":id==="storage.sqlite"?"存储":id.startsWith("ai.")?"服务":
+    scope==="内核"?"内核":id==="storage.sqlite"?"存储":(id.startsWith("ai.")||id.startsWith("device."))?"服务":
     id==="guide.tasks"?"交互":entry.endsWith(".tsx")?"界面":"行为"
 }));
 const evidence=result.map(r=>({...r,kind:"code"}));

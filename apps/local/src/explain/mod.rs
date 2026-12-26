@@ -81,7 +81,7 @@ fn card(title: &str, content: &str) -> Result<Value> {
         .collect();
     Ok(json!({"title":title,"content":text}))
 }
-pub async fn execute(a: &crate::http::App, space: Id, request: Request) -> Result<Value> {
+pub async fn execute(a: &crate::account::Active, space: Id, request: Request) -> Result<Value> {
     // Never retain a lock over a model call or execute a provider supplied by the browser.
     {
         let db = a.db.lock().map_err(|_| Error::Storage)?;
@@ -89,7 +89,7 @@ pub async fn execute(a: &crate::http::App, space: Id, request: Request) -> Resul
     }
     match request.provider.as_str() {
         "ai.local" => local::run(request.input).await,
-        "ai.hosted" => cloud::run(request.input, &request.key).await,
+        "ai.hosted" => cloud::run(a.device.as_ref(), request.input, &request.key).await,
         _ => Err(Error::Invalid),
     }
 }

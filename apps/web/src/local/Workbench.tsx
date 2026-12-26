@@ -18,6 +18,8 @@ import {Generate} from "./Generate";
 import {Study} from "./Study";
 import {Explain,type Snippet} from "./Explain";
 import {assemble,type Proposal} from "./draft";
+import type {AccountControls} from "./useAccount";
+import {AccountSettings} from "./AccountSettings";
 import {Header} from "./Header";
 import {FocusHeader} from "./FocusHeader";
 import {Blocks,BookOpen,Network,Sparkles} from "lucide-react";
@@ -55,10 +57,11 @@ function loadLayout():Layout {
   const value=localStorage.getItem("cg.local.text-size");
   return {...defaultLayout,size:value==="large"?"large":"normal"};
 }
-const remember=(space:string)=>"cg.local.view."+space;
-
-export function Workbench(){
-  const [space,change]=useState(()=>localStorage.getItem("cg.local.space")||"personal");
+export function Workbench({account}:{account:AccountControls}){
+  const profile=account.device?.personal?"."+account.device.account:"";
+  const spaceKey="cg.local.space"+profile;
+  const remember=(id:string)=>"cg.local.view."+id+profile;
+  const [space,change]=useState(()=>localStorage.getItem(spaceKey)||"personal");
   const [layout,style]=useState(loadLayout);
   const [catalog,list]=useState<Catalog>();
   const [runtime,configure]=useState<Runtime>();
@@ -109,13 +112,13 @@ export function Workbench(){
     const next=found&&config.enabled.includes("canvas.library")?await source.read(found.id):undefined;
     if(serial.current!==token)return;
     if(found)localStorage.setItem(remember(target),found.id);
-    localStorage.setItem("cg.local.space",target);
+    localStorage.setItem(spaceKey,target);
     change(target);configure(config);list(data);accept(next);locate(node);mount(prev=>prev+1);preserve(undefined);
     pending.current=null;close();
     if(open&&config.enabled.includes("object.operations")){choose(open);setPanel("library");}
     else if(!found&&config.enabled.includes("canvas.workspace"))setPanel("canvases");
     document.title=(next?.canvas.title||"本地工作台")+" · Co-Growth";
-  },[]);
+  },[profile]);
   function handle(e:unknown){
     if((e as {status?:number})?.status===403){lock(true);session.clear();}
     report(failure(e));
@@ -209,7 +212,7 @@ export function Workbench(){
     else if(app.scope==="内容扩展"&&enabled("graph.generate")&&editing)setPanel("generate");
     else if(app.scope==="解词"&&enabled("ai.explain")&&editing)setPanel("explain");
     else if((app.scope==="信息对象"||app.scope==="数据")&&canRead)open("library");
-    else if(key==="ui.custom"||app.layer==="core")setPanel("settings");
+    else if(key==="ui.custom"||app.layer==="core"||app.scope==="账号")setPanel("settings");
     else {
       close();
       requestAnimationFrame(()=>{
@@ -262,6 +265,7 @@ export function Workbench(){
         {!enabled("canvas.workspace")&&<div className="lc-welcome"><Blocks size={26}/><strong>画布编辑已暂停</strong>
           <span>可从基础设置恢复，原有内容保留在本机。</span><button onClick={()=>open("settings")}>打开基础设置</button></div>}
         {!detail&&enabled("canvas.workspace")&&<button className="lc-start" onClick={()=>open("canvases")}><PanelLeft size={16}/>新建或打开画布</button>}
+        {!panel&&!error&&!conflict&&account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
         {!panel&&error&&<div className="lc-alert" role="alert">{error}<button aria-label="关闭提示" onClick={()=>report("")}><X size={15}/></button></div>}
         {conflict&&<div className="lc-alert"><span>检测到不同版本，已保留当前草稿</span>
           <button onClick={()=>void perform(async()=>{
@@ -283,7 +287,7 @@ export function Workbench(){
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>
         <Generate runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
       {panel==="explain"&&<div hidden={!enabled("ai.explain")||!editing}>
-        <Explain space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
+        <Explain logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!enabled("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
       {panel==="library"&&canRead&&<LibraryPanel stars={enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")} canLocate={enabled("canvas.library")} versions={enabled("object.history")} key={chosen||"list"} current={current} initial={chosen} busy={busy}
@@ -307,9 +311,10 @@ export function Workbench(){
           }}><Trash2 size={15}/></button></div>)}
       </>}
       {panel==="settings"&&<>
+        <AccountSettings available={enabled} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
         <h3><Blocks size={18}/> 工作界面</h3>
         <button className="lc-primary" onClick={()=>enterBuilder("canvas.workspace")}>进入构建空间</button>
-        <p className="lc-muted">在本机查看代码引用、调整接线或为「{spaceName}」选择功能。</p>
+        <p className="lc-muted">查看模块关系、调整接线或为「{spaceName}」选择功能。</p>
         <h3><Database size={18}/> 本机存储</h3><p>卡片、联图和画布保存在本机 SQLite 库。当前空间为「{spaceName}」。</p>
         {enabled("ui.custom")&&<><h4>文字大小</h4>
         <nav className="lc-switch">{(["normal","large"] as const).map((size,i)=><button key={size} aria-pressed={layout.size===size}

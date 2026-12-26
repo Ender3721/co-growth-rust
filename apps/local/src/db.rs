@@ -11,12 +11,12 @@ pub fn open(path: &Path) -> Result<Connection> {
     db.execute_batch("PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;")?;
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > 3 {
+    if version > 4 {
         return Err(Error::Conflict);
     }
     tx.execute_batch(include_str!("schema.sql"))?;
-    if version < 3 {
-        crate::runtime::upgrade_operations(&tx)?;
+    if version < 4 {
+        crate::runtime::upgrade_operations(&tx, version)?;
     }
     tx.commit()?;
     Ok(db)

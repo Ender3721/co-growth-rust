@@ -1,0 +1,229 @@
+//! Personal account synchronization. Every network operation runs between
+//! SQLite transactions. A dropped acknowledgement is replayed with the same
+//! operation id and body. No local or cloud deletions are inferred.
+mod import;
+mod queue;
+use crate::{
+    account::{cloud, Active, Device},
+    db::Store,
+    http::App,
+    model::*,
+};
+use axum::{extract::State, Extension, Json};
+use reqwest::{Client, Method};
+use rusqlite::{Connection, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+
+#[derive(Deserialize, Serialize)]
+struct Entry {
+    kind: String,
+    id: String,
+    version: u64,
+    stamp: String,
+}
+#[derive(Deserialize)]
+struct Manifest {
+    items: Vec<Entry>,
+    favorites: Vec<String>,
+}
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Summary {
+    uploaded: usize,
+    downloaded: usize,
+    skipped: usize,
+    favorites: usize,
+    pending: usize,
+    conflicts: Vec<String>,
+    copies: Vec<Value>,
+    last_sync: u64,
+}
+pub fn initialize(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("schema.sql"))?;
+    Ok(())
+}
+
+async fn local<T: Send + 'static>(
+    a: &Active,
+    f: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let db = a.db.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut guard = db.lock().map_err(|_| Error::Storage)?;
+        let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let result = f(&tx)?;
+        tx.commit()?;
+        Ok(result)
+    })
+    .await
+    .map_err(|_| Error::Storage)?
+}
+async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
+    let enabled = local(a, |db| {
+        let s = Store::authorized(db, "personal")?;
+        s.require("device.login")?;
+        Ok(s.require("device.sync").is_ok())
+    })
+    .await?;
+    let identity = cloud::request(client, Some(d), Method::GET, "/current", None).await?;
+    if identity["account"] != d.account
+        || identity["id"] != d.id
+        || identity["personal"] != d.personal
+    {
+        return Err(Error::Revoked);
+    }
+    let mut result = Summary::default();
+    if !d.personal {
+        result.last_sync = now();
+        return Ok(result);
+    }
+    if !enabled {
+        return Err(Error::Stopped);
+    }
+    let mut conflicts = BTreeSet::new();
+    let writes = local(a, queue::dirty).await?;
+    for (kind, key) in writes {
+        let delivery = match local(a, move |db| queue::stage(db, kind, key)).await {
+            Ok(v) => v,
+            Err(Error::Missing | Error::Conflict) => {
+                result.skipped += 1;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        match cloud::request(
+            client,
+            Some(d),
+            Method::POST,
+            "/sync/write",
+            Some(&delivery.body),
+        )
+        .await
+        {
+            Ok(data) => {
+                let ack: Entry = serde_json::from_value(data)?;
+                local(a, move |db| queue::complete(db, &delivery, &ack)).await?;
+                result.uploaded += 1;
+            }
+            Err(Error::Conflict | Error::Missing | Error::Rule(_)) => {
+                if let Some(id) = delivery.body["id"].as_str() {
+                    conflicts.insert((delivery.kind.clone(), id.to_owned()));
+                }
+                // A definitive rejection is safe to restage after another edit.
+                // The local revision remains dirty until success or a preserved fork.
+                local(a, move |db| {
+                    queue::clear(db, &delivery.kind, &delivery.local)
+                })
+                .await?;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let index: Manifest =
+        serde_json::from_value(cloud::request(client, Some(d), Method::GET, "/sync", None).await?)?;
+    let pull = local(a, move |db| {
+        let mut need = Vec::new();
+        for item in index.items {
+            if !matches!(item.kind.as_str(), "canvas" | "card" | "graph" | "stored")
+                || !valid(&item.id)
+            {
+                return Err(Error::Invalid);
+            }
+            if !queue::lookup(db, &item)?.is_some_and(|r| r.stamp == item.stamp && !r.refresh) {
+                need.push(item);
+            }
+        }
+        Ok(need)
+    })
+    .await?;
+    for item in pull {
+        let body = json!({"kind":item.kind,"id":item.id});
+        let data =
+            match cloud::request(client, Some(d), Method::POST, "/sync/read", Some(&body)).await {
+                Ok(data) => data,
+                Err(Error::Missing | Error::Rule(_) | Error::Conflict) => {
+                    result.skipped += 1;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+        if item.kind == "stored" {
+            match local(a, move |db| import::stored(db, item, data)).await {
+                Ok(true) => result.downloaded += 1,
+                Ok(false) => {}
+                Err(Error::Invalid | Error::Conflict | Error::Missing) => result.skipped += 1,
+                Err(e) => return Err(e),
+            }
+            continue;
+        }
+        let incoming: import::Incoming = match serde_json::from_value(data) {
+            Ok(v) => v,
+            Err(_) => {
+                result.skipped += 1;
+                continue;
+            }
+        };
+        if incoming.entry.id != item.id || incoming.entry.kind != item.kind {
+            return Err(Error::Invalid);
+        }
+        let conflict = conflicts.contains(&(item.kind, item.id));
+        match local(a, move |db| import::apply(db, incoming, conflict)).await {
+            Ok(import::Imported::Applied) => result.downloaded += 1,
+            Ok(import::Imported::Copy(id)) => {
+                result.conflicts.push(id);
+                result.downloaded += 1;
+            }
+            Ok(import::Imported::Unchanged) => {}
+            Ok(import::Imported::Deferred)
+            | Err(Error::Missing | Error::Conflict | Error::Invalid) => result.skipped += 1,
+            Err(e) => return Err(e),
+        }
+    }
+    let changes = local(a, move |db| import::favorites(db, &index.favorites)).await?;
+    for (id, favorite) in changes {
+        let request = json!({"id":id,"favorite":favorite});
+        match cloud::request(
+            client,
+            Some(d),
+            Method::POST,
+            "/sync/favorite",
+            Some(&request),
+        )
+        .await
+        {
+            Ok(value) if value["id"] == id && value["favorite"] == favorite => {
+                local(a, move |db| import::ack(db, &id, favorite)).await?;
+                result.favorites += 1;
+            }
+            Ok(_) | Err(Error::Missing | Error::Conflict | Error::Rule(_)) => result.skipped += 1,
+            Err(e) => return Err(e),
+        }
+    }
+    result.pending = local(a, |db| Ok(queue::dirty(db)?.len())).await?;
+    result.copies = local(a, import::copies).await?;
+    result.last_sync = now();
+    Ok(result)
+}
+pub async fn synchronize(
+    State(app): State<App>,
+    Extension(a): Extension<Active>,
+) -> Result<Json<Value>> {
+    let _lock = app.accounts.transfers.lock().await;
+    app.accounts.unchanged(&a)?;
+    let d = a.device.as_ref().ok_or(Error::Forbidden)?;
+    match if d.valid() {
+        transfer(&a, d, &cloud::client()?).await
+    } else {
+        Err(Error::Revoked)
+    } {
+        Ok(report) => Ok(Json(serde_json::to_value(report)?)),
+        Err(Error::Revoked) => {
+            let mut state = app.accounts.switch(&a, None)?;
+            state["revoked"] = json!(true);
+            Ok(Json(state))
+        }
+        Err(e) => Err(e),
+    }
+}

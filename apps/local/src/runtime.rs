@@ -58,19 +58,25 @@ fn read<T: DeserializeOwned>(db: &Connection, key: &str, initial: T) -> Result<R
         previous: None,
     })
 }
-/// Import the actions that used to be part of the library exactly once.
+/// Add only capabilities introduced after the stored schema version.
 /// Do not restore a removed provider or reattach a disconnected input on restart.
-pub(crate) fn upgrade_operations(db: &Connection) -> Result<()> {
+pub(crate) fn upgrade_operations(db: &Connection, version: u32) -> Result<()> {
     let mut config = read(db, DEVICE, catalog().defaults())?;
     if config.version == 0 {
         return Ok(());
     }
     let defaults = catalog().defaults();
     for c in std::iter::once(&mut config.current).chain(config.previous.iter_mut()) {
-        for name in ["object.reuse", "object.history"] {
+        let mut additions = vec!["device.login", "device.sync"];
+        let mut connections = vec!["loginOwner", "syncAccount", "syncObjects", "hostedAccount"];
+        if version < 3 {
+            additions.extend(["object.reuse", "object.history"]);
+            connections.extend(["reuseCanvas", "historyReader", "linkReuse", "linkHistory"]);
+        }
+        for name in additions {
             c.installed.entry(name.into()).or_insert(true);
         }
-        for slot in ["reuseCanvas", "historyReader", "linkReuse", "linkHistory"] {
+        for slot in connections {
             let consumer = &catalog().slots[slot].consumer;
             let providers = &defaults.links[slot];
             if c.installed.contains_key(consumer)
@@ -165,8 +171,14 @@ impl Store<'_> {
             .iter()
             .filter(|id| ready(&report, id))
             .collect();
-        let evidence=serde_json::from_str(include_str!("../architecture.generated.json")).map_err(|_| Error::Invalid)?;
-        let diagram=capability_runtime::architecture::project(catalog(),&device.current,&report,evidence);
+        let evidence = serde_json::from_str(include_str!("../architecture.generated.json"))
+            .map_err(|_| Error::Invalid)?;
+        let diagram = capability_runtime::architecture::project(
+            catalog(),
+            &device.current,
+            &report,
+            evidence,
+        );
         Ok(
             json!({"diagram":diagram,"catalog":catalog(),"device":device.current,"space":scope.current,"revision":[device.version,scope.version],
             "undo":device.previous.is_some(),"undoSpace":scope.previous.is_some(),"report":report,"enabled":enabled}),

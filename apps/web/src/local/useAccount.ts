@@ -1,0 +1,161 @@
+import {useEffect,useRef,useState} from "react";
+import {api,post,session} from "../api";
+import {failure} from "./repository";
+
+export type Device={id:string;account:string;name:string;personal:boolean;until:number;resumable:boolean};
+type Identity={session?:string;device:Device|null;revoked?:boolean};
+type Pair={url:string;code:string;expires:number;interval:number};
+type Report={uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
+  conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
+const direct="cg.local.guest";
+type Page="opening"|"welcome"|"authorizing"|"initial"|"work"|"locked";
+const time=(n:number)=>new Date(n).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+export function useAccount(){
+  const [page,show]=useState<Page>("opening");
+  const [device,setDevice]=useState<Device|null>(null);
+  const [pair,setPair]=useState<Pair>();
+  const [busy,wait]=useState(false);
+  const [notice,tell]=useState("");
+  const [report,record]=useState<Report>();
+  const [changed,mark]=useState(false);
+  const [syncing,setSyncing]=useState(false);
+  const paused=useRef(false);
+  const flight=useRef(false),repeat=useRef(false),polling=useRef(false);
+  const guest=()=>{sessionStorage.setItem(direct,"1");tell("");show("work");};
+  function apply(value:Identity){
+    if(value.session)session.token=value.session;
+    setDevice(value.device);
+    setPair(undefined);
+    record(undefined);
+    mark(false);
+    sessionStorage.removeItem(direct);
+    tell("");
+  }
+  function locked(){
+    show("locked");
+    tell("此页面的本机访问已结束。请从本地版重新打开。");
+  }
+  async function refresh(initial=false){
+    if(flight.current){repeat.current=true;return false;}
+    flight.current=true;paused.current=false;
+    repeat.current=false;
+    setSyncing(true);tell("");
+    try{
+      const value=await post<Report|Identity>("/session/sync");
+      if("device" in value){
+        apply(value);show("welcome");
+        tell("设备授权已到期或被撤销。账号内容仍保存在这台电脑上，重新登录可继续。");
+        return false;
+      }
+      record(value);
+      if(!initial&&(value.downloaded||value.conflicts.length))mark(true);
+      return true;
+    }catch(error){
+      const status=(error as {status?:number}).status;
+      if(status===409)paused.current=true;
+      if(status===403){locked();return false;}
+      tell(status===503?"暂时连不上云端，已切换到本机内容。联网后会重试。":failure(error));
+      return false;
+    }finally{
+      flight.current=false;
+      setSyncing(false);
+      if(initial)show(page=>page==="initial"?"work":page);
+    }
+  }
+  async function enter(value:Identity){
+    apply(value);
+    if(!value.device){show("welcome");return;}
+    show("initial");
+    await refresh(true);
+  }
+  useEffect(()=>{
+    let current=true;
+    if(!session.token){locked();return;}
+    void api<Identity>("/session").then(value=>{
+      if(!current)return;
+      if(!value.device&&!value.session&&sessionStorage.getItem(direct))guest();
+      else void enter(value);
+    },()=>{if(current)locked();});
+    return ()=>{current=false;};
+  },[]);
+  async function login(){
+    if(busy)return;
+    wait(true);tell("");
+    try{
+      const next=await post<Pair>("/session/login");
+      setPair(next);show("authorizing");
+    }catch(e){
+      tell((e as {status?:number}).status===503?"暂时无法登录，请检查网络。你可以先使用本机库。":failure(e));
+    }finally{wait(false);}
+  }
+  async function cancel(){
+    if(busy||polling.current)return;
+    wait(true);
+    try{await post("/session/cancel");setPair(undefined);tell("");show(sessionStorage.getItem(direct)?"work":"welcome");}
+    catch(e){tell(failure(e));}finally{wait(false);}
+  }
+  useEffect(()=>{
+    if(page!=="authorizing"||!pair)return;
+    let active=true;
+    let timer=0;
+    const later=(seconds:number)=>{timer=window.setTimeout(check,Math.max(1,seconds)*1000);};
+    async function check(){
+      if(!active||!pair)return;
+      if(Date.now()>=pair.expires){
+        setPair(undefined);show("welcome");tell("确认已过期，请重新登录。");return;
+      }
+      if(polling.current){later(1);return;}
+      polling.current=true;wait(true);
+      try{
+        const next=await post<Identity|{pending:true;interval:number}>("/session/poll");
+        if(!active)return;
+        if("pending" in next){tell("");later(next.interval);}
+        else void enter(next);
+      }catch(e){
+        if(!active)return;
+        if((e as {status?:number}).status===503){
+          tell("正在等待联网，确认码在有效期内可以继续使用。");later(5);
+        }else{setPair(undefined);show("welcome");tell(failure(e));}
+      }finally{polling.current=false;wait(false);}
+    }
+    later(pair.interval);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[page,pair]);
+  useEffect(()=>{
+    if(!device||page!=="work")return;
+    let timer=0;
+    const queue=()=>{
+      clearTimeout(timer);
+      timer=window.setTimeout(()=>{if(flight.current)repeat.current=true;else void refresh();},4000);
+    };
+    const wake=()=>{void refresh();};
+    const visible=()=>{if(!document.hidden&&Date.now()-(report?.lastSync||0)>120000)queue();};
+    if(device.personal)window.addEventListener("cg-local-write",queue);
+    window.addEventListener("online",wake);
+    document.addEventListener("visibilitychange",visible);
+    const retry=window.setInterval(()=>{if(!flight.current&&(repeat.current||notice&&!paused.current||Date.now()>=device.until))wake();},30000);
+    if(!syncing&&repeat.current)queue();
+    return ()=>{
+      window.removeEventListener("cg-local-write",queue);
+      window.removeEventListener("online",wake);
+      document.removeEventListener("visibilitychange",visible);
+      clearInterval(retry);clearTimeout(timer);
+    };
+  },[device,page,notice,report,syncing]);
+  async function logout(){
+    if(busy||flight.current)return;
+    wait(true);
+    try{
+      const value=await post<Identity>("/session/logout");
+      apply(value);
+      show("welcome");
+      tell(value.revoked?"已退出。账号数据保留在本机，免登录使用独立的本机库。":"已在本机退出。请在网页端的基础设置里撤销这台设备。");
+    }finally{wait(false);}
+  }
+  const summary=notice||(syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
+    [time(report.lastSync)+" 已同步","上传 "+report.uploaded,"下载 "+report.downloaded,
+      report.pending?"待上传 "+report.pending:"",report.skipped?"暂未同步 "+report.skipped:""].filter(Boolean).join(" · "):"");
+  return {page,device,pair,notice,summary,busy,syncing,report,changed,loaded:()=>mark(false),
+    guest,login,cancel,logout,sync:()=>refresh(false),skip:()=>show("work")};
+}
+export type AccountControls=ReturnType<typeof useAccount>;

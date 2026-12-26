@@ -25,6 +25,8 @@ pub enum Error {
     Stopped,
     Storage,
     Unavailable,
+    Limited,
+    Revoked,
     Rule(&'static str),
 }
 impl From<rusqlite::Error> for Error {

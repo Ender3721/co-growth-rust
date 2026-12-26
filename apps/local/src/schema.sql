@@ -38,4 +38,4 @@ CREATE TABLE IF NOT EXISTS progress(
  space TEXT NOT NULL REFERENCES spaces(id), kind TEXT NOT NULL, id TEXT NOT NULL,
  version INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(space,kind,id)
 );
-PRAGMA user_version=3;
+PRAGMA user_version=4;

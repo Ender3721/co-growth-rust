@@ -1,6 +1,12 @@
 //! A process-scoped owner session on a numeric loopback address. Never accept
 //! an arbitrary Host, a foreign document or a client-selected filesystem path.
-use crate::{db::Store, library::Filter, model::*, service};
+use crate::{
+    account::{Accounts, Active},
+    db::Store,
+    library::Filter,
+    model::*,
+    service,
+};
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
@@ -8,25 +14,26 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post, put},
-    Json, Router,
+    Extension, Json, Router,
 };
 use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+#[cfg(not(feature = "embedded"))]
+use std::path::PathBuf;
+use std::sync::Arc;
+#[cfg(feature = "embedded")]
+include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 #[derive(Clone)]
 pub struct App {
-    pub db: Arc<Mutex<Connection>>,
+    pub accounts: Arc<Accounts>,
     pub host: String,
-    pub token: String,
+    #[cfg(not(feature = "embedded"))]
     pub root: PathBuf,
 }
-impl App {
-    async fn run<F>(&self, operation: F) -> Result<Json<Value>>
+impl Active {
+    pub(crate) async fn run<F>(&self, operation: F) -> Result<Json<Value>>
     where
         F: FnOnce(&mut Connection) -> Result<Value> + Send + 'static,
     {
@@ -50,6 +57,8 @@ impl IntoResponse for Error {
             Error::InUse => (409, "对象仍在使用中，请先移除相关位置。"),
             Error::Stopped => (409, "此操作所需的功能已停用，可在基础设置中恢复。"),
             Error::Storage => (500, "保存未完成，请检查本地存储。"),
+            Error::Revoked => (401, "设备授权已失效，请重新登录。"),
+            Error::Limited => (429, "请求频繁，请稍后重试。"),
             Error::Unavailable => (503, "服务暂时不可用，输入已保留。"),
         };
         (
@@ -59,7 +68,7 @@ impl IntoResponse for Error {
             .into_response()
     }
 }
-async fn check(State(app): State<App>, req: Request, next: Next) -> Response {
+async fn check(State(app): State<App>, mut req: Request, next: Next) -> Response {
     let headers = req.headers();
     if headers.get(header::HOST).and_then(|v| v.to_str().ok()) != Some(&app.host)
         || headers
@@ -68,12 +77,20 @@ async fn check(State(app): State<App>, req: Request, next: Next) -> Response {
         || headers
             .get("sec-fetch-site")
             .is_some_and(|v| !matches!(v.as_bytes(), b"none" | b"same-origin"))
-        || req.uri().path().starts_with("/api/")
-            && headers
-                .get(header::AUTHORIZATION)
-                .is_none_or(|v| v.as_bytes() != format!("Bearer {}", app.token).as_bytes())
     {
         return Error::Forbidden.into_response();
+    }
+    if req.uri().path().starts_with("/api/") {
+        let auth = headers
+            .get(header::AUTHORIZATION)
+            .map_or(&[][..], |h| h.as_bytes());
+        let session = req.uri().path().starts_with("/api/session");
+        match app.accounts.authorized(auth, session) {
+            Ok(active) => {
+                req.extensions_mut().insert(active);
+            }
+            Err(e) => return e.into_response(),
+        }
     }
     let mut response = next.run(req).await;
     let h = response.headers_mut();
@@ -83,7 +100,7 @@ async fn check(State(app): State<App>, req: Request, next: Next) -> Response {
     h.insert("content-security-policy","default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'".parse().unwrap());
     response
 }
-async fn asset(State(a): State<App>, req: Request) -> Result<Response> {
+async fn asset(State(_app): State<App>, req: Request) -> Result<Response> {
     let path = req.uri().path();
     let (key, mime) = if path == "/" || path == "/index.html" {
         ("index.html", "text/html; charset=utf-8")
@@ -108,20 +125,23 @@ async fn asset(State(a): State<App>, req: Request) -> Result<Response> {
         };
         (&path[1..], mime)
     };
-    let data = tokio::fs::read(a.root.join(key))
+    #[cfg(feature = "embedded")]
+    let data = embedded_asset(key).ok_or(Error::Missing)?;
+    #[cfg(not(feature = "embedded"))]
+    let data = tokio::fs::read(_app.root.join(key))
         .await
         .map_err(|_| Error::Missing)?;
     Ok(([(header::CONTENT_TYPE, mime)], Body::from(data)).into_response())
 }
 type Reply = Result<Json<Value>>;
-async fn catalog(State(a): State<App>, Path(space): Path<Id>) -> Reply {
+async fn catalog(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
     a.run(move |db| {
         let store = Store::authorized(db, &space)?;
         store.catalog()
     })
     .await
 }
-async fn detail(State(a): State<App>, Path((space, v)): Path<(Id, Id)>) -> Reply {
+async fn detail(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| {
         Store::authorized(db, &space)?
             .require("canvas.library")?
@@ -129,7 +149,11 @@ async fn detail(State(a): State<App>, Path((space, v)): Path<(Id, Id)>) -> Reply
     })
     .await
 }
-async fn list(State(a): State<App>, Path(space): Path<Id>, Query(q): Query<Filter>) -> Reply {
+async fn list(
+    Extension(a): Extension<Active>,
+    Path(space): Path<Id>,
+    Query(q): Query<Filter>,
+) -> Reply {
     a.run(move |db| {
         Store::authorized(db, &space)?
             .require(if q.favorites == Some(1) {
@@ -141,7 +165,7 @@ async fn list(State(a): State<App>, Path(space): Path<Id>, Query(q): Query<Filte
     })
     .await
 }
-async fn read(State(a): State<App>, Path((space, obj)): Path<(Id, Id)>) -> Reply {
+async fn read(Extension(a): Extension<Active>, Path((space, obj)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| {
         Store::authorized(db, &space)?
             .require("object.operations")?
@@ -149,7 +173,7 @@ async fn read(State(a): State<App>, Path((space, obj)): Path<(Id, Id)>) -> Reply
     })
     .await
 }
-async fn favorites(State(a): State<App>, Path((space, v)): Path<(Id, Id)>) -> Reply {
+async fn favorites(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| {
         Store::authorized(db, &space)?
             .require("favorites")?
@@ -162,7 +186,7 @@ struct Fav {
     favorite: bool,
 }
 async fn favorite(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path((space, obj)): Path<(Id, Id)>,
     Json(f): Json<Fav>,
 ) -> Reply {
@@ -178,7 +202,7 @@ struct Revision {
     version: Option<u64>,
 }
 async fn history(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path((space, obj)): Path<(Id, Id)>,
     Query(rev): Query<Revision>,
 ) -> Reply {
@@ -190,43 +214,43 @@ async fn history(
     .await
 }
 async fn mutate(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path((space, key)): Path<(Id, Id)>,
     Json(body): Json<Value>,
 ) -> Reply {
     a.run(move |db| service::execute(db, &space, &key, body))
         .await
 }
-async fn runtime(State(a): State<App>, Path(space): Path<Id>) -> Reply {
+async fn runtime(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
     a.run(move |db| Store::authorized(db, &space)?.runtime())
         .await
 }
 async fn change(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path(space): Path<Id>,
     Json(input): Json<crate::runtime::Request>,
 ) -> Reply {
     a.run(move |db| crate::runtime::control(db, &space, input))
         .await
 }
-async fn guide(State(a): State<App>, Path((space, id)): Path<(Id, Id)>) -> Reply {
+async fn guide(Extension(a): Extension<Active>, Path((space, id)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| Store::authorized(db, &space)?.progress(&id))
         .await
 }
 async fn save_guide(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path((space, id)): Path<(Id, Id)>,
     Json(value): Json<crate::progress::Guide>,
 ) -> Reply {
     a.run(move |db| Store::authorized(db, &space)?.save_progress(&id, value))
         .await
 }
-async fn study(State(a): State<App>, Path(space): Path<Id>) -> Reply {
+async fn study(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
     a.run(move |db| Store::authorized(db, &space)?.study())
         .await
 }
 async fn answer(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path(space): Path<Id>,
     Json(value): Json<crate::progress::Answer>,
 ) -> Reply {
@@ -234,7 +258,7 @@ async fn answer(
         .await
 }
 async fn explain(
-    State(a): State<App>,
+    Extension(a): Extension<Active>,
     Path(space): Path<Id>,
     Json(request): Json<crate::explain::Request>,
 ) -> Reply {
@@ -242,6 +266,7 @@ async fn explain(
 }
 pub fn router(a: App) -> Router {
     Router::new()
+        .merge(crate::account::routes())
         .route("/", get(asset))
         .route("/index.html", get(asset))
         .route("/assets/{file}", get(asset))

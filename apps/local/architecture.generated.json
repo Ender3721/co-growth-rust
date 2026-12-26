@@ -31,6 +31,26 @@
       "role": "内核"
     },
     {
+      "id": "device.login",
+      "name": "账号登录",
+      "scope": "账号",
+      "task": "在网页确认本机登录和离线权限",
+      "entry": "apps/local/src/account/mod.rs",
+      "layer": "extension",
+      "actions": [],
+      "role": "服务"
+    },
+    {
+      "id": "device.sync",
+      "name": "个人空间同步",
+      "scope": "账号",
+      "task": "合并离线改动和云端版本，保存冲突副本",
+      "entry": "apps/local/src/sync/mod.rs",
+      "layer": "extension",
+      "actions": [],
+      "role": "服务"
+    },
+    {
       "id": "storage.sqlite",
       "name": "本地库",
       "scope": "数据",
@@ -444,6 +464,13 @@
   ],
   "references": [
     {
+      "from": "ai.hosted",
+      "to": "device.login",
+      "file": "apps/local/src/explain/cloud.rs",
+      "line": 2,
+      "kind": "code"
+    },
+    {
       "from": "canvas.library",
       "to": "card.content",
       "file": "apps/local/src/editor.rs",
@@ -490,6 +517,41 @@
       "to": "canvas.selection",
       "file": "apps/web/src/KnowledgeCanvas.tsx",
       "line": 11,
+      "kind": "code"
+    },
+    {
+      "from": "device.login",
+      "to": "card.content",
+      "file": "apps/local/src/account/mod.rs",
+      "line": 6,
+      "kind": "code"
+    },
+    {
+      "from": "device.sync",
+      "to": "card.content",
+      "file": "apps/local/src/sync/mod.rs",
+      "line": 6,
+      "kind": "code"
+    },
+    {
+      "from": "device.sync",
+      "to": "device.login",
+      "file": "apps/local/src/sync/mod.rs",
+      "line": 6,
+      "kind": "code"
+    },
+    {
+      "from": "device.sync",
+      "to": "identity",
+      "file": "apps/local/src/sync/mod.rs",
+      "line": 6,
+      "kind": "code"
+    },
+    {
+      "from": "device.sync",
+      "to": "space.access",
+      "file": "apps/local/src/sync/mod.rs",
+      "line": 6,
       "kind": "code"
     },
     {
@@ -558,6 +620,13 @@
     {
       "from": "identity",
       "to": "card.content",
+      "file": "apps/local/src/http.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "identity",
+      "to": "device.login",
       "file": "apps/local/src/http.rs",
       "line": 3,
       "kind": "code"
@@ -687,7 +756,7 @@
       "kind": "composition",
       "label": "卡片组成联图",
       "file": "apps/local/src/model.rs",
-      "line": 103
+      "line": 105
     },
     {
       "from": "canvas.library",
@@ -695,7 +764,7 @@
       "kind": "composition",
       "label": "画布放置联图",
       "file": "apps/local/src/model.rs",
-      "line": 115
+      "line": 117
     },
     {
       "from": "canvas.library",
@@ -703,7 +772,7 @@
       "kind": "composition",
       "label": "画布可放独立卡片",
       "file": "apps/local/src/model.rs",
-      "line": 126
+      "line": 128
     },
     {
       "from": "space.access",

@@ -1,0 +1,193 @@
+//! The session, local library and device credential switch together. Already
+//! dispatched operations hold the old library. No request chooses a database.
+pub mod cloud;
+mod routes;
+mod vault;
+use crate::{db, model::*};
+pub use routes::routes;
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, RwLock},
+};
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Device {
+    pub id: String,
+    pub account: String,
+    name: String,
+    until: u64,
+    pub personal: bool,
+    pub token: String,
+}
+impl Device {
+    pub fn valid(&self) -> bool {
+        self.until > now()
+            && cloud::scoped(&self.token)
+            && uuid::Uuid::parse_str(&self.account).is_ok()
+            && self.id.len() == 32
+            && self.id.bytes().all(|c| c.is_ascii_hexdigit())
+    }
+    fn visible(&self) -> Value {
+        json!({"id":self.id,"account":self.account,"name":self.name,"until":self.until,
+            "personal":self.personal, "resumable":cfg!(windows)})
+    }
+}
+#[derive(Clone)]
+pub struct Active {
+    pub db: Arc<Mutex<Connection>>,
+    pub device: Option<Device>,
+    pub key: String,
+}
+impl Active {
+    fn open(dir: &Path, device: Option<Device>) -> Result<Self> {
+        let db = if let Some(d) = device.as_ref().filter(|d| d.personal) {
+            if !d.valid() {
+                return Err(Error::Revoked);
+            }
+            let id = uuid::Uuid::parse_str(&d.account).map_err(|_| Error::Invalid)?;
+            let folder = dir.join("accounts").join(id.to_string());
+            std::fs::create_dir_all(&folder).map_err(|_| Error::Storage)?;
+            let db = db::open(&folder.join("library.sqlite3"))?;
+            crate::sync::initialize(&db)?;
+            db
+        } else {
+            let db = db::open(&dir.join("library.sqlite3"))?;
+            let store = db::Store::authorized(&db, "personal")?;
+            if db.query_row(
+                "SELECT COUNT(*) FROM objects WHERE space='personal'",
+                [],
+                |row| row.get::<_, usize>(0),
+            )? == 0
+            {
+                let tx = db.unchecked_transaction()?;
+                store.new_canvas("第一幅画布")?;
+                tx.commit()?;
+            }
+            db
+        };
+        Ok(Self {
+            db: Arc::new(Mutex::new(db)),
+            device,
+            key: format!("{}{}", id(), id()),
+        })
+    }
+    pub fn identity(&self) -> Value {
+        json!({"device":self.device.as_ref().map(Device::visible)})
+    }
+}
+struct Pending {
+    id: String,
+    proof: String,
+    expires: u64,
+    next: u64,
+    interval: u64,
+}
+pub struct Accounts {
+    dir: PathBuf,
+    active: RwLock<Active>,
+    pending: tokio::sync::Mutex<Option<Pending>>,
+    // Serialize cloud transitions. Network IO must never hold the database.
+    pub transfers: tokio::sync::Mutex<()>,
+}
+impl Accounts {
+    pub fn open(dir: PathBuf) -> Result<(Arc<Self>, String)> {
+        let device = match vault::restore(&dir) {
+            Ok(Some(d)) if d.valid() => Some(d),
+            Ok(Some(_)) => {
+                vault::clear(&dir)?;
+                None
+            }
+            Ok(None) => None,
+            Err(_) => {
+                eprintln!("无法恢复设备授权，请重新登录。个人库已保留。");
+                None
+            }
+        };
+        let active = Active::open(&dir, device)?;
+        let key = active.key.clone();
+        Ok((
+            Arc::new(Self {
+                dir,
+                active: RwLock::new(active),
+                pending: tokio::sync::Mutex::new(None),
+                transfers: tokio::sync::Mutex::new(()),
+            }),
+            key,
+        ))
+    }
+    #[cfg(all(windows, feature = "embedded"))]
+    pub fn launch_key(&self) -> Option<String> {
+        self.active.read().ok().map(|profile| profile.key.clone())
+    }
+    pub fn authorized(&self, auth: &[u8], session: bool) -> Result<Active> {
+        let current = self.active.read().map_err(|_| Error::Storage)?;
+        if auth != format!("Bearer {}", current.key).as_bytes() {
+            return Err(Error::Forbidden);
+        }
+        if !session && current.device.as_ref().is_some_and(|d| !d.valid()) {
+            return Err(Error::Revoked);
+        }
+        Ok(current.clone())
+    }
+    pub fn unchanged(&self, previous: &Active) -> Result<()> {
+        if self.active.read().map_err(|_| Error::Storage)?.key == previous.key {
+            Ok(())
+        } else {
+            Err(Error::Forbidden)
+        }
+    }
+    pub fn switch(&self, previous: &Active, device: Option<Device>) -> Result<Value> {
+        let next = Active::open(&self.dir, device)?;
+        let mut current = self.active.write().map_err(|_| Error::Storage)?;
+        if previous.key != current.key {
+            return Err(Error::Forbidden);
+        }
+        if let Some(ref d) = next.device {
+            vault::save(&self.dir, d)?;
+        } else {
+            vault::clear(&self.dir)?;
+        }
+        let mut result = next.identity();
+        result["session"] = json!(next.key);
+        *current = next;
+        Ok(result)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stale_tabs_cannot_follow_a_switch() {
+        let folder = tempfile::tempdir().unwrap();
+        let (owner, key) = Accounts::open(folder.path().to_path_buf()).unwrap();
+        let bearer = format!("Bearer {key}");
+        let guest = owner.authorized(bearer.as_bytes(), false).unwrap();
+        let account = Device {
+            id: "b".repeat(32),
+            account: id(),
+            token: format!("dv1.{}", "a".repeat(43)),
+            until: now() + 60000,
+            personal: true,
+            name: "离线".into(),
+        };
+        let result = owner.switch(&guest, Some(account)).unwrap();
+        assert!(owner.authorized(bearer.as_bytes(), false).is_err());
+        assert!(owner.switch(&guest, None).is_err());
+        let active = owner
+            .authorized(
+                format!("Bearer {}", result["session"].as_str().unwrap()).as_bytes(),
+                false,
+            )
+            .unwrap();
+        assert_ne!(
+            active.db.lock().unwrap().path(),
+            guest.db.lock().unwrap().path()
+        );
+        assert!(!result.to_string().contains("dv1."));
+        owner.switch(&active, None).unwrap();
+        assert!(vault::restore(folder.path()).unwrap().is_none());
+    }
+}

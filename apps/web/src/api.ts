@@ -98,6 +98,10 @@ async function requestApi<T>(path: string, options: RequestInit = {}, renewedAno
   }
   if (path === "/auth/me" && token && typeof payload.user?.id === "string") verifiedSessionToken = token;
   if (invalidatesClusterSnapshot(path, options.method || "GET")) invalidateClusterSnapshot();
+  if (/^\/spaces\/personal\/(commands\/|objects\/[^/]+\/favorite$)/.test(path)
+      && (options.method === "PUT" || options.method === "POST") && !String(options.body).includes('"action":"preview"')) {
+    window.dispatchEvent(new Event("cg-local-write"));
+  }
   return (conditional ? { status: 200, data: payload } : payload) as T;
 }
 
