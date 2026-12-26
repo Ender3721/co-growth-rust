@@ -5,6 +5,8 @@ use crate::{
 };
 #[path = "extension_tests.rs"]
 mod extensions;
+#[path = "project_tests.rs"]
+mod projects;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 fn store(db: &Connection) -> Store<'_> {

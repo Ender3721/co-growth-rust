@@ -1,5 +1,5 @@
 import {api,post} from "../api";
-import {spaceObjectListSchema,spaceObjectDetailSchema,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
+import {spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
 import type {CanvasDetail,CanvasDraft} from "../types";
 export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
 export type Catalog={activity:{day:string;count:number}[];counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string}[];views:View[]};
@@ -11,6 +11,10 @@ import {linkPreviewSchema,linkRequestSchema,type LinkRequest} from "@co-growth/c
 export type Receipt={view?:string;object?:string;node?:string;space?:string;removed?:number;version?:number};
 export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:number}
  |{action:"newCanvas"|"newSpace";title:string}
+ |{action:"newCard";title:string;content:string}
+ |{action:"newGraph";title:string;members:string[]}
+ |{action:"pinProject";object:string;pinned:boolean}
+ |{action:"removeProject";object:string;removed:boolean}
  |{action:"place";view:string;version:number;object:string;independent:boolean}
  |{action:"removeView";view:string;version:number}
  |{action:"archive"|"restore";object:string;version:number}
@@ -21,6 +25,12 @@ export function localLibrary(space:string) {
   const objects=root+"/objects";
   return {
     catalog:()=>api<Catalog>(root+"/catalog"),
+    projects:async(kind:ObjectKind,category:ProjectCategory,offset:number,signal:AbortSignal)=>{
+      const params=new URLSearchParams({kind,category,offset:String(offset)});
+      const data=projectPageSchema.parse(await api(root+"/projects?"+params,{signal}));
+      if(data.space!==space||data.kind!==kind||data.offset!==offset)throw Error("项目列表已变化，请重新打开。");
+      return data;
+    },
     read:(view:string)=>api<CanvasDetail>(root+"/views/"+encodeURIComponent(view)),
     recentStars:async(signal:AbortSignal)=>spaceObjectListSchema.parse(
       await api(objects+"?favorites=1&kind=card",{signal})).items.slice(0,6),

@@ -12,6 +12,7 @@ import type {CanvasDetail} from "../types";
 import {failure,type Catalog,type Filter,type Repository,type View} from "./repository";
 import "./home.css";
 
+export const localSidebarWidth=234;
 export type Panel="library"|"settings"|"canvases"|"tools"|"study"|"generate"|"explain";
 const labels={card:"卡片",canvas:"画布",graph:"联图",favorites:"收藏"};
 const icons={canvas:CanvasIcon,card:CardIcon,graph:LinkedGraphIcon};
@@ -21,7 +22,7 @@ type Props={
   wide:boolean; collapsed:boolean; width:number; resize:(n:number)=>void; collapse:(v:boolean)=>void;
   busy:boolean; enabled:(k:string)=>boolean; account?:string; children?:ReactNode;
   detail?:CanvasDetail; connected:(slot:string)=>boolean;
-  selectSpace:(id:string)=>void; selectView:(id:string,feature?:"guide"|"engineering"|"card")=>void;
+  createCanvas:()=>void; selectSpace:(id:string)=>void; selectView:(id:string,feature?:"guide"|"engineering"|"card")=>void;
   page:(panel?:Panel,filter?:Filter,id?:string)=>void; build:()=>void;
 };
 
@@ -64,12 +65,12 @@ function LibrarySearch({repo,catalog,page,canRead,selectView,canEdit}:Pick<Props
   </div>;
 }
 
-function Overview({current,catalog,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
+function Overview({current,catalog,createCanvas,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
   const counts=catalog.counts;
   const read=enabled("object.operations");
   const edit=enabled("canvas.workspace");
   const views=[...catalog.views].sort((a,b)=>Number(b.id===current?.id)-Number(a.id===current?.id));
-  const go=(kind:ObjectKind)=>kind==="canvas"&&edit?page("canvases"):page("library",kind);
+  const go=(kind:ObjectKind)=>page("library",kind);
   const metrics=read&&counts&&<div className="stat-band">
         {kinds.map(kind=>{const Icon=icons[kind];return <button key={kind} className="metric" onClick={()=>go(kind)}>
           <span><Icon size={18}/>{labels[kind]}</span><strong>{counts[kind]}</strong>
@@ -77,14 +78,14 @@ function Overview({current,catalog,page,selectView,enabled,build,busy,space,deta
       </div>;
   return <div className="dashboard-layout page-enter lc-overview">
     {enabled("home.start")&&<QuickStart repo={repo} views={catalog.views} detail={detail}
-      connected={connected} enabled={enabled} page={page} open={selectView} build={build} busy={busy}/>}
+      connected={connected} enabled={enabled} page={page} createCanvas={createCanvas} open={selectView} build={build} busy={busy}/>}
     <div className="workbench-overview">
       {enabled("home.activity")?<PersonalActivityHeatmap activity={catalog.activity}>{metrics}</PersonalActivityHeatmap>:metrics}
       {enabled("plans.ui")&&<PersonalPlans key={space} space={space}/>}
       <section className="dashboard-main dashboard-summaries">
         <div className="section-block">
           <div className="section-title compact"><h2>我的画布</h2>
-            {edit&&<button className="secondary-button inline compact" onClick={()=>page("canvases")}><Plus size={16}/>新建画布</button>}
+            {edit&&<button className="secondary-button inline compact" onClick={createCanvas}><Plus size={16}/>新建画布</button>}
           </div>
           {!edit?<p>画布编辑已暂停。<button className="lc-text" onClick={()=>page("settings")}>打开基础设置</button></p>:
             views.length?<div className="lc-resume">
@@ -92,8 +93,8 @@ function Overview({current,catalog,page,selectView,enabled,build,busy,space,deta
                 <CanvasIcon size={22}/><span>{v.title}<small>{v.count} 张卡片</small></span>
                 {v.id===current?.id?<b>打开画布 <ArrowUpRight size={15}/></b>:<ChevronRight size={17}/>}
               </button>)}
-              {views.length>6&&<button onClick={()=>page("canvases")}>查看全部画布 <ChevronRight size={16}/></button>}
-            </div>:<button className="lc-text" onClick={()=>page("canvases")}>创建第一幅画布</button>}
+              {views.length>6&&<button onClick={()=>go("canvas")}>查看全部画布 <ChevronRight size={16}/></button>}
+            </div>:<button className="lc-text" onClick={createCanvas}>创建第一幅画布</button>}
         </div>
         {!enabled("home.start")&&<div className="section-block lc-shortcuts">
           <button onClick={build} disabled={busy}><Blocks size={17}/>构建空间<ChevronRight size={15}/></button>
@@ -138,7 +139,7 @@ export function WorkHome(props:Props){
         traces:null,recycle:null
       }}/>
       <div className="sidebar-footer">{nav("设置",<Settings size={18}/>,"settings")}</div>
-      {!collapsed&&<SidebarResizeHandle width={width} onChange={resize}/>}
+      {!collapsed&&<SidebarResizeHandle width={width} resetWidth={localSidebarWidth} onChange={resize}/>}
     </aside>
     <main className="main-area lc-desktop">
       <header className="topbar">
@@ -150,7 +151,7 @@ export function WorkHome(props:Props){
         {(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
           <UsersRound size={18}/><select data-personal={space==="personal"} aria-label="切换工作空间" value={space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
-            {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}
+            {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?(account?account+"的个人空间":"个人空间")+" · 个人":s.title+" · 本机"}</option>)}
           </select>
         </section>}
         {!panel&&<Overview {...props} key={space}/> }

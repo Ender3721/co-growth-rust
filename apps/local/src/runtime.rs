@@ -62,55 +62,72 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
         "ATTACH DATABASE ?1 AS module_host",
         [file.to_str().ok_or(Error::Storage)?],
     )?;
-    // Keep the 0.2.0 row usable by the previous binary. Import it once so
-    // switching profiles or restarting cannot re-enable a removed module.
+    // Each generation initializes its own table once. An older EXE can still
+    // open its settings and will never have to interpret newer module ids.
     let tx = db.unchecked_transaction()?;
-    tx.execute_batch("CREATE TABLE IF NOT EXISTS module_host.runtime_settings(
-        scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
-      );
-      CREATE TABLE IF NOT EXISTS module_host.runtime_settings_v2(
-        scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
-      );")?;
     let schema: u32 = tx.query_row("PRAGMA module_host.user_version", [], |r| r.get(0))?;
-    if schema == 0 {
-        tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v2
-            SELECT * FROM module_host.runtime_settings WHERE scope='@device';
-            INSERT OR IGNORE INTO module_host.runtime_settings_v2
-            SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
+    if schema > 1 {
+        return Err(Error::Conflict);
+    }
+    let exists = |name: &str| -> Result<bool> {
+        Ok(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM module_host.sqlite_master WHERE type='table' AND name=?1)",
+            [name],
+            |r| r.get(0),
+        )?)
+    };
+    if !exists("runtime_settings_v3")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v3(
+          scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
+        );")?;
+        if schema == 1 {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v3
+                SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
+            )?;
+        } else {
+            if exists("runtime_settings")? {
+                tx.execute_batch(
+                    "INSERT INTO module_host.runtime_settings_v3
+                    SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
+                )?;
+            }
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v3
+                SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
+        }
         let defaults = catalog().defaults();
         let mut saved = read(&tx, DEVICE, defaults.clone())?;
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
-                for name in [
-                    "home.start",
-                    "home.timeline",
-                    "home.activity",
-                    "plans.local",
-                    "plans.ui",
-                ] {
-                    c.installed.entry(name.into()).or_insert(true);
+                let mut added = vec!["projects.index", "projects.ui"];
+                if schema == 0 {
+                    added.extend([
+                        "home.start",
+                        "home.timeline",
+                        "home.activity",
+                        "plans.local",
+                        "plans.ui",
+                    ]);
                 }
-                for slot in [
-                    "startCanvas",
-                    "startStars",
-                    "startObjects",
-                    "timelineReader",
-                    "activityDays",
-                    "planData",
-                    "planOwner",
-                    "planEditor",
-                ] {
-                    let providers = &defaults.links[slot];
+                for name in &added {
+                    c.installed.entry((*name).into()).or_insert(true);
+                }
+                for slot in catalog()
+                    .slots
+                    .values()
+                    .filter(|slot| added.contains(&slot.consumer.as_str()))
+                {
+                    let providers = &defaults.links[&slot.id];
                     if providers.iter().all(|id| c.installed.contains_key(id)) {
                         c.links
-                            .entry(slot.into())
+                            .entry(slot.id.clone())
                             .or_insert_with(|| providers.clone());
                     }
                 }
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v2 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v3 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -122,9 +139,6 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 ],
             )?;
         }
-        tx.execute_batch("PRAGMA module_host.user_version=1")?;
-    } else if schema > 1 {
-        return Err(Error::Conflict);
     }
     tx.commit()?;
     Ok(())
@@ -136,7 +150,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v2"
+        "module_host.runtime_settings_v3"
     } else {
         "main.runtime_settings"
     })

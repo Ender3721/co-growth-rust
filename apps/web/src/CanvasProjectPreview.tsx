@@ -35,11 +35,11 @@ function GeometryPreview({ nodes, edges }: { nodes: CanvasSummary["preview_nodes
   </div>;
 }
 
-export const CanvasProjectPreview = memo(function CanvasProjectPreview({ canvas }: { canvas: CanvasSummary }) {
+export const CanvasProjectPreview = memo(function CanvasProjectPreview({ canvas, graph = false }: { canvas: CanvasSummary; graph?: boolean }) {
   useUiLanguage();
   const nodes = canvas.preview_nodes || [];
-  return <div className={`canvas-project-preview${nodes.length ? " has-real-preview" : ""}`} aria-label={t("{0}画布缩略图", canvas.title)}>
-    {nodes.length ? <GeometryPreview nodes={nodes} edges={canvas.preview_edges || []}/> : <div className="canvas-preview-empty"><Network size={23} /><span>{t("空白画布")}</span></div>}
+  return <div className={`canvas-project-preview${nodes.length ? " has-real-preview" : ""}`} aria-label={graph?canvas.title+"联图缩略图":t("{0}画布缩略图", canvas.title)}>
+    {nodes.length ? <GeometryPreview nodes={nodes} edges={canvas.preview_edges || []}/> : <div className="canvas-preview-empty"><Network size={23} /><span>{graph?"空白联图":t("空白画布")}</span></div>}
     <span className="canvas-preview-count">{canvas.node_count} {t("个节点")}</span>
   </div>;
 });

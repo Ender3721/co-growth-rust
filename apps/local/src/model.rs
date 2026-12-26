@@ -247,3 +247,12 @@ pub fn render(view: &View, objects: &Index<Object>) -> Result<Value> {
         "nodes":nodes,"edges":edges}),
     )
 }
+
+pub fn note(name: &str, content: &str) -> Object {
+    let label = title(name, "未命名卡片");
+    Object::new(
+        "card",
+        &label,
+        json!({"type":"note","title":label,"content":content}),
+    )
+}

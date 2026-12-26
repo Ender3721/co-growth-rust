@@ -1,0 +1,132 @@
+.app-shell .sidebar .nav-primary-section .nav-button {
+  font-size: calc(var(--ui-control) + 0.125rem);
+}
+.lc-desktop .workspace-switch-row select {
+  font-size: calc(var(--ui-control) - 0.1875rem);
+  width: min(256px, calc(100% - 32px));
+}
+.lc-projects {
+  container: projects / inline-size;
+  min-height: 0;
+}
+/* Match the web project's compact labels while keeping the user's size adjustment. */
+.lc-projects .card-view-selector,
+.lc-projects .canvas-project-copy p { font-size: calc(var(--ui-caption) - 0.25rem); }
+.lc-projects .card-view-selector > span,
+.lc-projects .canvas-project-copy > span { font-size: calc(var(--ui-caption) - 0.3125rem); }
+.lc-projects .canvas-project-copy h3 { font-size: calc(var(--ui-heading) - 0.3125rem); }
+.lc-projects, .lc-projects .canvas-library-head > div, .lc-projects .canvas-project-copy {
+  min-width: 0;
+}
+.lc-projects .canvas-project-open {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lc-projects .canvas-project-open:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -3px;
+}
+.lc-projects .canvas-open-hint {
+  margin-right: 94px;
+  white-space: nowrap;
+}
+.lc-projects .canvas-project-action {
+  z-index: 2;
+}
+.lc-projects .lc-pin {
+  top: 9px;
+  bottom: auto;
+  color: var(--ink);
+}
+.lc-projects .lc-project-details, .lc-projects .lc-project-star {
+  right: 50px;
+}
+.lc-projects .lc-project-star[aria-pressed=true] {
+  color: #a06c12;
+}
+.lc-projects .lc-pin[aria-pressed=true],
+.lc-projects .canvas-project-action:not(.canvas-project-delete):hover {
+  background: var(--teal-soft);
+  color: var(--teal);
+  border-color: var(--accent-border, #a7cfc5);
+}
+.lc-projects .lc-card-excerpt {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 22px 56px 0 22px;
+  font-size: var(--ui-body, 14px);
+  line-height: 1.65;
+}
+.lc-card-excerpt svg {
+  color: var(--teal);
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.lc-card-excerpt p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.lc-project-empty {
+  text-align: center;
+  padding: 72px 18px;
+  line-height: 2;
+  color: var(--muted);
+}
+.lc-project-pages, .lc-project-pages button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--ui-control);
+}
+.lc-project-pages { margin: 24px 0; gap: 18px; }
+.lc-project-pages button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.lc-project-pages button:disabled { opacity: .45; cursor: default; }
+dialog.lc-panel.lc-compose {
+  inset: 0;
+  margin: auto;
+  width: min(480px, calc(100% - 28px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  border-radius: 9px;
+  padding: 0 22px 12px;
+}
+.lc-compose .lc-buttons { justify-content: flex-end; margin-top: 12px; }
+.lc-compose .lc-field :is(input,textarea) {
+  width: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 10px;
+  line-height: 1.55;
+}
+.lc-compose textarea { resize: vertical; }
+@container projects (max-width: 744px) {
+  .lc-projects .canvas-library-head { align-items: stretch; flex-direction: column; gap: 12px; }
+  .lc-projects .library-header-controls { justify-content: flex-start; }
+  .lc-projects .canvas-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container projects (max-width: 490px) {
+  .lc-projects .canvas-project-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .lc-projects .library-header-controls { gap: 8px; }
+  .lc-projects .card-view-selector { flex-basis: 110px; }
+  .lc-projects .card-view-selector select { width: 100%; padding-right: 12px; }
+  .lc-projects .primary-button.inline { padding-inline: 12px; }
+}

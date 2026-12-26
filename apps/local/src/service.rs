@@ -10,6 +10,22 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 enum Command {
+    NewCard {
+        title: String,
+        content: String,
+    },
+    NewGraph {
+        title: String,
+        members: Vec<String>,
+    },
+    PinProject {
+        object: Id,
+        pinned: bool,
+    },
+    RemoveProject {
+        object: Id,
+        removed: bool,
+    },
     NewCanvas {
         title: String,
     },
@@ -56,6 +72,9 @@ pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Resu
     let op = body["action"].as_str();
     s.require(match op {
         Some("save" | "newSpace" | "newCanvas" | "removeView") => "canvas.library",
+        Some("pinProject" | "removeProject") => "projects.index",
+        Some("newGraph") => "graph.structure",
+        Some("newCard") => "card.content",
         Some("place") => "object.reuse",
         Some("restore") => "object.history",
         Some("link" | "preview") => "linking",
@@ -69,6 +88,12 @@ pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Resu
         return Ok(result);
     }
     let result = match serde_json::from_value::<Command>(body)? {
+        Command::NewGraph { title, members } => s.new_graph(&title, members)?,
+        Command::NewCard { title, content } => s.new_card(&title, &content)?,
+        Command::PinProject { object, pinned } => s.project_flag(&object, "project-pin", pinned)?,
+        Command::RemoveProject { object, removed } => {
+            s.project_flag(&object, "project-removed", removed)?
+        }
         Command::NewCanvas { title } => {
             let v = s.new_canvas(&title)?;
             json!({"view":v.id,"version":v.version})

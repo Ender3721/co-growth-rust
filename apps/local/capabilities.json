@@ -2,7 +2,7 @@
   "entries":[
     "device.login","device.sync","object.operations","card.content","graph.structure","canvas.library",
     "favorites","object.reuse","object.history","linking","canvas.interaction","canvas.workspace","ui.custom",
-    "study.session","home.start","home.activity","plans.ui"
+    "study.session","home.start","home.activity","plans.ui","projects.index","projects.ui"
   ],
   "modules":[
     {"id":"identity","name":"设备身份","scope":"内核","layer":"core","entry":"apps/local/src/http.rs","task":"识别当前本机会话","owns":"启动凭据","fallback":"重新打开启动链接","start":true,"verify":"pnpm test && pnpm test:local","areas":["内核"],"offers":[{"capability":"Identity","version":1,"input":"Session","output":"User"}],"location":"local","outbound":[]},
@@ -42,6 +42,8 @@
     {"id":"graph.chain","name":"依次连接","scope":"内容扩展","layer":"base","entry":"apps/web/src/local/chain.ts","task":"把每段连接到下一段","owns":"顺序关系","fallback":"可换成首段发散","start":true,"verify":"pnpm test && pnpm test:local","areas":["内容扩展"],"offers":[{"capability":"Organize","version":1,"input":"Fragments","output":"Relations"}],"location":"local","outbound":[]},
     {"id":"graph.star","name":"首段发散","scope":"内容扩展","layer":"base","entry":"apps/web/src/local/star.ts","task":"把其余段落连接到首段","owns":"中心关系","fallback":"可换成依次连接","start":true,"verify":"pnpm test && pnpm test:local","areas":["内容扩展"],"offers":[{"capability":"Organize","version":1,"input":"Fragments","output":"Relations"}],"location":"local","outbound":[]},
     {"id":"ui.focus","name":"精简工作栏","scope":"界面","layer":"base","entry":"apps/web/src/local/FocusHeader.tsx","task":"用图标展示操作，为画布留出空间","owns":"入口位置和工作栏排版","fallback":"可从基础设置换回标准工作栏","start":true,"verify":"pnpm test && pnpm test:local","areas":["界面"],"offers":[{"capability":"UI","version":1,"input":"Actions","output":"View"}],"location":"local","outbound":[]},
+    {"id":"projects.index","name":"项目查询","scope":"数据","layer":"base","entry":"apps/local/src/projects.rs","task":"按空间分页读取项目和缩略图","owns":"列表顺序、置顶和移出记录","fallback":"保留对象、内容和画布位置","start":true,"verify":"pnpm test && pnpm test:local","areas":["数据"],"offers":[{"capability":"Projects","version":1,"input":"ProjectQuery","output":"ProjectPage"}],"location":"local","outbound":[]},
+    {"id":"projects.ui","name":"项目列表","scope":"界面","layer":"base","entry":"apps/web/src/local/ProjectLibrary.tsx","task":"浏览画布、联图和卡片项目，打开详情或新建","owns":"预览网格、分类和返回位置","fallback":"仍可从首页进入画布，编辑时可以使用对象库","start":true,"verify":"pnpm test && pnpm test:local","areas":["界面"],"offers":[{"capability":"ProjectBrowser","version":1,"input":"ProjectPage","output":"View"}],"location":"local","outbound":[]},
     {"id":"home.start","name":"快速开始","scope":"首页","layer":"base","entry":"apps/web/src/local/QuickStart.tsx","task":"从首页打开画布、卡片或常用任务","owns":"打开的入口和最近项目预览","fallback":"仍可从侧栏和画布列表进入","start":true,"verify":"pnpm test && pnpm test:local","areas":["首页"],"offers":[{"capability":"QuickStart","version":1,"input":"Actions","output":"StartView"}],"location":"local","outbound":[]},
     {"id":"home.timeline","name":"本机活动记录","scope":"首页","layer":"base","entry":"apps/local/src/activity.rs","task":"按日汇总当前空间保存的版本","owns":"只读活动统计","fallback":"保留所有对象版本","start":true,"verify":"pnpm test && pnpm test:local","areas":["首页"],"offers":[{"capability":"Timeline","version":1,"input":"Space","output":"DailyCounts"}],"location":"local","outbound":[]},
     {"id":"home.activity","name":"成长活动","scope":"首页","layer":"extension","entry":"apps/web/src/PersonalActivityHeatmap.tsx","task":"展示过去一年的活动分布","owns":"活动格和日期提示","fallback":"保留首页计数","start":true,"verify":"pnpm test && pnpm test:local","areas":["首页"],"offers":[{"capability":"Heatmap","version":1,"input":"DailyCounts","output":"View"}],"location":"local","outbound":[]},
@@ -94,6 +96,12 @@
     {"id":"review","name":"自动加练","consumer":"study.session","protocol":{"capability":"Practice","version":1,"input":"Progress","output":"Question"},"min":0,"max":1,"defaults":["study.practice"]},
     {"id":"records","name":"本地库","consumer":"study.records","protocol":{"capability":"Storage","version":1,"input":"LibraryRequest","output":"Transaction"},"min":1,"max":1,"defaults":["storage.sqlite"]},
     {"id":"practice","name":"学习记录","consumer":"study.practice","protocol":{"capability":"Records","version":1,"input":"Answer","output":"Progress"},"min":1,"max":1,"defaults":["study.records"]},
+    {"id":"projectObjects","name":"对象操作","consumer":"projects.index","protocol":{"capability":"Objects","version":1,"input":"ObjectCommand","output":"Revision"},"min":1,"max":1,"defaults":["object.operations"]},
+    {"id":"projectIndex","name":"项目查询","consumer":"projects.ui","protocol":{"capability":"Projects","version":1,"input":"ProjectQuery","output":"ProjectPage"},"min":1,"max":1,"defaults":["projects.index"]},
+    {"id":"projectStars","name":"项目收藏","consumer":"projects.ui","protocol":{"capability":"Favorite","version":1,"input":"Object","output":"Favorite"},"min":0,"max":1,"defaults":["favorites"]},
+    {"id":"projectCards","name":"新建卡片","consumer":"projects.ui","protocol":{"capability":"Content","version":1,"input":"CardDraft","output":"Card"},"min":0,"max":1,"defaults":["card.content"]},
+    {"id":"projectGraphs","name":"新建联图","consumer":"projects.ui","protocol":{"capability":"Structure","version":1,"input":"GraphDraft","output":"Graph"},"min":0,"max":1,"defaults":["graph.structure"]},
+    {"id":"projectCanvas","name":"全屏编辑","consumer":"projects.ui","protocol":{"capability":"Editor","version":1,"input":"Canvas","output":"CanvasDraft"},"min":0,"max":1,"defaults":["canvas.workspace"]},
     {"id":"startCanvas","name":"画布","consumer":"home.start","protocol":{"capability":"Organization","version":1,"input":"CanvasDraft","output":"Canvas"},"min":1,"max":1,"defaults":["canvas.library"]},
     {"id":"startStars","name":"空间收藏","consumer":"home.start","protocol":{"capability":"Favorite","version":1,"input":"Object","output":"Favorite"},"min":0,"max":1,"defaults":["favorites"]},
     {"id":"startObjects","name":"对象操作","consumer":"home.start","protocol":{"capability":"Objects","version":1,"input":"ObjectCommand","output":"Revision"},"min":0,"max":1,"defaults":["object.operations"]},

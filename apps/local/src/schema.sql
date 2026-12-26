@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS views(
  space TEXT NOT NULL,id TEXT NOT NULL,object TEXT NOT NULL,revision INTEGER NOT NULL,layout TEXT NOT NULL,
  PRIMARY KEY(space,id),FOREIGN KEY(space,object) REFERENCES objects(space,id)
 );
+CREATE INDEX IF NOT EXISTS view_objects ON views(space,object);
 CREATE TABLE IF NOT EXISTS refs(
  space TEXT NOT NULL, view TEXT NOT NULL,object TEXT NOT NULL,placement TEXT NOT NULL,node TEXT NOT NULL,
  PRIMARY KEY(space,view,object,placement,node), FOREIGN KEY(space,view) REFERENCES views(space,id) ON DELETE CASCADE,

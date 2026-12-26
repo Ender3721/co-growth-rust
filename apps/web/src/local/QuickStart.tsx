@@ -14,6 +14,7 @@ type Props={
   enabled:(key:string)=>boolean;
   connected:(slot:string)=>boolean;
   page:(panel?:Panel,kind?:Filter,id?:string)=>void;
+  createCanvas:()=>void;
   open:(id:string,feature?:"guide"|"engineering"|"card")=>void;
   build:()=>void;
   busy:boolean;
@@ -29,7 +30,7 @@ function preview(view:View,detail?:CanvasDetail):CanvasSummary|undefined {
     preview_edges:detail.edges.filter(e=>ids.has(e.source)&&ids.has(e.target)).slice(0,200)};
 }
 
-export function QuickStart({repo,views,detail,enabled,connected,page,open,build,busy}:Props){
+export function QuickStart({repo,views,detail,enabled,connected,page,createCanvas,open,build,busy}:Props){
   const [expanded,expand]=useState<Partial<Record<QuickSection,boolean>>>({});
   const [stars,load]=useState<SpaceObject[]>();
   const [error,report]=useState(false);
@@ -53,9 +54,9 @@ export function QuickStart({repo,views,detail,enabled,connected,page,open,build,
     </div>
     <div className="dashboard-quick-columns">
       <QuickColumn label="新的探索与构建" icon={<Compass/>} open={!!expanded.start} reveal={reveal("start")}>
-        <button className="text-button dashboard-all" onClick={()=>page("canvases")}>我的画布</button>
+        <button className="text-button dashboard-all" onClick={()=>page("library","canvas")}>我的画布</button>
         <div className="dashboard-start-icons">
-          {edit&&<button onClick={()=>page("canvases")}><StartPreview mode="question"/><strong>新建画布</strong></button>}
+          {edit&&<button onClick={createCanvas}><StartPreview mode="question"/><strong>新建画布</strong></button>}
           {current&&edit&&enabled("guide.tasks")&&<button onClick={()=>open(current,"guide")}><StartPreview mode="guide"/><strong>引领规划</strong></button>}
           {current&&edit&&enabled("canvas.engineering")&&<button onClick={()=>open(current,"engineering")}><StartPreview mode="engineering"/><strong>工程模式</strong></button>}
           {current&&edit&&<button onClick={()=>open(current,"card")}><StartPreview mode="note"/><strong>随心小记</strong></button>}
@@ -64,7 +65,7 @@ export function QuickStart({repo,views,detail,enabled,connected,page,open,build,
         </div>
       </QuickColumn>
       <QuickColumn label="最近编辑的画布" icon={<Network/>} open={!!expanded.canvases} reveal={reveal("canvases")}>
-        <button className="text-button dashboard-all" onClick={()=>page("canvases")}>查看全部画布</button>
+        <button className="text-button dashboard-all" onClick={()=>page("library","canvas")}>查看全部画布</button>
         <div className="dashboard-recent-list">{[...views].sort((a,b)=>b.updated-a.updated).slice(0,6).map(item=>{
           const thumb=preview(item,detail);
           return <article className="canvas-project-card" key={item.id}>

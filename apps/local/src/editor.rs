@@ -22,6 +22,15 @@ fn card_title(body: &Value) -> String {
 }
 
 impl Store<'_> {
+    pub fn new_card(&self, name: &str, content: &str) -> Result<Value> {
+        if name.trim().is_empty() || content.chars().count() > 100_000 {
+            return Err(Error::Invalid);
+        }
+        let card = note(name, content);
+        self.put(&card)?;
+        Ok(json!({"object":card.id,"version":1}))
+    }
+
     pub fn save(&self, view: &str, version: u64, draft: Draft) -> Result<Value> {
         let old = self.check_version(view, version)?;
         let objects = self.load(view)?;

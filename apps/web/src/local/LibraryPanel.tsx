@@ -11,9 +11,10 @@ const layers={card:"内容联动",graph:"结构联动",canvas:"组织联动"};
 type Props={
   stars:boolean;linking:boolean;canPlace:boolean;canLocate:boolean;versions:boolean;
   space:string;spaceName:string;repo:Repository;current?:View;initial?:string;initialFilter?:Filter;onFilter?:(filter:Filter)=>void;
+  back?:()=>void;
   run:(cmd:LocalCommand)=>void;locate:(view:string,node?:string)=>void;busy:boolean;
 };
-export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,spaceName,repo,current,initial,initialFilter,onFilter,run,locate,busy}:Props){
+export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,spaceName,repo,current,initial,initialFilter,onFilter,run,locate,busy,back}:Props){
   const [filter,setFilter]=useState<Filter>(initialFilter??"card");
   const [offset,setOffset]=useState(0);
   const [list,setList]=useState<{items:SpaceObject[];more:boolean}>();
@@ -24,12 +25,13 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
   const [revision,refresh]=useState(0);
   const [history,showHistory]=useState<Version[]>();
   useEffect(()=>{
+    if(back)return;
     const ctrl=new AbortController();
     setError("");setList(undefined);
     void repo.list(filter,offset,ctrl.signal).then(r=>{if(!ctrl.signal.aborted)setList(r);})
       .catch(e=>{if(!ctrl.signal.aborted)setError(failure(e));});
     return ()=>ctrl.abort();
-  },[filter,offset,revision,repo]);
+  },[filter,offset,revision,repo,!!back]);
   useEffect(()=>{
     setError("");read(undefined);showHistory(undefined);preview(undefined);
     if(!key)return;
@@ -49,7 +51,7 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
   }
   if(request&&linking)return <LinkPreview initial={request} repo={repo} spaceName={spaceName} run={run} busy={busy} close={()=>preview(undefined)}/>;
   if(key)return <>
-    <button className="lc-back" onClick={()=>select(undefined)}><ArrowLeft size={15}/>全部对象</button>
+    <button className="lc-back" onClick={back??(()=>select(undefined))}><ArrowLeft size={15}/>{back?"返回项目列表":"全部对象"}</button>
     {error&&<p role="alert">{error}</p>}
     {item&&<>
       <div className="lc-detail-title"><h3>{item.title}</h3>{favoriteButton(item)}<CopyReference compact

@@ -240,6 +240,24 @@
     "line": 3
   },
   {
+    "from": "projects.index",
+    "to": "card.content",
+    "file": "apps/local/src/projects.rs",
+    "line": 2
+  },
+  {
+    "from": "projects.index",
+    "to": "space.access",
+    "file": "apps/local/src/projects.rs",
+    "line": 2
+  },
+  {
+    "from": "projects.ui",
+    "to": "canvas.drawing",
+    "file": "apps/web/src/local/ProjectLibrary.tsx",
+    "line": 5
+  },
+  {
     "from": "source.manual",
     "to": "source.file",
     "file": "apps/web/src/local/Source.tsx",

@@ -1,0 +1,55 @@
+import {useEffect,useRef,useState} from "react";
+import {Plus,X} from "lucide-react";
+import {failure,type Repository} from "./repository";
+
+type Props={
+  kind:"card"|"graph";
+  repo:Repository;
+  close:()=>void;
+  created:()=>void;
+};
+
+export function ProjectComposer({kind,repo,close,created}:Props){
+  const ref=useRef<HTMLDialogElement>(null);
+  const [title,setTitle]=useState(""),[body,write]=useState(""),[error,report]=useState("");
+  const [busy,setBusy]=useState(false);
+  const graph=kind==="graph";
+  const label=graph?"联图":"卡片";
+  const members=body.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const invalid=graph&&(members.length<2||members.length>80||members.some(s=>s.length>240));
+  useEffect(()=>{
+    const dialog=ref.current!;
+    dialog.showModal();
+    dialog.querySelector("input")?.focus();
+    return ()=>dialog.close();
+  },[]);
+  async function submit(){
+    if(!title.trim()||invalid||busy)return;
+    setBusy(true);report("");
+    try{
+      await repo.send(graph?{action:"newGraph",title:title.trim(),members}:{action:"newCard",title:title.trim(),content:body});
+      created();
+    }catch(e){report(failure(e));setBusy(false);}
+  }
+  return <dialog className="lc-panel lc-compose" aria-labelledby="compose-title" ref={ref}
+    onCancel={e=>{e.preventDefault();if(!busy)close();}}>
+    <header><h2 id="compose-title">新建{label}</h2>
+      <button className="lc-icon" aria-label="关闭" disabled={busy} onClick={close}><X size={18}/></button></header>
+    <form onSubmit={e=>{e.preventDefault();void submit();}}>
+      <label className="lc-field">{label}标题
+        <input required maxLength={240} value={title} disabled={busy} onChange={e=>setTitle(e.target.value)}/>
+      </label>
+      <label className="lc-field">{graph?"节点标题":"卡片正文"}
+        <textarea value={body} rows={7} disabled={busy} maxLength={graph?19280:100000}
+          placeholder={graph?"每行一个节点，按顺序连线":"写下想法或粘贴正文"} onChange={e=>write(e.target.value)}/>
+      </label>
+      {graph&&<p className="lc-muted">每行新建一张卡片，按顺序连接。可填 2 到 80 行，每行最多 240 个字。</p>}
+      <p className="lc-muted">先存到本机。放入已开启同步的画布后，内容随画布同步。</p>
+      {error&&<p role="alert">{error}</p>}
+      <div className="lc-buttons">
+        <button type="button" disabled={busy} onClick={close}>取消</button>
+        <button className="lc-primary" disabled={busy||!title.trim()||invalid}><Plus size={16}/>创建{label}</button>
+      </div>
+    </form>
+  </dialog>;
+}

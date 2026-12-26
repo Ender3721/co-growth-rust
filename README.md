@@ -4,11 +4,15 @@
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.2.1/Co-Growth-Local-0.2.1-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.2.1)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.2.2/Co-Growth-Local-0.2.2-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.2.2)
 
 全部解压后双击 `Co-Growth.exe`。工作台会在浏览器打开。保留程序窗口。重复双击程序或按回车，可重新打开工作台。保存后按 Ctrl+C 退出。升级前请先保存并关闭旧版。
 
 首页使用与网页版一致的品牌、导航和空间切换。点「打开画布」继续编辑，左上角可返回工作台。查看模块关系可以从首页直接进入「构建空间」。预览版未签名，请核对发布页的 SHA-256。
+
+从侧栏打开「画布」「联图」「卡片」，各自按当前空间展示项目。点「新建空白画布」进入全屏编辑。联图可按行输入节点，卡片可直接写正文，单独创建的内容先保存在本机，放进同步画布后随画布同步。打开详情可查看位置和联动。置顶与收藏分开，移出列表后可通过「分类 → 已移出」恢复。置顶、移出列表只影响本机。
+
+构建空间可分别调整「项目列表」界面和「项目查询」。断开列表的「项目收藏」接线只隐藏该页的收藏操作，画布内仍可使用收藏。升级会沿用已有模块设置，新旧版本之后分别保存接线。
 
 - **暂不登录，直接使用**　继续打开原来的本机库。这里的内容不会因日后登录而自动上传。
 - **登录并同步**　在网页上核对账号和确认码，勾选允许离线使用。账号的个人空间与本机库分开保存。只需要云端解词时，取消勾选「同步个人空间」。

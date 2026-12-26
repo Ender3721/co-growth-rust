@@ -149,6 +149,14 @@ async fn detail(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)
     })
     .await
 }
+async fn projects(
+    Extension(a): Extension<Active>,
+    Path(space): Path<Id>,
+    Query(q): Query<crate::projects::ProjectQuery>,
+) -> Reply {
+    a.run(move |db| Store::authorized(db, &space)?.projects(q))
+        .await
+}
 async fn list(
     Extension(a): Extension<Active>,
     Path(space): Path<Id>,
@@ -277,6 +285,7 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/views/{view}", get(detail))
         .route("/api/spaces/{space}/commands/{key}", post(mutate))
         .route("/api/spaces/{space}/objects", get(list))
+        .route("/api/spaces/{space}/projects", get(projects))
         .route(
             "/api/spaces/{space}/objects/favorites/{view}",
             get(favorites),

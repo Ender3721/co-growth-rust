@@ -11,6 +11,7 @@ import type {CanvasDetail,CanvasDraft} from "../types";
 import {parseObjectReference} from "@co-growth/information-core";
 import {localLibrary,failure,safeDraft,type Catalog,type LocalCommand} from "./repository";
 import {LibraryPanel} from "./LibraryPanel";
+import {ProjectLibrary,projectNames,firstPage,type ProjectPosition} from "./ProjectLibrary";
 import {GuideTasks} from "../features/guide-tasks";
 import {runtimeRepo,tasks,type Runtime} from "./runtime";
 import {Builder} from "./Builder";
@@ -24,7 +25,7 @@ import {Header} from "./Header";
 import {FocusHeader} from "./FocusHeader";
 import {Blocks,BookOpen,Network,Sparkles} from "lucide-react";
 
-import {WorkHome,type Panel} from "./WorkHome";
+import {WorkHome,localSidebarWidth,type Panel} from "./WorkHome";
 import {Brand} from "./Brand";
 import {clampSidebarWidth,SIDEBAR_COUNTS_WIDTH} from "../SidebarResizeHandle";
 import type {Filter} from "./repository";
@@ -38,14 +39,14 @@ function Construction(props:Parameters<typeof Builder>[0]){
     {ready&&<Builder {...props}/>}
   </dialog>;
 }
-function Drawer({panel,close,children,inline}:{panel:Panel;close:()=>void;children:ReactNode;inline:boolean}){
+function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:string;close:()=>void;children:ReactNode;inline:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     if(inline)return;
     const dialog=ref.current!;dialog.showModal();
     return ()=>dialog.close();
   },[inline]);
-  const heading=<header><h2>{labels[panel]}</h2><button className="lc-icon" aria-label="关闭" onClick={close}><X size={18}/></button></header>;
+  const heading=<header><h2>{title??labels[panel]}</h2><button className="lc-icon" aria-label="关闭" onClick={close}><X size={18}/></button></header>;
   if(inline)return <section className={"lc-panel lc-page page-enter lc-"+panel}>{heading}{children}</section>;
   return <dialog ref={ref} className={"lc-panel lc-"+panel} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
     if(e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right)close();}
@@ -68,9 +69,14 @@ export function Workbench({account}:{account:AccountControls}){
   const screenKey="cg.local.screen"+profile;
   const [editor,switchEditor]=useState(()=>sessionStorage.getItem(screenKey)==="editor");
   const [collapsed,collapse]=useState(()=>localStorage.getItem("cg.local.collapsed")==="1");
-  const [width,resize]=useState(()=>clampSidebarWidth(Number(localStorage.getItem("cg.local.width"))));
+  const [width,resize]=useState(()=>clampSidebarWidth(Number(localStorage.getItem("cg.local.width")??localSidebarWidth)));
   const [filter,filterBy]=useState<Filter>("card");
+  const [browse,move]=useState<ProjectPosition>(firstPage);
+  const [projectRevision,refreshProjects]=useState(0);
+  const projectKind=filter==="favorites"?"card":filter;
+  const previous=useRef<{kind:typeof projectKind;position:ProjectPosition;space:string}|undefined>(undefined);
   const screen=(value:boolean)=>{
+    if(value&&!editor)previous.current=panel==="library"?{kind:projectKind,space,position:{...browse,scroll:window.scrollY}}:undefined;
     sessionStorage.setItem(screenKey,value?"editor":"home");switchEditor(value);toggleTools(false);
   };
   const spaceKey="cg.local.space"+profile;
@@ -114,6 +120,7 @@ export function Workbench({account}:{account:AccountControls}){
   const guide=useMemo(()=>tasks(space,current?.id??""),[space,current?.id]);
   const favorites=useSpaceFavorites(space,current?.id||"",enabled("favorites")&&!!current&&!locked);
   const spaceName=catalog?.spaces.find(s=>s.id===space)?.title||"个人空间";
+  const closeDetail=()=>{choose(undefined);report("");refreshProjects(v=>v+1);};
   const close=()=>{setPanel(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
   const accept=(value:CanvasDetail|undefined)=>{
     revision.current=value?.canvas.version??0;
@@ -126,13 +133,17 @@ export function Workbench({account}:{account:AccountControls}){
     const last=view||localStorage.getItem(remember(target));
     const found=data.views.find(v=>v.id===last)??data.views[0];
     const next=found&&config.enabled.includes("canvas.library")?await source.read(found.id):undefined;
+    const targetObject=open&&config.enabled.includes("object.operations")?await source.object(open).catch(e=>{
+      if((e as {status?:number})?.status===404)return undefined;
+      throw e;
+    }):undefined;
     if(serial.current!==token)return;
     if(found)localStorage.setItem(remember(target),found.id);
     localStorage.setItem(spaceKey,target);
     change(target);configure(config);list(data);accept(next);locate(node);mount(prev=>prev+1);preserve(undefined);
     pending.current=null;showGuide(0);close();
-    if(open&&config.enabled.includes("object.operations")){choose(open);setPanel("library");}
-    else if(!found&&config.enabled.includes("canvas.workspace"))setPanel("canvases");
+    if(open&&config.enabled.includes("object.operations")){filterBy(targetObject?.kind??"card");choose(targetObject?.id??open);setPanel("library");}
+    else if(!found&&config.enabled.includes("canvas.workspace")){filterBy("canvas");setPanel("library");}
     document.title=(next?.canvas.title||"本地工作台")+" · Co-Growth";
   },[profile]);
   function handle(e:unknown){
@@ -177,17 +188,22 @@ export function Workbench({account}:{account:AccountControls}){
     }
   },[repo]);
   useEffect(()=>{
-    document.title=(build?"构建空间":panel?labels[panel]:editor?current?.title||"画布":"首页")+" · Co-Growth";
-  },[build,panel,editor,current?.title]);
+    document.title=(build?"构建空间":panel==="library"&&!editor?projectNames[projectKind]:panel?labels[panel]:editor?current?.title||"画布":"首页")+" · Co-Growth";
+  },[build,panel,editor,current?.title,projectKind]);
   const page=(next?:Panel,kind:Filter="card",key?:string)=>{
     if(busy)return;
-    close();filterBy(kind);choose(key);setPanel(next);
+    close();move(firstPage);filterBy(kind);choose(key);setPanel(next);
     document.querySelector(".lc-desktop")?.scrollTo(0,0);
     window.scrollTo(0,0);
   };
   function home(){
     void perform(async()=>{
       list(await repo.catalog());close();screen(false);
+      const from=previous.current;
+      previous.current=undefined;
+      if(from&&from.space===space&&canRead){
+        filterBy(from.kind);move(from.position);setPanel("library");
+      }
     });
   }
   const run=(cmd:LocalCommand)=>void perform(async()=>{
@@ -195,8 +211,9 @@ export function Workbench({account}:{account:AccountControls}){
     await load(result.space||space,result.view||current?.id,result.node,cmd.action==="restore"?result.object:undefined);
     if(cmd.action==="place"||cmd.action==="newCanvas")screen(true);
     else if(!editor&&cmd.action==="newSpace")setPanel("canvases");
-    else if(!editor&&["link","archive"].includes(cmd.action))setPanel("library");
+    else if(!editor&&["link","archive"].includes(cmd.action)){setPanel("library");refreshProjects(v=>v+1);}
   });
+  const createCanvas=()=>run({action:"newCanvas",title:"画布 "+new Date().toLocaleDateString("zh-CN")});
   function open(next:Panel,key?:string){
     void perform(async()=>{
       if(next==="library"&&!canRead)throw Error("请先在基础设置中恢复对象操作。");
@@ -263,7 +280,17 @@ export function Workbench({account}:{account:AccountControls}){
     if(app.scope==="学习"&&enabled("study.session"))setPanel("study");
     else if(app.scope==="内容扩展"&&enabled("graph.generate")&&editing)setPanel("generate");
     else if(app.scope==="解词"&&enabled("ai.explain")&&editing)setPanel("explain");
-    else if((app.scope==="信息对象"||app.scope==="数据")&&canRead)open("library");
+    else if(key==="projects.ui"||key==="projects.index"){
+      void perform(async()=>{
+        list(await repo.catalog());close();screen(false);
+        filterBy("canvas");move(firstPage);setPanel("library");
+      });
+    }
+    else if((app.scope==="信息对象"||app.scope==="数据")&&canRead){
+      const kind=key==="canvas.library"?"canvas":key==="graph.structure"?"graph":"card";
+      if(editor){filterBy(kind);setPanel("library");choose(undefined);}
+      else page("library",kind);
+    }
     else if(key==="ui.custom"||app.layer==="core"||app.scope==="账号")setPanel("settings");
     else {
       close();screen(true);
@@ -315,7 +342,12 @@ export function Workbench({account}:{account:AccountControls}){
   if(locked)return <Lock message={error}/>;
   if(!catalog||!runtime)return <Lock message={error||"正在打开本地库…"}/>;
   const Chrome=runtime.report.bound.baseUI?.[0]==="ui.focus"?FocusHeader:Header;
-  const tools=panel&&<Drawer key={panel+(chosen||"")} panel={panel} close={close} inline={!editor}>
+  const projectPage=!editor&&panel==="library";
+  const projectSlot=(id:string)=>!!runtime.report.bound[id]?.length;
+  const projectStars=enabled("favorites")&&projectSlot("projectStars");
+  const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
+  const tools=panel&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
+      title={projectPage?projectNames[projectKind]+"详情":undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<div className="lc-options">
         {editing&&enabled("ai.explain")&&<button onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/>AI 解词<small>解释所选词句并预览草稿</small></button>}
@@ -329,7 +361,7 @@ export function Workbench({account}:{account:AccountControls}){
         <Explain logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!enabled("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
-      {panel==="library"&&canRead&&<LibraryPanel stars={enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")} canLocate={enabled("canvas.library")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
+      {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
       {panel==="canvases"&&<>
         {editor&&<label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>
@@ -369,10 +401,22 @@ export function Workbench({account}:{account:AccountControls}){
       collapsed={collapsed} width={width} busy={busy} enabled={enabled} account={account.device?.name}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}
       collapse={value=>{collapse(value);localStorage.setItem("cg.local.collapsed",value?"1":"0");}}
-      selectSpace={id=>void perform(()=>load(id))} selectView={(view,feature)=>selectView(view,undefined,feature)} page={page}
+      createCanvas={createCanvas} selectSpace={id=>void perform(async()=>{
+        await load(id);
+        if(projectPage){move(firstPage);filterBy(projectKind);setPanel("library");}
+      })} selectView={(view,feature)=>selectView(view,undefined,feature)} page={page}
       connected={slot=>!!runtime.report.bound[slot]?.length} detail={detail} build={()=>enterBuilder("all")}>
-      {!panel&&error&&<p className="form-error" role="alert">{error}</p>}
+      {(!panel||projectPage&&!chosen)&&error&&<p className="form-error" role="alert">{error}</p>}
       {account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
+      {projectPage&&!enabled("projects.ui")&&<section className="lc-project-empty">
+        <p>项目列表已暂停，已保存的内容仍在本机。</p>
+        <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
+      </section>}
+      {projectPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
+        stars={projectStars} canEdit={projectEditor}
+        canCreate={projectKind==="canvas"?projectEditor:projectSlot(projectKind==="graph"?"projectGraphs":"projectCards")}
+        busy={busy} revision={projectRevision+stamp} position={browse} move={move} inspect={choose}
+        open={view=>selectView(view)} createCanvas={createCanvas} created={()=>void perform(async()=>list(await repo.catalog()),false)}/>}
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
       <Chrome home={home} space={spaceName} open={open} editing={editing} canRead={canRead}

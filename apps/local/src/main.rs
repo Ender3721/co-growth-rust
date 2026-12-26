@@ -12,6 +12,7 @@ mod link;
 mod model;
 mod plans;
 mod progress;
+mod projects;
 mod reuse;
 mod sync;
 use information_core::placement as projection;

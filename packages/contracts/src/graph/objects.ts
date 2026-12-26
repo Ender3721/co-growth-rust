@@ -17,6 +17,23 @@ export const spaceObjectSchema = objectVersionSchema.extend({
   origins:z.array(objectVersionSchema), locations:z.number().int().nonnegative()
 });
 export const spaceObjectListSchema = z.object({items:z.array(spaceObjectSchema),more:z.boolean()});
+export const projectCategorySchema=z.enum(["all","pinned","starred","placed","unplaced","removed"]);
+const previewNode=z.object({
+  id,title:z.string(),x:z.number().finite(),y:z.number().finite(),width:z.number().positive(),height:z.number().positive(),
+  drawing:z.unknown().optional()
+});
+export const projectSummarySchema=objectVersionSchema.extend({
+  title:z.string(),pinned:z.boolean(),favorite:z.boolean(),locations:revision,view:id.nullable(),updated:revision,
+  excerpt:z.string().optional(),count:revision.optional(),lines:revision.optional(),
+  preview_nodes:z.array(previewNode).max(80).optional(),
+  preview_edges:z.array(z.object({source:id,target:id})).max(160).optional()
+});
+export const projectPageSchema=z.object({
+  space:id,kind:objectKindSchema,items:z.array(projectSummarySchema),offset:revision,limit:z.number().int().positive(),total:revision
+});
+export type ProjectCategory=z.infer<typeof projectCategorySchema>;
+export type ProjectSummary=z.infer<typeof projectSummarySchema>;
+export type ProjectPage=z.infer<typeof projectPageSchema>;
 export const objectLocationSchema = z.object({
   canvasId:id, title:z.string(), nodeIds:z.array(id), placement:id
 });

@@ -1,7 +1,8 @@
 //! SQLite persistence of graph revisions. Identity and propagation decisions
 //! are shared with hosted storage through the Rust placement module.
 use crate::{db::Store, model::*};
-use information_core::placement::{self, Changes, Revision};
+use information_core::placement::{self, Changes, Edge, Revision};
+use serde_json::{json, Value};
 
 pub fn structure(
     store: Store,
@@ -39,4 +40,68 @@ pub fn structure(
         store.put(&o)?;
     }
     Ok(changes)
+}
+
+impl Store<'_> {
+    // Use the same structure/anchor decisions as a canvas save, without creating a canvas.
+    pub fn new_graph(&self, name: &str, members: Vec<String>) -> Result<Value> {
+        if !(2..=80).contains(&members.len())
+            || members
+                .iter()
+                .any(|n| n.trim().is_empty() || n.chars().count() > 240)
+        {
+            return Err(Error::Invalid);
+        }
+        let mut sheet = Sheet::default();
+        let mut edges = Vec::new();
+        let mut titles = Index::new();
+        let mut previous = None;
+        let created = now();
+        for (index, label) in members.iter().enumerate() {
+            let key = id();
+            let node = note(label, "");
+            self.put(&node)?;
+            titles.insert(node.id.clone(), title(name, "未命名联图"));
+            sheet.pins.insert(
+                key.clone(),
+                Pin {
+                    card: node.id,
+                    added: created + index as u64,
+                    x: index as f64 * 310.,
+                    y: 0.,
+                    group: None,
+                    attributes: Fields::new(),
+                },
+            );
+            if let Some(source) = previous {
+                edges.push(InputEdge {
+                    id: id(),
+                    edge: Edge {
+                        source,
+                        target: key.clone(),
+                        label: String::new(),
+                        directed: true,
+                    },
+                    role: Some("structure".into()),
+                    merge_target: None,
+                });
+            }
+            previous = Some(key);
+        }
+        structure(
+            *self,
+            &Index::new(),
+            &Sheet::default(),
+            &mut sheet,
+            edges,
+            &titles,
+        )?;
+        let group = sheet
+            .pins
+            .values()
+            .next()
+            .and_then(|p| p.group.as_ref())
+            .ok_or(Error::Invalid)?;
+        Ok(json!({"object":group.graph,"version":1}))
+    }
 }

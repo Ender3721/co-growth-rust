@@ -8,7 +8,7 @@ export function clampSidebarWidth(width: number) {
   return Number.isFinite(width) ? Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_DEFAULT_WIDTH, Math.round(width))) : SIDEBAR_DEFAULT_WIDTH;
 }
 
-export function SidebarResizeHandle({ width, onChange }: { width: number; onChange: (width: number) => void }) {
+export function SidebarResizeHandle({ width, onChange, resetWidth = SIDEBAR_DEFAULT_WIDTH }: { width: number; resetWidth?: number; onChange: (width: number) => void }) {
   useUiLanguage();
   const drag = useRef<{ startX: number; width: number } | null>(null);
   function keyboardResize(event: KeyboardEvent<HTMLDivElement>) {
@@ -21,7 +21,7 @@ export function SidebarResizeHandle({ width, onChange }: { width: number; onChan
   return <div className="sidebar-resize-handle" role="separator" aria-orientation="vertical" tabIndex={0}
     aria-label={t("调整侧栏宽度")} title={t("拖拽调整侧栏宽度，双击恢复默认")}
     aria-valuemin={SIDEBAR_DEFAULT_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={width} aria-controls="app-sidebar"
-    onKeyDown={keyboardResize} onDoubleClick={() => onChange(SIDEBAR_DEFAULT_WIDTH)}
+    onKeyDown={keyboardResize} onDoubleClick={() => onChange(resetWidth)}
     onPointerDown={(event) => {
       if (!event.isPrimary || event.button !== 0) return;
       event.preventDefault();
