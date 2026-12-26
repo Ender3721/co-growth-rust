@@ -1,4 +1,3 @@
-BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS spaces(
  id TEXT PRIMARY KEY, title TEXT NOT NULL, owner TEXT NOT NULL, settings TEXT NOT NULL DEFAULT '{}'
 );
@@ -39,5 +38,4 @@ CREATE TABLE IF NOT EXISTS progress(
  space TEXT NOT NULL REFERENCES spaces(id), kind TEXT NOT NULL, id TEXT NOT NULL,
  version INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(space,kind,id)
 );
-PRAGMA user_version=2;
-COMMIT;
+PRAGMA user_version=3;

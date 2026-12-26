@@ -9,11 +9,11 @@ import {failure,type LinkRequest,type LocalObject,type Repository,type View,type
 const names={card:"卡片",graph:"联图",canvas:"画布",favorites:"收藏"};
 const layers={card:"内容联动",graph:"结构联动",canvas:"组织联动"};
 type Props={
-  stars:boolean;linking:boolean;canPlace:boolean;
+  stars:boolean;linking:boolean;canPlace:boolean;canLocate:boolean;versions:boolean;
   space:string;spaceName:string;repo:Repository;current?:View;initial?:string;
   run:(cmd:LocalCommand)=>void;locate:(view:string,node?:string)=>void;busy:boolean;
 };
-export function LibraryPanel({stars,linking,canPlace,space,spaceName,repo,current,initial,run,locate,busy}:Props){
+export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,spaceName,repo,current,initial,run,locate,busy}:Props){
   const [filter,setFilter]=useState<Filter>("card");
   const [offset,setOffset]=useState(0);
   const [list,setList]=useState<{items:SpaceObject[];more:boolean}>();
@@ -47,7 +47,7 @@ export function LibraryPanel({stars,linking,canPlace,space,spaceName,repo,curren
     return <button className="lc-icon lc-star" aria-label={(o.favorite?"取消收藏":"收藏")+o.title} aria-pressed={o.favorite}
       title={o.favorite?"取消空间收藏":"加入空间收藏"} onClick={()=>void star(o)}><Star size={16} fill={o.favorite?"currentColor":"none"}/></button>;
   }
-  if(request)return <LinkPreview initial={request} repo={repo} spaceName={spaceName} run={run} busy={busy} close={()=>preview(undefined)}/>;
+  if(request&&linking)return <LinkPreview initial={request} repo={repo} spaceName={spaceName} run={run} busy={busy} close={()=>preview(undefined)}/>;
   if(key)return <>
     <button className="lc-back" onClick={()=>select(undefined)}><ArrowLeft size={15}/>全部对象</button>
     {error&&<p role="alert">{error}</p>}
@@ -70,16 +70,16 @@ export function LibraryPanel({stars,linking,canPlace,space,spaceName,repo,curren
         {item.linked&&item.locations>0&&<button disabled={busy} onClick={()=>preview({mode:"all",object:item.id})}><Unlink size={14}/>关闭全部联动</button>}
         <button disabled={busy} onClick={()=>preview({mode:"link",object:item.id})}><Link2 size={14}/>查看并联动</button>
       </div></>}
-      {canPlace&&item.positions.map((p,i)=><div className="lc-row" key={p.canvasId+p.placement}>
+      {canLocate&&item.positions.map((p,i)=><div className="lc-row" key={p.canvasId+p.placement}>
         <button className="lc-main" onClick={()=>locate(p.canvasId,p.nodeIds[0])}><MapPin size={15}/><span>{p.title} · 位置 {i+1}</span><ArrowUpRight size={14}/></button>
         {linking&&<button disabled={busy} onClick={()=>preview({mode:"one",object:item.id,view:p.canvasId,placement:p.placement})}>仅此处独立</button>}
       </div>)}
       {!item.locations&&<p>当前没有放置位置。取消收藏不会删除内容。</p>}
-      <h4>来源与历史</h4>
+      {(versions||item.origins.length>0)&&<h4>{versions?"来源与历史":"来源"}</h4>}
       <div className="lc-buttons">{item.origins.map(o=><button key={o.id} onClick={()=>select(o.id)}>来源 · v{o.version}</button>)}
-        <button onClick={()=>history?showHistory(undefined):void repo.history(item.id).then(showHistory).catch(e=>setError(failure(e)))}><Clock3 size={14}/>版本记录</button>
+        {versions&&<button onClick={()=>history?showHistory(undefined):void repo.history(item.id).then(showHistory).catch(e=>setError(failure(e)))}><Clock3 size={14}/>版本记录</button>}
       </div>
-      {history?.map(v=><div className="lc-row" key={v.version}><span>v{v.version} · {new Date(v.saved).toLocaleString()}</span>
+      {versions&&history?.map(v=><div className="lc-row" key={v.version}><span>v{v.version} · {new Date(v.saved).toLocaleString()}</span>
         <button disabled={busy} onClick={()=>run({action:"restore",object:item.id,version:v.version})}>另存副本</button></div>)}
       {!item.locations&&<button className="lc-danger" disabled={busy} onClick={()=>{
         if(confirm("从对象库移除「"+item.title+"」？如果还有其他对象使用它，操作将被阻止。"))run({action:"archive",object:item.id,version:item.version});

@@ -1,5 +1,6 @@
-export type Task={id:string;title:string;node?:string;done:boolean};
-export type Progress={version:number;goal:string;tasks:Task[]};
+import type {GuideProgress,GuideTask} from "@co-growth/contracts/space-features";
+export type Task=GuideTask;
+export type Progress=GuideProgress;
 export type ProgressStore={
   read:(signal:AbortSignal)=>Promise<Progress>;
   write:(previous:number,change:Progress)=>Promise<void>;

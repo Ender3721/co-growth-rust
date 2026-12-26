@@ -6,14 +6,19 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub fn open(path: &Path) -> Result<Connection> {
-    let db = Connection::open(path)?;
+    let mut db = Connection::open(path)?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     db.execute_batch("PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;")?;
-    let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > 2 {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version > 3 {
         return Err(Error::Conflict);
     }
-    db.execute_batch(include_str!("schema.sql"))?;
+    tx.execute_batch(include_str!("schema.sql"))?;
+    if version < 3 {
+        crate::runtime::upgrade_operations(&tx)?;
+    }
+    tx.commit()?;
     Ok(db)
 }
 #[derive(Clone, Copy)]

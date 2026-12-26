@@ -2599,7 +2599,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
             {!titleTarget && <CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>}
             <CanvasStructure key={detail.canvas.id} canStar={enabled("favorites")} structure={connectedGroups.structure} collected={collectionCardIds}
               editable={canEdit && !guest && !sharePermission} registered={!!detail.canvas.objectId||detail.nodes.some(n=>n.identity)}
-              prepareObjects={!host&&!guest&&!sharePermission&&canEdit?prepareObjectChange:undefined}
+              prepareObjects={(!host||host.spaceObjects)&&!guest&&!sharePermission&&canEdit?prepareObjectChange:undefined}
+              libraryAccess={host?.spaceObjects} enabled={host?.enabled}
               merge={(id,target)=>{
                 if (!canEdit || guest || sharePermission) return;
                 flushPendingEditors();commitPendingHistory();

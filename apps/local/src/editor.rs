@@ -82,7 +82,7 @@ impl Store<'_> {
         )
     }
 
-    fn apply_sheet(
+    pub(crate) fn apply_sheet(
         &self,
         mut current: View,
         mut next: Sheet,
@@ -135,6 +135,7 @@ impl Store<'_> {
                     self.update(&mut obj, json!(base), &keep)?;
                 }
             }
+            self.assign_defaults(&mut v.sheet, &before)?;
             v.version += 1;
             self.put_view(&v)?;
             dirty.remove(&vid);
@@ -156,92 +157,5 @@ impl Store<'_> {
             [self.space, id],
         )?;
         Ok(())
-    }
-
-    pub fn place(&self, oid: &str, view: &str, revision: u64, independent: bool) -> Result<Value> {
-        let mut object = self.resolve(oid)?;
-        if independent || !object.linked {
-            object = object.fork("variant");
-            // Explicitly placed independent copies are eligible for their own future links.
-            self.put(&object)?;
-        }
-        if object.kind == "canvas" {
-            let v = View {
-                id: id(),
-                object: object.id.clone(),
-                version: 1,
-                sheet: object.sheet()?,
-            };
-            self.put_view(&v)?;
-            return Ok(json!({"view":v.id,"object":object.id,"version":v.version}));
-        }
-        let prev = self.check_version(view, revision)?;
-        let mut next = prev.sheet.clone();
-        let (x, y) = next.translate();
-        let node = if object.kind == "card" {
-            let node = id();
-            next.pins.insert(
-                node.clone(),
-                Pin {
-                    card: object.id.clone(),
-                    added: now(),
-                    x,
-                    y,
-                    group: None,
-                    attributes: Fields::new(),
-                },
-            );
-            node
-        } else {
-            let graph = object.graph()?;
-            let min = graph
-                .nodes
-                .values()
-                .map(|m| m.x)
-                .reduce(f64::min)
-                .ok_or(Error::Invalid)?;
-            self.insert_graph(&mut next, &object, &id(), x - min, y, vec![])?
-        };
-        let name = self.get(&prev.object)?.title;
-        let mut result = self.apply_sheet(prev, next, &name, Changes::default(), Keys::new())?;
-        result["node"] = node.into();
-        result["object"] = object.id.into();
-        Ok(result)
-    }
-    pub fn insert_graph(
-        &self,
-        sheet: &mut Sheet,
-        obj: &Object,
-        placement: &str,
-        x: f64,
-        y: f64,
-        old: Vec<Id>,
-    ) -> Result<Id> {
-        let mut graph = obj.graph()?;
-        let existing: Keys = old
-            .iter()
-            .filter_map(|node| {
-                sheet
-                    .pins
-                    .get(node)?
-                    .group
-                    .as_ref()
-                    .map(|g| g.member.clone())
-            })
-            .collect();
-        for (member, m) in graph.nodes.iter_mut() {
-            if existing.contains(member) {
-                continue;
-            }
-            let card = self.get(&m.card)?;
-            if !card.linked {
-                let fork = card.fork("variant");
-                self.put(&fork)?;
-                m.card = fork.id;
-            }
-        }
-        Ok(projection::mount(
-            &mut id, sheet, &obj.id, graph, placement, x, y, old,
-        )?)
     }
 }

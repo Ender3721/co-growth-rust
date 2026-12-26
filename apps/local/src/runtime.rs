@@ -58,6 +58,46 @@ fn read<T: DeserializeOwned>(db: &Connection, key: &str, initial: T) -> Result<R
         previous: None,
     })
 }
+/// Import the actions that used to be part of the library exactly once.
+/// Do not restore a removed provider or reattach a disconnected input on restart.
+pub(crate) fn upgrade_operations(db: &Connection) -> Result<()> {
+    let mut config = read(db, DEVICE, catalog().defaults())?;
+    if config.version == 0 {
+        return Ok(());
+    }
+    let defaults = catalog().defaults();
+    for c in std::iter::once(&mut config.current).chain(config.previous.iter_mut()) {
+        for name in ["object.reuse", "object.history"] {
+            c.installed.entry(name.into()).or_insert(true);
+        }
+        for slot in ["reuseCanvas", "historyReader", "linkReuse", "linkHistory"] {
+            let consumer = &catalog().slots[slot].consumer;
+            let providers = &defaults.links[slot];
+            if c.installed.contains_key(consumer)
+                && providers.iter().all(|id| c.installed.contains_key(id))
+            {
+                c.links
+                    .entry(slot.into())
+                    .or_insert_with(|| providers.clone());
+            }
+        }
+        catalog()
+            .resolve(c, &Space::default())
+            .map_err(Error::Rule)?;
+    }
+    db.execute(
+        "UPDATE runtime_settings SET revision=revision+1, current=?1, previous=?2 WHERE scope=?3",
+        params![
+            serde_json::to_string(&config.current)?,
+            config
+                .previous
+                .map(|p| serde_json::to_string(&p))
+                .transpose()?,
+            DEVICE
+        ],
+    )?;
+    Ok(())
+}
 fn write(
     db: &Connection,
     key: &str,

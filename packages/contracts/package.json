@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./space-features": {
+      "types": "./dist/space-features/index.d.ts",
+      "import": "./dist/space-features/index.js",
+      "default": "./dist/space-features/index.js"
+    },
     "./explain": {
       "types": "./dist/explain/index.d.ts",
       "import": "./dist/explain/index.js",
@@ -47,6 +52,7 @@
   },
   "typesVersions": {
     "*": {
+      "space-features": ["dist/space-features/index.d.ts"],
       "explain": ["dist/explain/index.d.ts"],
       "company": [
         "dist/company/index.d.ts"

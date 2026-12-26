@@ -55,7 +55,9 @@ pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Resu
     let s = Store::authorized(&tx, space)?;
     let op = body["action"].as_str();
     s.require(match op {
-        Some("save" | "newSpace" | "newCanvas" | "removeView" | "place") => "canvas.library",
+        Some("save" | "newSpace" | "newCanvas" | "removeView") => "canvas.library",
+        Some("place") => "object.reuse",
+        Some("restore") => "object.history",
         Some("link" | "preview") => "linking",
         _ => "object.operations",
     })?;

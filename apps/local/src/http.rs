@@ -184,7 +184,7 @@ async fn history(
 ) -> Reply {
     a.run(move |db| {
         Store::authorized(db, &space)?
-            .require("object.operations")?
+            .require("object.history")?
             .history(&obj, rev.version)
     })
     .await

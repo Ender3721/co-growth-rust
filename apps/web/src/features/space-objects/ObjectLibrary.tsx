@@ -20,8 +20,9 @@ export function ObjectActions({id,kind,title,teamId,favorites,editable,favorite=
   </span>;
 }
 
-type Props={prepare?:()=>Promise<number>;teamId:string;canvasId:string;editable:boolean;favorites:Favorites;locate:(ids:string[])=>void;close:()=>void};
-export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,prepare}:Props) {
+type Props={enabled?:(key:string)=>boolean;prepare?:()=>Promise<number>;teamId:string;canvasId:string;editable:boolean;favorites:Favorites;locate:(ids:string[])=>void;close:()=>void};
+export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,prepare,enabled=()=>true}:Props) {
+  const stars=enabled("favorites"),reuse=enabled("object.reuse"),links=enabled("object.links"),versions=enabled("object.history");
   const repo=useMemo(()=>hostedLibrary(teamId),[teamId]);
   const [busy,pending]=useState(false);
   const [request,preview]=useState<LinkRequest>();
@@ -29,7 +30,7 @@ export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,p
   const [revision,refresh]=useState(0);
   const mounted=useRef(true),lock=useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  const [filter,setFilter]=useState<ObjectKind|"favorites">("favorites");
+  const [filter,setFilter]=useState<ObjectKind|"favorites">(stars?"favorites":"card");
   const [offset,setOffset]=useState(0);
   const [page,setPage]=useState<{items:SpaceObject[];more:boolean}>();
   const [chosen,choose]=useState<string>();
@@ -77,13 +78,13 @@ export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,p
     }catch(e){if(mounted.current)setError(e instanceof Error?e.message:t("操作未完成"));}
     finally{lock.current=false;if(mounted.current)pending(false);}
   };
-  if(request)return <div className="space-library">
+  if(request&&links)return <div className="space-library">
     {error&&<UI.Note role="alert">{error}</UI.Note>}
     <LinkPreview initial={request} repo={repo} run={cmd=>void run(cmd)} spaceName={t("当前空间")+" · "+teamId.slice(-6)}
       close={()=>{setError("");preview(undefined);}} busy={busy}/>
   </div>;
   return <div className="space-library">
-    <nav aria-label={t("空间对象")}>{(["favorites","card","graph","canvas"] as const).map(key=>
+    <nav aria-label={t("空间对象")}>{(["favorites","card","graph","canvas"] as const).filter(k=>stars||k!=="favorites").map(key=>
       <UI.Button type="button" key={key} aria-pressed={filter===key} onClick={()=>{setFilter(key);setOffset(0);choose(undefined);}}>
         {key==="favorites"?t("空间收藏"):objectLabel(key)}</UI.Button>)}</nav>
     {error && <UI.Note role="alert">{error}</UI.Note>}
@@ -95,7 +96,7 @@ export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,p
           <ChevronRight size={15}/><span>{item.title||objectLabel(item.kind)}</span>
           <UI.Note>{objectLabel(item.kind)} · v{item.version}</UI.Note>
         </UI.Button>
-        <ObjectActions {...item} favorites={favorites} editable={editable}/>
+        <ObjectActions {...item} favorites={favorites} editable={editable&&stars}/>
       </div>
       {chosen===item.id && detail?.id===item.id && <div className="space-detail">
         {detail.content && <UI.Body>{detail.content}</UI.Body>}
@@ -107,22 +108,22 @@ export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,p
           <UI.Note as="p">{item.kind==="graph"?t("结构联动"):item.kind==="canvas"?t("组织联动"):t("内容联动")}
             {" · "}{item.linked?t("已开启"):t("已独立")} · {t("{0} 个位置",item.locations)}</UI.Note>
           <div className="space-operations">
-            <UI.Button disabled={busy} type="button" onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:false})}>
-              {item.kind==="canvas"?t("新建画布位置"):item.linked?t("放到当前画布"):t("放置独立副本")}</UI.Button>
-            {item.linked&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:true})}>{t("派生副本")}</UI.Button>}
-            <UI.Button type="button" disabled={busy} onClick={()=>void run({action:"preview",request:{object:item.id,mode:"link"}})}>{t("查看并联动")}</UI.Button>
-            {item.linked&&item.locations>0&&<UI.Button disabled={busy} type="button" onClick={()=>void run({action:"preview",request:{object:item.id,mode:"all"}})}>{t("关闭全部联动")}</UI.Button>}
-            <UI.Button type="button" disabled={busy} onClick={()=>history?show(undefined):void run({action:"history",object:item.id})}>{t("历史版本")}</UI.Button>
+            {reuse&&<UI.Button disabled={busy} type="button" onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:false})}>
+              {item.kind==="canvas"?t("新建画布位置"):item.linked?t("放到当前画布"):t("放置独立副本")}</UI.Button>}
+            {reuse&&item.linked&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:true})}>{t("派生副本")}</UI.Button>}
+            {links&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"preview",request:{object:item.id,mode:"link"}})}>{t("查看并联动")}</UI.Button>}
+            {links&&item.linked&&item.locations>0&&<UI.Button disabled={busy} type="button" onClick={()=>void run({action:"preview",request:{object:item.id,mode:"all"}})}>{t("关闭全部联动")}</UI.Button>}
+            {versions&&<UI.Button type="button" disabled={busy} onClick={()=>history?show(undefined):void run({action:"history",object:item.id})}>{t("历史版本")}</UI.Button>}
           </div>
-          {history?.map(v=><UI.Button type="button" key={v.version} disabled={busy} onClick={()=>void run({action:"restore",object:item.id,version:v.version})}>
+          {versions&&history?.map(v=><UI.Button type="button" key={v.version} disabled={busy} onClick={()=>void run({action:"restore",object:item.id,version:v.version})}>
             {t("另存副本")} · v{v.version} · {new Date(v.saved).toLocaleString()}</UI.Button>)}
-          {history?.length===0&&<UI.Note>{t("还没有历史版本")}</UI.Note>}
+          {versions&&history?.length===0&&<UI.Note>{t("还没有历史版本")}</UI.Note>}
         </>}
         {detail.positions.map(p=><div className="space-operations" key={p.placement}><UI.Button type="button" onClick={()=>{
           if(p.canvasId===canvasId && p.nodeIds.length) locate(p.nodeIds);
           else {close();openReference({kind:"canvas",id:p.canvasId,teamId,nodeId:p.nodeIds[0]});}
         }}>{t("定位")} · {p.title}</UI.Button>
-          {prepare&&editable&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"preview",request:{mode:"one",object:item.id,view:p.canvasId,placement:p.placement}})}>{t("仅此处独立")}</UI.Button>}
+          {prepare&&editable&&links&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"preview",request:{mode:"one",object:item.id,view:p.canvasId,placement:p.placement}})}>{t("仅此处独立")}</UI.Button>}
         </div>)}
       </div>}
     </li>)}</ul>

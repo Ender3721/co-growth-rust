@@ -126,6 +126,18 @@
     "line": 3
   },
   {
+    "from": "object.history",
+    "to": "card.content",
+    "file": "apps/local/src/history.rs",
+    "line": 1
+  },
+  {
+    "from": "object.history",
+    "to": "space.access",
+    "file": "apps/local/src/history.rs",
+    "line": 1
+  },
+  {
     "from": "object.operations",
     "to": "card.content",
     "file": "apps/local/src/service.rs",
@@ -144,6 +156,18 @@
     "line": 1
   },
   {
+    "from": "object.reuse",
+    "to": "card.content",
+    "file": "apps/local/src/reuse.rs",
+    "line": 1
+  },
+  {
+    "from": "object.reuse",
+    "to": "space.access",
+    "file": "apps/local/src/reuse.rs",
+    "line": 1
+  },
+  {
     "from": "source.manual",
     "to": "source.file",
     "file": "apps/web/src/local/Source.tsx",
@@ -159,7 +183,7 @@
     "from": "space.access",
     "to": "storage.sqlite",
     "file": "apps/local/src/db.rs",
-    "line": 16
+    "line": 17
   },
   {
     "from": "study.records",

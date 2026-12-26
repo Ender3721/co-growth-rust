@@ -16,6 +16,8 @@ type Props = {
   privateView: boolean;
   prepareObjects?:()=>Promise<number>;
   canStar?: boolean;
+  libraryAccess?:boolean;
+  enabled?:(key:string)=>boolean;
   structure: CanvasHierarchy;
   collected: ReadonlyMap<string, string>;
   title: string;
@@ -26,7 +28,7 @@ type Props = {
   merge?: (edgeId:string,target:string)=>void;
 };
 
-export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, prepareObjects, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
+export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, libraryAccess, enabled, prepareObjects, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
   useUiLanguage();
   const [open, setOpen] = useState(false);
   const [library,setLibrary]=useState(false);
@@ -81,11 +83,11 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
       </div>
       {space && <nav className="space-switch">
         <UI.Button type="button" aria-pressed={!library} onClick={()=>setLibrary(false)}>{t("当前画布")}</UI.Button>
-        {canStar && <UI.Button type="button" aria-pressed={library} onClick={()=>setLibrary(true)}>{t("空间库与收藏")}</UI.Button>}
+        {(canStar||libraryAccess) && <UI.Button type="button" aria-pressed={library} onClick={()=>setLibrary(true)}>{canStar?t("空间库与收藏"):t("空间对象库")}</UI.Button>}
       </nav>}
       {favorites.error && <UI.Note role="alert">{favorites.error}</UI.Note>}
       <div className="outline-content">
-        {canStar && library && space ? <ObjectLibrary key={space} prepare={prepareObjects} teamId={space} canvasId={canvasId} editable={editable}
+        {(canStar||libraryAccess) && library && space ? <ObjectLibrary enabled={enabled} key={space+canStar} prepare={prepareObjects} teamId={space} canvasId={canvasId} editable={editable}
           favorites={favorites} locate={show} close={()=>dialog.current?.close()}/> : <>
         {graphs.map(graph => <section key={graph.representative.id}>
           <details>

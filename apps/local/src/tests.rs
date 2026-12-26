@@ -390,3 +390,113 @@ fn all_occurrences_detach_and_relink_and_split_on_same_board() {
     );
     assert_eq!(d["edges"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn library_operations_switch_independently_and_keep_saved_content() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "最小画布");
+    let mut d = initial(&mut db, &v);
+    let k = card(&d, "a").to_owned();
+    let feature = |name: &str, enabled: bool| json!({"op":"feature","id":name,"enabled":enabled});
+    change(&mut db, feature("object.history", false));
+    assert!(store(&db).require("object.reuse").is_ok());
+    for op in [
+        json!({"action":"restore","object":k,"version":1}),
+        json!({"action":"preview","request":{"object":k,"mode":"one"}}),
+    ] {
+        assert!(matches!(
+            execute(&mut db, "personal", &id(), op),
+            Err(Error::Stopped)
+        ));
+    }
+    edit(&mut d, "a")["content"] = json!("继续编辑");
+    let updated = save(&mut db, &v, &d);
+    change(&mut db, feature("object.history", true));
+    change(&mut db, feature("object.reuse", false));
+    assert!(store(&db).require("linking").is_err());
+    assert!(matches!(
+        execute(
+            &mut db,
+            "personal",
+            &id(),
+            json!({"action":"place","object":k,"view":v,"version":updated["canvas"]["version"],"independent":true})
+        ),
+        Err(Error::Stopped)
+    ));
+    assert_eq!(
+        store(&db)
+            .require("object.history")
+            .unwrap()
+            .history(&k, None)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    change(&mut db, feature("object.reuse", true));
+    assert!(store(&db).require("linking").is_ok());
+    assert_eq!(get(&read(&db, &v), "a")["content"], "继续编辑");
+}
+
+#[test]
+fn upgrade_keeps_device_choices_and_does_not_reinstall_removed_modules() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("v2.sqlite");
+    let mut db = db::open(&path).unwrap();
+    let v = new(&mut db, "保留这张画布");
+    let original = initial(&mut db, &v);
+    let mut old = crate::runtime::catalog().defaults();
+    for k in ["object.history", "object.reuse"] {
+        old.installed.remove(k);
+    }
+    for k in ["reuseCanvas", "historyReader", "linkHistory", "linkReuse"] {
+        old.links.remove(k);
+    }
+    let previous = serde_json::to_string(&old).unwrap();
+    old.installed.insert("favorites".into(), false);
+    db.execute(
+        "INSERT INTO runtime_settings VALUES('@device',6,?1,?2)",
+        [serde_json::to_string(&old).unwrap(), previous],
+    )
+    .unwrap();
+    db.execute_batch("PRAGMA user_version=2;").unwrap();
+    drop(db);
+    let mut db = db::open(&path).unwrap();
+    assert!(store(&db).require("favorites").is_err());
+    assert!(store(&db).require("linking").is_ok());
+    assert_eq!(store(&db).runtime().unwrap()["revision"], json!([7, 0]));
+    change(&mut db, json!({"undo":"device"}));
+    assert!(store(&db).require("favorites").is_ok() && store(&db).require("linking").is_ok());
+    change(&mut db, json!({"op":"uninstall","id":"object.history"}));
+    drop(db);
+    let db = db::open(&path).unwrap();
+    assert!(store(&db).require("object.history").is_err());
+    assert!(store(&db).require("linking").is_err());
+    assert_eq!(original, read(&db, &v));
+}
+
+#[test]
+fn opening_a_linked_canvas_keeps_children_independent_when_sharing_is_off() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "独立子层");
+    let d = initial(&mut db, &v);
+    let canvas = store(&db).view(&v).unwrap().object;
+    link(&mut db, json!({"mode":"all","object":card(&d,"a")}));
+    link(&mut db, json!({"mode":"all","object":graph(&d,"a")}));
+    let here = read(&db, &v);
+    let result = place(&mut db, &v, &canvas);
+    let view = result["view"].as_str().unwrap();
+    let mut other = read(&db, view);
+    assert_ne!(graph(&other, "a"), graph(&here, "a"));
+    assert_ne!(card(&other, "a"), card(&here, "a"));
+    assert_ne!(graph(&other, "a"), graph(&d, "a"));
+    assert_ne!(card(&other, "a"), card(&d, "a"));
+    assert_eq!(card(&other, "b"), card(&here, "b"));
+    edit(&mut other, "a")["content"] = json!("这里独有");
+    save(&mut db, view, &other);
+    assert_eq!(
+        get(&read(&db, &v), "a")["content"],
+        get(&here, "a")["content"]
+    );
+}

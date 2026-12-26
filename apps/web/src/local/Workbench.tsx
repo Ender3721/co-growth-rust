@@ -286,7 +286,7 @@ export function Workbench(){
         <Explain space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!enabled("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
-      {panel==="library"&&canRead&&<LibraryPanel stars={enabled("favorites")} linking={enabled("linking")} canPlace={enabled("canvas.library")} key={chosen||"list"} current={current} initial={chosen} busy={busy}
+      {panel==="library"&&canRead&&<LibraryPanel stars={enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")} canLocate={enabled("canvas.library")} versions={enabled("object.history")} key={chosen||"list"} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
       {panel==="canvases"&&<>
         <label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>

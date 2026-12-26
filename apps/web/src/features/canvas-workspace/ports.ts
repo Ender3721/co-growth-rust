@@ -16,6 +16,7 @@ export type CanvasHost = {
   enabled:(operation:string)=>boolean;
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
+  spaceObjects?:boolean;
   compact?:boolean;
   explain?:(nodeId:string,term:string)=>void;
   collect?:(kind:"card"|"graph",nodeId:string)=>void;

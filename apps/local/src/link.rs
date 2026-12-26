@@ -177,8 +177,10 @@ impl Store<'_> {
                             return Err(Error::Conflict);
                         }
                         if linking {
-                            v.sheet =
+                            let mut next =
                                 projection::organization(&o.sheet()?, &target.sheet()?, &v.sheet);
+                            self.assign_defaults(&mut next, &v.sheet)?;
+                            v.sheet = next;
                         }
                         v.object = target.id;
                     }
