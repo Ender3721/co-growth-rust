@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from "react";
 import {post} from "../api";
 import {failure} from "./repository";
-import type {Commit,Piece} from "./draft";
+import type {Commit} from "./draft";
+import {definitionInput,definitionCard,type DefinitionCard} from "@co-growth/contracts/explain";
 export type Snippet={term:string;context:string;source?:string};
 export function Explain({space,provider,selection,commit,busy,configure}:{
   space:string;provider?:string;selection:Snippet;commit:Commit;busy:boolean;configure:()=>void
@@ -12,13 +13,14 @@ export function Explain({space,provider,selection,commit,busy,configure}:{
   const [include,includeContext]=useState(false);
   const [addHint,includeHint]=useState(false);
   const [join,attach]=useState(false);
-  const [draft,preview]=useState<Piece>();
+  const [draft,preview]=useState<DefinitionCard>();
   const [consent,agree]=useState(false);
   const [error,say]=useState("");
   const [running,start]=useState(false);
+  const requestId=useRef<string | undefined>(undefined);
   const controller=useRef<AbortController | undefined>(undefined);
   const cloud=provider==="ai.hosted";
-  useEffect(()=>{agree(false);say("");},[term,include,context,addHint,hint,provider]);
+  useEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider]);
   useEffect(()=>()=>controller.current?.abort(),[]);
   async function request(){
     if(!provider||running||!term.trim()||cloud&&!consent)return;
@@ -26,8 +28,9 @@ export function Explain({space,provider,selection,commit,busy,configure}:{
     const input={term:term.trim(),...(include&&context.trim()?{context:context.trim()}:{}),...(addHint&&hint.trim()?{hint:hint.trim()}:{})};
     controller.current=new AbortController();
     try{
-      const result=await post<Piece>("/spaces/"+encodeURIComponent(space)+"/explain",{provider,input,allowOutbound:cloud&&consent},{signal:controller.current.signal});
-      preview(result);
+      const body={provider,input:definitionInput.parse(input),key:requestId.current??=crypto.randomUUID(),allowOutbound:cloud&&consent};
+      const result=await post<unknown>("/spaces/"+encodeURIComponent(space)+"/explain",body,{signal:controller.current.signal});
+      preview(definitionCard.parse(result));requestId.current=undefined;
     }catch(e){if(!controller.current.signal.aborted)say(failure(e));}
     finally{start(false);agree(false);}
   }

@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./explain": {
+      "types": "./dist/explain/index.d.ts",
+      "import": "./dist/explain/index.js",
+      "default": "./dist/explain/index.js"
+    },
     "./graph": {
       "types": "./dist/graph/index.d.ts",
       "import": "./dist/graph/index.js",
@@ -42,6 +47,7 @@
   },
   "typesVersions": {
     "*": {
+      "explain": ["dist/explain/index.d.ts"],
       "company": [
         "dist/company/index.d.ts"
       ],

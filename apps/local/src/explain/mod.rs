@@ -19,6 +19,7 @@ pub struct Input {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Request {
     provider: String,
+    key: String,
     #[serde(default)]
     allow_outbound: bool,
     input: Input,
@@ -34,12 +35,15 @@ fn allowed(s: &Store, request: &Request) -> Result<()> {
         return Err(Error::Rule("请确认只发送这次选中的内容。"));
     }
     let i = &request.input;
-    if i.term.trim().is_empty()
-        || i.term.chars().count() > 500
+    if uuid::Uuid::parse_str(&request.key).is_err()
+        || i.term.trim().is_empty()
+        || i.term.encode_utf16().count() > 500
         || i.context
             .as_deref()
-            .is_some_and(|v| v.chars().count() > 4000)
-        || i.hint.as_deref().is_some_and(|v| v.chars().count() > 500)
+            .is_some_and(|v| v.encode_utf16().count() > 4000)
+        || i.hint
+            .as_deref()
+            .is_some_and(|v| v.encode_utf16().count() > 500)
     {
         return Err(Error::Invalid);
     }
@@ -63,10 +67,19 @@ fn client() -> reqwest::ClientBuilder {
 }
 fn card(title: &str, content: &str) -> Result<Value> {
     let text = content.trim();
-    if text.is_empty() || text.chars().count() > 12000 {
+    if text.is_empty() || text.encode_utf16().count() > 12000 {
         return Err(Error::Unavailable);
     }
-    Ok(json!({"title":title.trim().chars().take(120).collect::<String>(),"content":text}))
+    let mut size = 0;
+    let title: String = title
+        .trim()
+        .chars()
+        .take_while(|c| {
+            size += c.len_utf16();
+            size <= 120
+        })
+        .collect();
+    Ok(json!({"title":title,"content":text}))
 }
 pub async fn execute(a: &crate::http::App, space: Id, request: Request) -> Result<Value> {
     // Never retain a lock over a model call or execute a provider supplied by the browser.
@@ -76,7 +89,7 @@ pub async fn execute(a: &crate::http::App, space: Id, request: Request) -> Resul
     }
     match request.provider.as_str() {
         "ai.local" => local::run(request.input).await,
-        "ai.hosted" => cloud::run(request.input).await,
+        "ai.hosted" => cloud::run(request.input, &request.key).await,
         _ => Err(Error::Invalid),
     }
 }
