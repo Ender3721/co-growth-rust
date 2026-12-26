@@ -400,6 +400,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const pendingAttachmentRef = useRef<{ nodeId: string; canvasId: string; token: string | null } | null>(null);
   const pendingMultimodalPositionRef = useRef<{ x: number; y: number } | undefined>(undefined);
   const activeCanvasIdRef = useRef(detail.canvas.id);
+  const objectVersion=useRef(detail.canvas.version);
+  objectVersion.current=detail.canvas.version;
   const canvasScopeEpochRef = useRef(0);
   useEffect(() => () => { canvasScopeEpochRef.current++; }, [detail.canvas.id]);
   const latestCanvasStateRef = useRef({ title: canvasTitle, nodes: canvasNodes, edges: canvasEdges });
@@ -2315,6 +2317,19 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const [preparingTrace,setPreparingTrace] = useState(false);
   const tracePreparingRef = useRef(false);
   useEffect(()=>{setTraceSource(null);},[detail.canvas.id,session.token,canPublishTrace,readOnly]);
+  async function prepareObjectChange() {
+    const canvas=detail.canvas.id,token=session.token;
+    if(!canEdit||!token||guest||sharePermission||backgroundPending||isCanvasComposing()) throw Error(t("请完成当前编辑后重试。"));
+    flushPendingEditors();commitPendingHistory();
+    const snapshot=persistence.getSnapshot();
+    if(snapshot.saving||snapshot.dirty) {
+      if(!await prepareSavedCopy())throw Error(t("画布仍有未保存修改，请保存成功后重试。"));
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }
+    if(canvas!==activeCanvasIdRef.current||token!==session.token||persistence.getSnapshot().dirty||!fileImportScope.current.canEdit)
+      throw Error(t("画布或账号已切换。"));
+    return objectVersion.current;
+  }
   async function prepareSavedCopy() {
     const id = activeCanvasIdRef.current, token = session.token;
     if (!await saveCanvas("manual") || activeCanvasIdRef.current !== id || session.token !== token || !fileImportScope.current.canEdit) return false;
@@ -2583,7 +2598,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     
             {!titleTarget && <CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>}
             <CanvasStructure key={detail.canvas.id} canStar={enabled("favorites")} structure={connectedGroups.structure} collected={collectionCardIds}
-              editable={canEdit && !guest && !sharePermission} registered={detail.nodes.some(n=>n.identity)}
+              editable={canEdit && !guest && !sharePermission} registered={!!detail.canvas.objectId||detail.nodes.some(n=>n.identity)}
+              prepareObjects={!host&&!guest&&!sharePermission&&canEdit?prepareObjectChange:undefined}
               merge={(id,target)=>{
                 if (!canEdit || guest || sharePermission) return;
                 flushPendingEditors();commitPendingHistory();

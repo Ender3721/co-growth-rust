@@ -5,4 +5,5 @@
 pub mod actions;
 pub mod graph;
 pub mod objects;
+pub mod placement;
 pub mod save;

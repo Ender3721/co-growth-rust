@@ -14,6 +14,7 @@ type Props = {
   objectId?: string;
   teamId?: string;
   privateView: boolean;
+  prepareObjects?:()=>Promise<number>;
   canStar?: boolean;
   structure: CanvasHierarchy;
   collected: ReadonlyMap<string, string>;
@@ -25,7 +26,7 @@ type Props = {
   merge?: (edgeId:string,target:string)=>void;
 };
 
-export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
+export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, prepareObjects, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
   useUiLanguage();
   const [open, setOpen] = useState(false);
   const [library,setLibrary]=useState(false);
@@ -84,7 +85,7 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
       </nav>}
       {favorites.error && <UI.Note role="alert">{favorites.error}</UI.Note>}
       <div className="outline-content">
-        {canStar && library && space ? <ObjectLibrary key={space} teamId={space} canvasId={canvasId} editable={editable}
+        {canStar && library && space ? <ObjectLibrary key={space} prepare={prepareObjects} teamId={space} canvasId={canvasId} editable={editable}
           favorites={favorites} locate={show} close={()=>dialog.current?.close()}/> : <>
         {graphs.map(graph => <section key={graph.representative.id}>
           <details>

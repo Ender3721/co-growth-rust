@@ -21,7 +21,7 @@ export const objectLocationSchema = z.object({
   canvasId:id, title:z.string(), nodeIds:z.array(id), placement:id
 });
 export const spaceObjectDetailSchema = spaceObjectSchema.extend({
-  positions:z.array(objectLocationSchema),
+  positions:z.array(objectLocationSchema),parent:id.nullish().transform(value=>value??undefined),reason:z.string().optional(),
   members:z.array(z.object({id,card:id,title:z.string()})).optional(),
   content:z.string().optional()
 });
@@ -34,3 +34,33 @@ export type CanvasObjectIdentity = z.infer<typeof canvasObjectIdentitySchema>;
 export type SpaceObject = z.infer<typeof spaceObjectSchema>;
 export type ObjectLocation = z.infer<typeof objectLocationSchema>;
 export type SpaceObjectDetail = z.infer<typeof spaceObjectDetailSchema>;
+
+export const linkRequestSchema=z.object({
+  object:id,mode:z.enum(["one","all","link"]),view:id.optional(),placement:id.optional(),
+  base:id.optional(),include:z.array(id).max(10000).optional()
+}).strict().superRefine((r,ctx)=>{
+  if(r.mode==="one"&&(!r.view||!r.placement))ctx.addIssue({code:"custom",message:"missing_placement"});
+  if(r.mode!=="link"&&(r.base||r.include?.length))ctx.addIssue({code:"custom",message:"invalid_base"});
+});
+export const linkPreviewSchema=z.object({
+  token:z.string().regex(/^[0-9a-f]{64}$/),base:id,count:revision,
+  choices:z.array(objectVersionSchema.extend({
+    title:z.string(),reason:z.string(),summary:z.string(),changes:z.array(z.string()),
+    different:z.boolean(),selected:z.boolean(),positions:z.array(objectLocationSchema)
+  }))
+});
+export const objectCommandSchema=z.discriminatedUnion("action",[
+  z.object({action:z.literal("place"),view:id,version:revision,object:id,independent:z.boolean()}).strict(),
+  z.object({action:z.literal("preview"),request:linkRequestSchema}).strict(),
+  z.object({action:z.literal("link"),request:linkRequestSchema,token:linkPreviewSchema.shape.token}).strict(),
+  z.object({action:z.literal("restore"),object:id,version:revision}).strict()
+]);
+export const objectReceiptSchema=z.object({
+  view:id.optional(),object:id.optional(),node:id.optional(),count:revision.optional(),
+  version:revision.optional(),changed:z.array(id).optional()
+});
+export const objectHistorySchema=z.array(z.object({version:revision,title:z.string(),saved:z.number()}));
+export type LinkRequest=z.infer<typeof linkRequestSchema>;
+export type LinkPreview=z.infer<typeof linkPreviewSchema>;
+export type ObjectCommand=z.infer<typeof objectCommandSchema>;
+export type ObjectReceipt=z.infer<typeof objectReceiptSchema>;

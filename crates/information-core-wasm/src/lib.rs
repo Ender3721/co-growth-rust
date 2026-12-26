@@ -11,6 +11,7 @@ use information_core::{
 use serde::Deserialize;
 use serde_json::to_vec;
 use std::cell::RefCell;
+mod placement;
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
 
@@ -43,6 +44,7 @@ enum Request {
     Project(Snapshot),
     CheckRevision(Revision),
     PlanSave(Save),
+    Placement(Box<placement::Command>),
 }
 
 fn execute(bytes: &[u8]) -> serde_json::Result<Vec<u8>> {
@@ -61,6 +63,7 @@ fn execute(bytes: &[u8]) -> serde_json::Result<Vec<u8>> {
         Request::Project(snapshot) => to_vec(&project(snapshot)),
         Request::CheckRevision(revision) => to_vec(&check_revision(&revision)),
         Request::PlanSave(input) => to_vec(&plan(input)),
+        Request::Placement(input) => to_vec(&placement::execute(*input)),
     }
 }
 

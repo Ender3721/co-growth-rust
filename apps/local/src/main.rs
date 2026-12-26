@@ -6,7 +6,7 @@ mod library;
 mod link;
 mod model;
 mod progress;
-mod projection;
+use information_core::placement as projection;
 mod runtime;
 mod service;
 mod structure;

@@ -71,3 +71,29 @@ export function useSpaceFavorites(team:string|undefined,canvas:string,enabled:bo
   };
   return {ready,ids,pending,error,toggle,revision};
 }
+
+import {linkPreviewSchema,objectReceiptSchema,objectHistorySchema,type ObjectCommand,type LinkRequest} from "@co-growth/contracts/graph";
+
+const messages:Record<string,string>={
+  link_preview_expired:"预览后内容有变化，请返回详情重新核对。",
+  canvas_version_conflict:"画布已有更新，请重新打开后再操作。",
+  personal_card_requires_copy:"这里含个人库卡片，请先在原画布另存为普通卡片。",
+  save_canvas_before_placing:"当前画布有未登记的修改，请先保存画布。",
+  object_content_unavailable:"当前没有可复用的内容。"
+};
+async function send(team:string,cmd:ObjectCommand,signal?:AbortSignal) {
+  try {
+    return await api(path(team)+"/commands",{method:"POST",signal,body:JSON.stringify(cmd)});
+  } catch(e) {
+    const code=String((e as {code?:string})?.code??(e as Error)?.message??"");
+    if(Object.prototype.hasOwnProperty.call(messages,code))throw Error(t(messages[code]));
+    throw e;
+  }
+}
+export function hostedLibrary(team:string) {
+  return {
+    preview:async(request:LinkRequest,signal:AbortSignal)=>linkPreviewSchema.parse(await send(team,{action:"preview",request},signal)),
+    history:async(id:string,signal:AbortSignal)=>objectHistorySchema.parse(await api(path(team)+"/"+encodeURIComponent(id)+"/history",{signal})),
+    write:async(cmd:Exclude<ObjectCommand,{action:"preview"}>)=>objectReceiptSchema.parse(await send(team,cmd))
+  };
+}

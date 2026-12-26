@@ -29,6 +29,7 @@ impl Store<'_> {
         let mut edits: Index<Value> = Index::new();
         let created = now();
         let mut dirty = Keys::new();
+        let mut titles = Index::new();
         for raw in draft.nodes {
             let key = raw["id"]
                 .as_str()
@@ -47,6 +48,7 @@ impl Store<'_> {
                 continue;
             }
             let (pin, body) = parse_node(raw, old.sheet.pins.get(&key), created)?;
+            titles.insert(pin.card.clone(), card_title(&body));
             if let Some(card) = objects.get(&pin.card) {
                 if card.body != body {
                     if edits.get(&pin.card).is_some_and(|earlier| earlier != &body) {
@@ -69,7 +71,8 @@ impl Store<'_> {
                 dirty.extend(self.related(&key)?);
             }
         }
-        let changes = structure::structure(*self, &objects, &old.sheet, &mut next, draft.edges)?;
+        let changes =
+            structure::structure(*self, &objects, &old.sheet, &mut next, draft.edges, &titles)?;
         self.apply_sheet(
             old,
             next,
@@ -92,7 +95,7 @@ impl Store<'_> {
         let mut removed = 0;
         let exclude = changes.exclude(&next);
         let edited = next.clone();
-        removed += changes.propagate(&current.sheet, &edited, &mut next, &exclude)?;
+        removed += changes.propagate(&current.sheet, &edited, &mut next, &exclude, &mut id)?;
         let siblings: Keys = self.related(&current.object)?.into_iter().collect();
         let layout = next != current.sheet;
         let mut other = Keys::new();
@@ -117,12 +120,17 @@ impl Store<'_> {
             if siblings.contains(&vid) {
                 v.sheet = projection::organization(&current.sheet, &next, &before);
             } else {
-                removed +=
-                    changes.propagate(&current.sheet, &edited, &mut v.sheet, &Keys::new())?;
+                removed += changes.propagate(
+                    &current.sheet,
+                    &edited,
+                    &mut v.sheet,
+                    &Keys::new(),
+                    &mut id,
+                )?;
                 if before != v.sheet && updated.insert(v.object.clone()) {
                     let mut obj = self.get(&v.object)?;
                     let mut base = obj.sheet()?;
-                    changes.propagate(&current.sheet, &edited, &mut base, &Keys::new())?;
+                    changes.propagate(&current.sheet, &edited, &mut base, &Keys::new(), &mut id)?;
                     let keep = obj.title.clone();
                     self.update(&mut obj, json!(base), &keep)?;
                 }
@@ -209,74 +217,31 @@ impl Store<'_> {
         y: f64,
         old: Vec<Id>,
     ) -> Result<Id> {
-        let graph = obj.graph()?;
-        let mut map = Index::new();
-        let mut existing = Index::new();
-        let mut prior_edges = Index::new();
-        let keys: Keys = old.into_iter().collect();
-        for key in &keys {
-            let p = sheet.pins.remove(key).ok_or(Error::Invalid)?;
-            existing.insert(
-                p.group.as_ref().ok_or(Error::Invalid)?.member.clone(),
-                (key.clone(), p),
-            );
-        }
-        sheet.edges.retain(|key, w| {
-            if let Some(edge) = &w.member {
-                if keys.contains(&w.edge.source) {
-                    prior_edges.insert(edge.clone(), key.clone());
-                    return false;
-                }
+        let mut graph = obj.graph()?;
+        let existing: Keys = old
+            .iter()
+            .filter_map(|node| {
+                sheet
+                    .pins
+                    .get(node)?
+                    .group
+                    .as_ref()
+                    .map(|g| g.member.clone())
+            })
+            .collect();
+        for (member, m) in graph.nodes.iter_mut() {
+            if existing.contains(member) {
+                continue;
             }
-            true
-        });
-        for (member, m) in graph.nodes {
-            let (node, mut pin) = if let Some((key, pin)) = existing.remove(&member) {
-                (key, pin)
-            } else {
-                let mut card = self.get(&m.card)?;
-                if !card.linked {
-                    card = card.fork("variant");
-                    self.put(&card)?;
-                }
-                (
-                    id(),
-                    Pin {
-                        card: card.id,
-                        added: m.added,
-                        x,
-                        y,
-                        group: None,
-                        attributes: Fields::new(),
-                    },
-                )
-            };
-            pin.group = Some(Use {
-                placement: placement.into(),
-                graph: obj.id.clone(),
-                member: member.clone(),
-            });
-            pin.x = x + m.x;
-            pin.y = y + m.y;
-            map.insert(member, node.clone());
-            sheet.pins.insert(node, pin);
+            let card = self.get(&m.card)?;
+            if !card.linked {
+                let fork = card.fork("variant");
+                self.put(&fork)?;
+                m.card = fork.id;
+            }
         }
-        sheet.edges.retain(|_, w| {
-            [&w.edge.source, &w.edge.target]
-                .iter()
-                .all(|k| sheet.pins.contains_key(*k) || sheet.drawings.contains_key(*k))
-        });
-        for (member, mut e) in graph.edges {
-            e.source = map.get(&e.source).ok_or(Error::Invalid)?.clone();
-            e.target = map.get(&e.target).ok_or(Error::Invalid)?.clone();
-            sheet.edges.insert(
-                prior_edges.remove(&member).unwrap_or_else(id),
-                Wire {
-                    edge: e,
-                    member: Some(member),
-                },
-            );
-        }
-        map.remove(&graph.anchor).ok_or(Error::Invalid)
+        Ok(projection::mount(
+            &mut id, sheet, &obj.id, graph, placement, x, y, old,
+        )?)
     }
 }

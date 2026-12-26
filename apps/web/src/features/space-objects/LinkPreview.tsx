@@ -1,9 +1,11 @@
 import {useEffect,useState} from "react";
 import {ArrowLeft,Check} from "lucide-react";
-import {failure,type LocalCommand,type LinkRequest,type Preview,type Repository} from "./repository";
+import type {LinkRequest,LinkPreview as Preview,ObjectCommand} from "@co-growth/contracts/graph";
+import {t} from "../../i18n";
+type Repository={preview:(r:LinkRequest,signal:AbortSignal)=>Promise<Preview>};
 
 export function LinkPreview({initial,repo,close,run,busy,spaceName}:{
-  initial:LinkRequest;repo:Repository;close:()=>void;run:(cmd:LocalCommand)=>void;busy:boolean;spaceName:string;
+  initial:LinkRequest;repo:Repository;close:()=>void;run:(cmd:Extract<ObjectCommand,{action:"link"}>)=>void;busy:boolean;spaceName:string;
 }) {
   const [request,change]=useState(initial);
   const [result,setResult]=useState<{request:LinkRequest;value:Preview}>();
@@ -12,15 +14,16 @@ export function LinkPreview({initial,repo,close,run,busy,spaceName}:{
     const ctrl=new AbortController();
     setError("");
     void repo.preview(request,ctrl.signal).then(value=>{if(!ctrl.signal.aborted)setResult({request,value});})
-      .catch(e=>{if(!ctrl.signal.aborted)setError(failure(e));});
+      .catch(e=>{if(!ctrl.signal.aborted)setError(e instanceof Error ? e.message:t("预览失败"));});
     return ()=>ctrl.abort();
   },[repo,request]);
   const values=result?.value;
   const linking=request.mode==="link";
-  return <section className="lc-preview">
-    <button className="lc-back" onClick={close} disabled={busy}><ArrowLeft size={15}/>返回详情</button>
+  return <section className="lc-preview" aria-live="polite">
+    <button type="button" className="lc-back" onClick={close} disabled={busy}><ArrowLeft size={15}/>{t("返回详情")}</button>
     <h3>{linking?"重新联动":request.mode==="one"?"仅此处独立":"关闭全部联动"}</h3>
     {error&&<p role="alert">{error}</p>}
+    {!error&&result?.request!==request&&<p>{t("正在核对版本和位置…")}</p>}
     {values&&<>
       <p>{spaceName} · 将影响 {values.count} 个位置。{linking?"选定基准后，所选位置将使用同一个版本。原副本和历史都会保留。":"每个位置会获得独立副本，原对象和收藏会保留。"}</p>
       {values.choices.map((c,i)=><article key={c.id}>
@@ -30,14 +33,14 @@ export function LinkPreview({initial,repo,close,run,busy,spaceName}:{
         <p>{c.positions.map(p=>p.title).join("、")||"没有使用位置"}</p>
         {linking&&<div className="lc-buttons">
           <label><input type="radio" name="base" checked={values.base===c.id}
-            onChange={()=>change({...request,base:c.id})}/>用作基准</label>
+            onChange={()=>change({...request,base:c.id})}/>{t("用作基准")}</label>
           {i!==0&&c.reason!=="closed"&&<label><input type="checkbox" checked={c.selected}
-            onChange={e=>change({...request,include:e.target.checked?[...(request.include||[]),c.id]:(request.include||[]).filter(x=>x!==c.id)})}/>加入联动</label>}
+            onChange={e=>change({...request,include:e.target.checked?[...(request.include||[]),c.id]:(request.include||[]).filter(x=>x!==c.id)})}/>{t("加入联动")}</label>}
         </div>}
       </article>)}
-      <footer className="lc-buttons"><button className="lc-primary" disabled={busy||result?.request!==request||!!error}
+      <footer className="lc-buttons"><button type="button" className="lc-primary" disabled={busy||result?.request!==request||!!error}
         onClick={()=>run({action:"link",request,token:values.token})}><Check size={15}/>确认{linking?"联动":"独立"}</button>
-        <button onClick={close}>取消</button>
+        <button type="button" onClick={close}>{t("取消")}</button>
       </footer>
     </>}
   </section>;

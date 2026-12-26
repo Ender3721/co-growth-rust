@@ -3,7 +3,7 @@ import {ArrowLeft,ArrowUpRight,ChevronLeft,ChevronRight,Clock3,Copy,Link2,MapPin
 import {CopyReference} from "../features/object-relations";
 import {setObjectFavorite} from "../features/space-objects";
 import type {SpaceObject} from "@co-growth/contracts/graph";
-import {LinkPreview} from "./LinkPreview";
+import {LinkPreview} from "../features/space-objects";
 import {failure,type LinkRequest,type LocalObject,type Repository,type View,type Filter,type LocalCommand,type Version} from "./repository";
 
 const names={card:"卡片",graph:"联图",canvas:"画布",favorites:"收藏"};

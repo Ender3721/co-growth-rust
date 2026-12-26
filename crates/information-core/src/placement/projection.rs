@@ -1,10 +1,10 @@
 //! Reproject only graph placements touched by a save. The stable join key is
 //! (old graph, logical member), never the title or a canvas node coordinate.
-use crate::model::*;
+use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Keys = BTreeSet<Id>;
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct Change {
     pub graph: Id,
     pub anchor: Id,
@@ -12,10 +12,12 @@ pub struct Change {
     pub edges: Vec<Id>,
     pub sources: Keys,
 }
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize, Debug)]
 pub struct Changes {
     /// Map old graph identities to the placement edited on the source canvas.
     pub source: Index<Id>,
+    #[serde(default)]
+    pub revisions: Vec<Revision>,
     pub groups: Vec<Change>,
     pub aliases: Vec<(Id, Id)>,
 }
@@ -26,7 +28,9 @@ impl Changes {
         self.groups
             .iter()
             .filter_map(|c| {
-                after.pins[&c.anchor]
+                after
+                    .pins
+                    .get(&c.anchor)?
                     .group
                     .as_ref()
                     .map(|g| g.placement.clone())
@@ -39,6 +43,7 @@ impl Changes {
         after: &Sheet,
         other: &mut Sheet,
         exclude: &Keys,
+        id: &mut impl FnMut() -> Id,
     ) -> Result<usize> {
         if self.groups.is_empty() {
             return Ok(0);
@@ -63,8 +68,10 @@ impl Changes {
                 .iter()
                 .filter_map(|(g, list)| list.get(i).map(|entry| (g.clone(), entry)))
                 .collect();
-            removed += self.replace(before, after, other, &batch)?;
+            removed += self.replace(before, after, other, &batch, id)?;
         }
+        other.clear_missing_parents();
+        other.check()?;
         Ok(removed)
     }
     fn replace(
@@ -73,6 +80,7 @@ impl Changes {
         after: &Sheet,
         other: &mut Sheet,
         batch: &Index<&(Id, Vec<Id>)>,
+        id: &mut impl FnMut() -> Id,
     ) -> Result<usize> {
         let mut old: BTreeMap<Address, (Id, Pin)> = BTreeMap::new();
         let mut occupied = Keys::new();
@@ -106,20 +114,20 @@ impl Changes {
             let placement = batch
                 .get(&change.graph)
                 .map(|entry| entry.0.clone())
-                .unwrap_or_else(id);
+                .unwrap_or_else(&mut *id);
             // Each branch takes the translation of a surviving member. A split
             // must not stack all its new anchors at the old anchor position.
             let align = std::iter::once(&change.anchor)
                 .chain(&change.nodes)
                 .find_map(|k| {
                     let (_, p) = locate(k)?;
-                    let prior = before.pins.get(k)?;
+                    let prior = after.pins.get(k)?;
                     Some((p.x - prior.x, p.y - prior.y))
                 })
                 .ok_or(Error::Invalid)?;
             let mut mapping = Index::new();
             for source in &change.nodes {
-                let mut pin = after.pins[source].clone();
+                let mut pin = after.pins.get(source).ok_or(Error::Invalid)?.clone();
                 pin.x += align.0;
                 pin.y += align.1;
                 pin.group.as_mut().ok_or(Error::Invalid)?.placement = placement.clone();
@@ -148,14 +156,20 @@ impl Changes {
                 }
             }
             for eid in &change.edges {
-                let mut edge = after.edges[eid].clone();
-                edge.edge.source = mapping[&edge.edge.source].clone();
-                edge.edge.target = mapping[&edge.edge.target].clone();
+                let mut edge = after.edges.get(eid).ok_or(Error::Invalid)?.clone();
+                edge.edge.source = mapping
+                    .get(&edge.edge.source)
+                    .ok_or(Error::Invalid)?
+                    .clone();
+                edge.edge.target = mapping
+                    .get(&edge.edge.target)
+                    .ok_or(Error::Invalid)?
+                    .clone();
                 let physical = edge
                     .member
                     .as_ref()
                     .and_then(|k| prior_edges.remove(k))
-                    .unwrap_or_else(id);
+                    .unwrap_or_else(&mut *id);
                 other.edges.insert(physical, edge);
             }
         }
@@ -229,5 +243,6 @@ pub fn organization(before: &Sheet, after: &Sheet, other: &Sheet) -> Sheet {
             .iter()
             .all(|n| out.pins.contains_key(*n) || out.drawings.contains_key(*n))
     });
+    out.clear_missing_parents();
     out
 }

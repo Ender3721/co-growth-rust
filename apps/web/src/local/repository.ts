@@ -6,11 +6,8 @@ export type Catalog={spaces:{id:string;title:string}[];views:View[]};
 export type Filter=ObjectKind|"favorites";
 export type LocalObject=SpaceObjectDetail&{parent?:string;reason?:string};
 export type Version={version:number;saved:number;title:string};
-export type LinkRequest={object:string;mode:"one"|"all"|"link";view?:string;placement?:string;base?:string;include?:string[]};
-export type Preview={token:string;base:string;count:number;choices:{
-  id:string;version:number;title:string;reason:string;summary:string;changes:string[];
-  different:boolean;selected:boolean;positions:SpaceObjectDetail["positions"]
-}[]};
+export type {LinkRequest,LinkPreview as Preview} from "@co-growth/contracts/graph";
+import {linkPreviewSchema,linkRequestSchema,type LinkRequest} from "@co-growth/contracts/graph";
 export type Receipt={view?:string;object?:string;node?:string;space?:string;removed?:number;version?:number};
 export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:number}
  |{action:"newCanvas"|"newSpace";title:string}
@@ -36,7 +33,7 @@ export function localLibrary(space:string) {
       return {...parsed,parent:raw.parent,reason:raw.reason};
     },
     history:(key:string)=>api<Version[]>(objects+"/"+encodeURIComponent(key)+"/history"),
-    preview:(request:LinkRequest,signal?:AbortSignal)=>post<Preview>(root+"/commands/"+crypto.randomUUID(),{action:"preview",request},{signal}),
+    preview:async(request:LinkRequest,signal?:AbortSignal)=>linkPreviewSchema.parse(await post(root+"/commands/"+crypto.randomUUID(),{action:"preview",request:linkRequestSchema.parse(request)},{signal})),
     send:(command:LocalCommand,key:string=crypto.randomUUID())=>post<Receipt>(root+"/commands/"+key,command)
   };
 }

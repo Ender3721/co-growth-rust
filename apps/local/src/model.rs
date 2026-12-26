@@ -1,11 +1,19 @@
-//! Storage-neutral values used by the local object operations.
+//! SQLite adapter and wire conversion for the shared placement model.
+pub use information_core::placement::{
+    valid, Fields, Graph, Id, Index, InputEdge, Pin, Reference, Sheet,
+};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
-
-pub type Id = String;
-pub type Fields = Map<String, Value>;
-pub type Index<T> = BTreeMap<Id, T>;
+use serde_json::{json, Value};
+impl From<information_core::placement::Error> for Error {
+    fn from(error: information_core::placement::Error) -> Self {
+        use information_core::placement::Error as Problem;
+        match error {
+            Problem::Invalid => Error::Invalid,
+            Problem::Missing => Error::Missing,
+            Problem::Conflict => Error::Conflict,
+        }
+    }
+}
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
 pub enum Error {
@@ -42,20 +50,12 @@ pub fn now() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
-pub fn valid(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control)
-}
 pub fn title(text: &str, fallback: &str) -> String {
     if text.trim().is_empty() {
         fallback.into()
     } else {
         text.trim().chars().take(240).collect()
     }
-}
-#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
-pub struct Reference {
-    pub id: Id,
-    pub version: u64,
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -112,110 +112,6 @@ impl Object {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Member {
-    pub card: Id,
-    pub added: u64,
-    pub x: f64,
-    pub y: f64,
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Edge {
-    pub source: Id,
-    pub target: Id,
-    #[serde(default)]
-    pub label: String,
-    #[serde(default = "yes")]
-    pub directed: bool,
-}
-fn yes() -> bool {
-    true
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Graph {
-    pub anchor: Id,
-    pub nodes: Index<Member>,
-    pub edges: Index<Edge>,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Use {
-    pub graph: Id,
-    pub placement: Id,
-    pub member: Id,
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Pin {
-    pub card: Id,
-    pub added: u64,
-    pub x: f64,
-    pub y: f64,
-    pub group: Option<Use>,
-    #[serde(default)]
-    pub attributes: Fields,
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Wire {
-    #[serde(flatten)]
-    pub edge: Edge,
-    /// A wire with no graph edge belongs to the canvas.
-    pub member: Option<Id>,
-}
-#[derive(Clone, Default, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Sheet {
-    pub pins: Index<Pin>,
-    pub edges: Index<Wire>,
-    pub drawings: Index<Value>,
-}
-impl Sheet {
-    pub fn uses(&self) -> Index<Vec<Id>> {
-        let mut items: Index<Vec<Id>> = Index::new();
-        for (node, pin) in &self.pins {
-            if let Some(g) = &pin.group {
-                items
-                    .entry(g.placement.clone())
-                    .or_default()
-                    .push(node.clone());
-            }
-        }
-        items
-    }
-    pub fn translate(&self) -> (f64, f64) {
-        (
-            self.pins
-                .values()
-                .map(|p| {
-                    p.x + p
-                        .attributes
-                        .get("width")
-                        .and_then(Value::as_f64)
-                        .unwrap_or(360.0)
-                })
-                .reduce(f64::max)
-                .map(|x| x + 110.0)
-                .unwrap_or(120.0),
-            self.pins
-                .values()
-                .map(|p| p.y)
-                .reduce(f64::min)
-                .unwrap_or(100.0),
-        )
-    }
-    pub fn draw(&self, node: &str) -> bool {
-        self.pins.contains_key(node) || self.drawings.contains_key(node)
-    }
-    pub fn check(&self) -> Result<()> {
-        if self.pins.len() + self.drawings.len() > 50000 || self.edges.len() > 75000 {
-            return Err(Error::Invalid);
-        }
-        for w in self.edges.values() {
-            if !self.draw(&w.edge.source) || !self.draw(&w.edge.target) {
-                return Err(Error::Invalid);
-            }
-        }
-        Ok(())
-    }
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct View {
     pub id: Id,
     pub object: Id,
@@ -229,17 +125,6 @@ pub struct Draft {
     pub title: String,
     pub nodes: Vec<Value>,
     pub edges: Vec<InputEdge>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InputEdge {
-    pub id: Id,
-    #[serde(flatten)]
-    pub edge: Edge,
-    #[serde(default)]
-    pub role: Option<String>,
-    #[serde(default)]
-    pub merge_target: Option<Id>,
 }
 pub fn parse_node(mut raw: Value, old: Option<&Pin>, added: u64) -> Result<(Pin, Value)> {
     let fields = raw.as_object_mut().ok_or(Error::Invalid)?;

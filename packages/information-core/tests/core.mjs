@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import "./save.mjs";
+import "./placement.mjs";
 import { partitionGraph, canvasTopology, repairConversation, parentOptions, branchIds, planEdit,
   projectObjects, checkRevision, cardBinding, parseObjectReference } from "../dist/index.js";
 
