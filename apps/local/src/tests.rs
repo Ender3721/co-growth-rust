@@ -3,6 +3,8 @@ use crate::{
     model::*,
     service::execute,
 };
+#[path = "extension_tests.rs"]
+mod extensions;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 fn store(db: &Connection) -> Store<'_> {
