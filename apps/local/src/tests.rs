@@ -78,6 +78,29 @@ fn confirmed_storage_shutdown_blocks_object_io_preserving_the_library() {
     change(&mut db, json!({"undo":"device"}));
     assert_eq!(saved, read(&db, &v));
 }
+#[test]
+fn dashboard_counts_objects_and_searches_literal_titles_and_card_text() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let view = new(&mut db, "A_100% Study");
+    initial(&mut db, &view);
+    let library = store(&db);
+    let catalog = library.catalog().unwrap();
+    assert_eq!(catalog["counts"]["card"], 4);
+    assert_eq!(catalog["counts"]["graph"], 1);
+    let search = |term: &str| {
+        library
+            .list(crate::library::Filter {
+                q: Some(term.into()),
+                ..Default::default()
+            })
+            .unwrap()["items"]
+            .clone()
+    };
+    assert_eq!(search("正文 D")[0]["kind"], "card");
+    assert_eq!(search("100% study")[0]["kind"], "canvas");
+    assert_eq!(search("___%"), json!([]));
+}
+
 fn new(db: &mut Connection, title: &str) -> String {
     execute(
         db,

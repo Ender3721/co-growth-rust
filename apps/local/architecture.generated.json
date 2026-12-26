@@ -148,8 +148,8 @@
       "entry": "apps/web/src/local/Header.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/local/Header.tsx:6",
-        "apps/web/src/local/Header.tsx:9"
+        "apps/web/src/local/Header.tsx:7",
+        "apps/web/src/local/Header.tsx:10"
       ],
       "role": "界面"
     },
@@ -171,9 +171,9 @@
       "entry": "apps/web/src/features/canvas-surface/index.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/features/canvas-surface/index.tsx:98",
         "apps/web/src/features/canvas-surface/index.tsx:102",
-        "apps/web/src/features/canvas-surface/index.tsx:106"
+        "apps/web/src/features/canvas-surface/index.tsx:106",
+        "apps/web/src/features/canvas-surface/index.tsx:110"
       ],
       "role": "交互"
     },
@@ -195,55 +195,55 @@
       "entry": "apps/web/src/KnowledgeCanvas.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/KnowledgeCanvas.tsx:2619",
-        "apps/web/src/KnowledgeCanvas.tsx:2654",
-        "apps/web/src/KnowledgeCanvas.tsx:2660",
-        "apps/web/src/KnowledgeCanvas.tsx:2671",
-        "apps/web/src/KnowledgeCanvas.tsx:2673",
-        "apps/web/src/KnowledgeCanvas.tsx:2687",
-        "apps/web/src/KnowledgeCanvas.tsx:2693",
+        "apps/web/src/KnowledgeCanvas.tsx:2622",
+        "apps/web/src/KnowledgeCanvas.tsx:2657",
+        "apps/web/src/KnowledgeCanvas.tsx:2663",
+        "apps/web/src/KnowledgeCanvas.tsx:2674",
+        "apps/web/src/KnowledgeCanvas.tsx:2676",
+        "apps/web/src/KnowledgeCanvas.tsx:2690",
         "apps/web/src/KnowledgeCanvas.tsx:2696",
-        "apps/web/src/KnowledgeCanvas.tsx:2703",
-        "apps/web/src/KnowledgeCanvas.tsx:2825",
-        "apps/web/src/KnowledgeCanvas.tsx:2826",
-        "自由绘写 · apps/web/src/KnowledgeCanvas.tsx:2827",
+        "apps/web/src/KnowledgeCanvas.tsx:2699",
+        "apps/web/src/KnowledgeCanvas.tsx:2706",
         "apps/web/src/KnowledgeCanvas.tsx:2829",
-        "停止简洁标注 · apps/web/src/KnowledgeCanvas.tsx:2842",
-        "清空 · apps/web/src/KnowledgeCanvas.tsx:2844",
-        "× · apps/web/src/KnowledgeCanvas.tsx:2844",
-        "取已选上文对话 · apps/web/src/KnowledgeCanvas.tsx:2844",
-        "apps/web/src/KnowledgeCanvas.tsx:2855",
-        "引领 · apps/web/src/KnowledgeCanvas.tsx:2856",
-        "工程 · apps/web/src/KnowledgeCanvas.tsx:2858",
-        "apps/web/src/KnowledgeCanvas.tsx:2863",
-        "× · apps/web/src/KnowledgeCanvas.tsx:3351",
-        "apps/web/src/KnowledgeCanvas.tsx:3354",
-        "apps/web/src/KnowledgeCanvas.tsx:3370",
-        "apps/web/src/KnowledgeCanvas.tsx:3371",
-        "apps/web/src/KnowledgeCanvas.tsx:3427",
-        "apps/web/src/KnowledgeCanvas.tsx:3429",
-        "apps/web/src/KnowledgeCanvas.tsx:3430",
+        "apps/web/src/KnowledgeCanvas.tsx:2830",
+        "自由绘写 · apps/web/src/KnowledgeCanvas.tsx:2831",
+        "apps/web/src/KnowledgeCanvas.tsx:2833",
+        "停止简洁标注 · apps/web/src/KnowledgeCanvas.tsx:2846",
+        "清空 · apps/web/src/KnowledgeCanvas.tsx:2848",
+        "× · apps/web/src/KnowledgeCanvas.tsx:2848",
+        "取已选上文对话 · apps/web/src/KnowledgeCanvas.tsx:2848",
+        "apps/web/src/KnowledgeCanvas.tsx:2859",
+        "引领 · apps/web/src/KnowledgeCanvas.tsx:2860",
+        "工程 · apps/web/src/KnowledgeCanvas.tsx:2862",
+        "apps/web/src/KnowledgeCanvas.tsx:2867",
+        "× · apps/web/src/KnowledgeCanvas.tsx:3355",
+        "apps/web/src/KnowledgeCanvas.tsx:3358",
+        "apps/web/src/KnowledgeCanvas.tsx:3374",
+        "apps/web/src/KnowledgeCanvas.tsx:3375",
+        "apps/web/src/KnowledgeCanvas.tsx:3431",
         "apps/web/src/KnowledgeCanvas.tsx:3433",
-        "apps/web/src/KnowledgeCanvas.tsx:3436",
+        "apps/web/src/KnowledgeCanvas.tsx:3434",
         "apps/web/src/KnowledgeCanvas.tsx:3437",
-        "apps/web/src/KnowledgeCanvas.tsx:3465",
-        "apps/web/src/KnowledgeCanvas.tsx:3466",
-        "apps/web/src/KnowledgeCanvas.tsx:3467",
-        "apps/web/src/KnowledgeCanvas.tsx:3475",
-        "apps/web/src/KnowledgeCanvas.tsx:3476",
-        "✎ · apps/web/src/KnowledgeCanvas.tsx:3477",
-        "apps/web/src/KnowledgeCanvas.tsx:3478",
+        "apps/web/src/KnowledgeCanvas.tsx:3440",
+        "apps/web/src/KnowledgeCanvas.tsx:3441",
+        "apps/web/src/KnowledgeCanvas.tsx:3469",
+        "apps/web/src/KnowledgeCanvas.tsx:3470",
+        "apps/web/src/KnowledgeCanvas.tsx:3471",
         "apps/web/src/KnowledgeCanvas.tsx:3479",
+        "apps/web/src/KnowledgeCanvas.tsx:3480",
+        "✎ · apps/web/src/KnowledgeCanvas.tsx:3481",
+        "apps/web/src/KnowledgeCanvas.tsx:3482",
         "apps/web/src/KnowledgeCanvas.tsx:3483",
-        "apps/web/src/KnowledgeCanvas.tsx:3484",
-        "apps/web/src/KnowledgeCanvas.tsx:3486",
         "apps/web/src/KnowledgeCanvas.tsx:3487",
+        "apps/web/src/KnowledgeCanvas.tsx:3488",
+        "apps/web/src/KnowledgeCanvas.tsx:3490",
         "apps/web/src/KnowledgeCanvas.tsx:3491",
-        "apps/web/src/KnowledgeCanvas.tsx:3492",
-        "apps/web/src/KnowledgeCanvas.tsx:3560",
-        "apps/web/src/KnowledgeCanvas.tsx:3561",
-        "apps/web/src/KnowledgeCanvas.tsx:3562",
-        "apps/web/src/KnowledgeCanvas.tsx:3567"
+        "apps/web/src/KnowledgeCanvas.tsx:3495",
+        "apps/web/src/KnowledgeCanvas.tsx:3496",
+        "apps/web/src/KnowledgeCanvas.tsx:3564",
+        "apps/web/src/KnowledgeCanvas.tsx:3565",
+        "apps/web/src/KnowledgeCanvas.tsx:3566",
+        "apps/web/src/KnowledgeCanvas.tsx:3571"
       ],
       "role": "交互"
     },
@@ -265,14 +265,14 @@
       "entry": "apps/web/src/features/guide-tasks/index.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/features/guide-tasks/index.tsx:48",
-        "apps/web/src/features/guide-tasks/index.tsx:57",
+        "apps/web/src/features/guide-tasks/index.tsx:49",
         "apps/web/src/features/guide-tasks/index.tsx:58",
-        "apps/web/src/features/guide-tasks/index.tsx:62",
-        "apps/web/src/features/guide-tasks/index.tsx:66",
+        "apps/web/src/features/guide-tasks/index.tsx:59",
+        "apps/web/src/features/guide-tasks/index.tsx:63",
         "apps/web/src/features/guide-tasks/index.tsx:67",
-        "apps/web/src/features/guide-tasks/index.tsx:71",
-        "apps/web/src/features/guide-tasks/index.tsx:76"
+        "apps/web/src/features/guide-tasks/index.tsx:68",
+        "apps/web/src/features/guide-tasks/index.tsx:72",
+        "apps/web/src/features/guide-tasks/index.tsx:77"
       ],
       "role": "交互"
     },
@@ -457,7 +457,83 @@
       "entry": "apps/web/src/local/FocusHeader.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/local/FocusHeader.tsx:5"
+        "apps/web/src/local/FocusHeader.tsx:6",
+        "apps/web/src/local/FocusHeader.tsx:6"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "home.start",
+      "name": "快速开始",
+      "scope": "首页",
+      "task": "从首页打开画布、卡片或常用任务",
+      "entry": "apps/web/src/local/QuickStart.tsx",
+      "layer": "base",
+      "actions": [
+        "构建空间 · apps/web/src/local/QuickStart.tsx:52",
+        "我的画布 · apps/web/src/local/QuickStart.tsx:56",
+        "apps/web/src/local/QuickStart.tsx:58",
+        "apps/web/src/local/QuickStart.tsx:59",
+        "apps/web/src/local/QuickStart.tsx:60",
+        "apps/web/src/local/QuickStart.tsx:61",
+        "apps/web/src/local/QuickStart.tsx:62",
+        "apps/web/src/local/QuickStart.tsx:63",
+        "查看全部画布 · apps/web/src/local/QuickStart.tsx:67",
+        "apps/web/src/local/QuickStart.tsx:71",
+        "查看全部卡片 · apps/web/src/local/QuickStart.tsx:83",
+        "apps/web/src/local/QuickStart.tsx:87"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "home.timeline",
+      "name": "本机活动记录",
+      "scope": "首页",
+      "task": "按日汇总当前空间保存的版本",
+      "entry": "apps/local/src/activity.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "home.activity",
+      "name": "成长活动",
+      "scope": "首页",
+      "task": "展示过去一年的活动分布",
+      "entry": "apps/web/src/PersonalActivityHeatmap.tsx",
+      "layer": "extension",
+      "actions": [],
+      "role": "界面"
+    },
+    {
+      "id": "plans.local",
+      "name": "计划存取",
+      "scope": "首页",
+      "task": "保存、修改和删除本机计划，核对版本",
+      "entry": "apps/local/src/plans.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "plans.ui",
+      "name": "未来计划",
+      "scope": "首页",
+      "task": "安排和完成当前空间的本机计划",
+      "entry": "apps/web/src/PersonalPlans.tsx",
+      "layer": "extension",
+      "actions": [
+        "apps/web/src/PersonalPlans.tsx:89",
+        "apps/web/src/PersonalPlans.tsx:91",
+        "apps/web/src/PersonalPlans.tsx:93",
+        "apps/web/src/PersonalPlans.tsx:97",
+        "apps/web/src/PersonalPlans.tsx:97",
+        "apps/web/src/PersonalPlans.tsx:99",
+        "apps/web/src/PersonalPlans.tsx:99",
+        "apps/web/src/PersonalPlans.tsx:103",
+        "apps/web/src/PersonalPlans.tsx:103",
+        "apps/web/src/PersonalPlans.tsx:104",
+        "apps/web/src/PersonalPlans.tsx:104"
       ],
       "role": "界面"
     }
@@ -618,6 +694,20 @@
       "kind": "code"
     },
     {
+      "from": "home.timeline",
+      "to": "card.content",
+      "file": "apps/local/src/activity.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "home.timeline",
+      "to": "space.access",
+      "file": "apps/local/src/activity.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
       "from": "identity",
       "to": "card.content",
       "file": "apps/local/src/http.rs",
@@ -706,6 +796,27 @@
       "to": "space.access",
       "file": "apps/local/src/reuse.rs",
       "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "plans.local",
+      "to": "card.content",
+      "file": "apps/local/src/plans.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "plans.local",
+      "to": "device.login",
+      "file": "apps/local/src/plans.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "plans.local",
+      "to": "space.access",
+      "file": "apps/local/src/plans.rs",
+      "line": 3,
       "kind": "code"
     },
     {

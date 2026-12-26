@@ -1,0 +1,25 @@
+#define STRINGIFY_IMPL(x) #x
+#define STRINGIFY(x) STRINGIFY_IMPL(x)
+1 ICON "co-growth.ico"
+1 VERSIONINFO
+ FILEVERSION FILE_VERSION
+ PRODUCTVERSION FILE_VERSION
+ FILEOS 0x40004
+ FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Co-Growth Local"
+            VALUE "FileVersion", STRINGIFY(APP_VERSION)
+            VALUE "OriginalFilename", "Co-Growth.exe"
+            VALUE "ProductName", "Co-Growth"
+            VALUE "ProductVersion", STRINGIFY(APP_VERSION)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

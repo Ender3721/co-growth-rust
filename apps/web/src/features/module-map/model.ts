@@ -12,7 +12,7 @@ export type Socket={id:string;name:string;consumer:string;required:boolean;provi
 export type Diagram={nodes:Item[];links:Route[];ports:Socket[];unmatched:number};
 export type Command={op:"connect"|"disconnect";slot:string;id:string};
 export type BoardProps={
-  diagram:Diagram;storage:string;focus?:string;locate?:number;include?:Set<string>;
+  diagram:Diagram;storage:string;overview?:boolean;focus?:string;locate?:number;include?:Set<string>;
   select:(id?:string)=>void;edit:(op:Command)=>void;
   status?:(item:Item)=>string|undefined;inspect?:(item:Item)=>void;
 };

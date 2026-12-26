@@ -10,6 +10,7 @@ export type CanvasAccess = {
   locate(ids:readonly string[]):void;
   select(ids:readonly string[]):void;
   create():void;
+  openEngineering?():void;
   cards():ReadonlyArray<Readonly<Pick<CanvasNode,"id"|"title">>>;
 };
 export type CanvasHost = {

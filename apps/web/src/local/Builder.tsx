@@ -1,5 +1,6 @@
 import {useState} from "react";
-import {ArrowLeft,Blocks,ChevronRight,History,LayoutList,Network,RotateCcw,Search,X} from "lucide-react";
+import {ConstructionHeader} from "./ConstructionHeader";
+import {ChevronRight,History,RotateCcw,Search,X} from "lucide-react";
 import {ModuleMap,EvidencePanel} from "../features/module-map";
 import {Inspector,Review} from "./RuntimeInspector";
 import {layers,phase,runtimeRepo,type Impact,type Runtime,type Change} from "./runtime";
@@ -43,22 +44,13 @@ export function Builder({data:r,initial,apply,back}:Props){
   }
   const items=Object.values(modules).filter(m=>[m.id,m.name,m.task,m.scope].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <main className="run-app" aria-label="构建空间">
-    <header className="run-header">
-      <button onClick={()=>back()} disabled={busy}><ArrowLeft/>返回工作界面</button><h1><Blocks/>构建空间</h1>
-      <div className="run-modes">
-        <button disabled={!canDraw} aria-pressed={!list} onClick={()=>showList(false)}><Network/>关系图</button>
-        <button aria-pressed={list} onClick={()=>showList(true)}><LayoutList/>模块列表</button>
-      </div>
-      {!list&&<select aria-label="定位模块" className="run-locate" value={chosen??""} onChange={e=>choose(e.target.value||undefined)}>
-        <option value="">全部模块</option>
-        {r.diagram.nodes.map(n=><option key={n.id} value={n.id}>{n.name} · {n.id}</option>)}
-      </select>}
-      <span>本机 · 所有空间共用</span>
+    <ConstructionHeader nodes={r.diagram.nodes} list={list} showList={showList} canDraw={canDraw}
+      chosen={chosen} choose={choose} busy={busy} back={()=>back()}>
       <div className="run-actions">
         <button disabled={!r.undo} onClick={()=>edit({undo:"device"})}><History/>恢复上次接线</button>
         <button onClick={()=>edit({op:"defaults"})}><RotateCcw/>恢复默认</button>
       </div>
-    </header>
+    </ConstructionHeader>
     {!canDraw&&<p className="run-recovery" role="status">基础设置 · 模块恢复　画布交互不可用，可从列表恢复，或撤回上次接线。</p>}
     {error&&<p className="run-alert" role="alert">{error}<button onClick={()=>void run(async()=>{apply(await runtimeRepo().read());})}>重新载入配置</button></p>}
     <div className={"run-columns"+(list?" is-list":"")+(chosen?" inspecting":"")}>
@@ -66,7 +58,7 @@ export function Builder({data:r,initial,apply,back}:Props){
         {items.map(m=><button data-id={m.id} className="run-item" key={m.id} aria-current={chosen===m.id}
           onClick={()=>choose(m.id)}><i data-layer={m.layer}/><span>{m.name}
             <small>{layers[m.layer]} · {phase(r,m.id)}</small></span>{list&&<span>{m.task}</span>}<ChevronRight/></button>)}
-      </nav>:<ModuleMap diagram={r.diagram} storage="local.v2" focus={chosen} locate={locate}
+      </nav>:<ModuleMap overview={!initial} diagram={r.diagram} storage="local.v2" focus={chosen} locate={locate}
         select={set} edit={edit} status={m=>m.layer==="core"?"常驻":phase(r,m.id)}/>}
       {chosen&&modules[chosen]&&<aside key={chosen}>
         <button className="run-close" title="关闭详情" onClick={()=>set(undefined)}><X/></button>

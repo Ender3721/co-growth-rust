@@ -8,11 +8,15 @@ pub struct Filter {
     pub offset: Option<u32>,
     pub kind: Option<String>,
     pub favorites: Option<u8>,
+    pub q: Option<String>,
 }
 impl Store<'_> {
     pub fn list(&self, q: Filter) -> Result<Value> {
         let kind = q.kind.unwrap_or_default();
-        if !matches!(kind.as_str(), "card" | "graph" | "canvas" | "") {
+        let search = q.q.unwrap_or_default();
+        let term = search.trim();
+        if term.chars().count() > 120 || !matches!(kind.as_str(), "card" | "graph" | "canvas" | "")
+        {
             return Err(Error::Invalid);
         }
         let mut query=self.db.prepare("SELECT o.id,o.kind,o.title,o.revision,json_extract(o.snapshot,'$.linked'),
@@ -21,12 +25,16 @@ impl Store<'_> {
             o.parent,o.reason FROM objects o
             LEFT JOIN favorites f ON f.space=o.space AND f.id=o.id
             WHERE o.space=?1 AND o.archived=0 AND o.redirect IS NULL AND (?2='' OR o.kind=?2)
-            AND (?3=0 OR f.id IS NOT NULL) ORDER BY o.created DESC,o.id LIMIT 101 OFFSET ?4")?;
+            AND (?3=0 OR f.id IS NOT NULL)
+            AND (?5='' OR instr(lower(o.title),lower(?5))>0
+                OR (o.kind='card' AND instr(lower(json_extract(o.snapshot,'$.body.content')),lower(?5))>0))
+            ORDER BY CASE WHEN ?3=1 THEN f.rowid ELSE o.created END DESC,o.id LIMIT 101 OFFSET ?4")?;
         let mut rows = query.query(params![
             self.space,
             kind,
             q.favorites.unwrap_or(0),
-            q.offset.unwrap_or(0)
+            q.offset.unwrap_or(0),
+            term
         ])?;
         let mut items = vec![];
         while let Some(r) = rows.next()? {
@@ -97,12 +105,26 @@ impl Store<'_> {
         Ok(json!({"ids":ids}))
     }
     pub fn catalog(&self) -> Result<Value> {
-        let views = if self.resolution()?.active.contains("canvas.library") {
+        let active = self.resolution()?.active;
+        let counts = if active.contains("object.operations") {
+            self.db.query_row(
+                "SELECT COUNT(*) FILTER (WHERE kind='card'), COUNT(*) FILTER (WHERE kind='graph'),
+                 COUNT(*) FILTER (WHERE kind='canvas') FROM objects
+                 WHERE space=?1 AND archived=0 AND redirect IS NULL",
+                [self.space],
+                |r| Ok(json!({"card":r.get::<_,usize>(0)?, "graph":r.get::<_,usize>(1)?, "canvas":r.get::<_,usize>(2)?})),
+            )?
+        } else {
+            Value::Null
+        };
+        let views = if active.contains("canvas.library") {
             let mut stmt=self.db.prepare("SELECT v.id,o.id,o.title,v.revision,(SELECT COUNT(*) FROM refs r JOIN objects b
-           ON b.space=r.space AND b.id=r.object WHERE r.space=v.space AND r.view=v.id AND b.kind='card')
+           ON b.space=r.space AND b.id=r.object WHERE r.space=v.space AND r.view=v.id AND b.kind='card'),
+           (SELECT MAX(saved) FROM history h WHERE h.space=v.space AND
+              h.id IN (SELECT v.object UNION ALL SELECT object FROM refs WHERE space=v.space AND view=v.id))
            FROM views v JOIN objects o ON v.space=o.space AND v.object=o.id WHERE v.space=?1 ORDER BY v.rowid")?;
             let views=stmt.query_map([self.space],|r|Ok(json!({"id":r.get::<_,String>(0)?,"object":r.get::<_,String>(1)?,
-            "title":r.get::<_,String>(2)?,"version":r.get::<_,u64>(3)?,"count":r.get::<_,usize>(4)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            "title":r.get::<_,String>(2)?,"version":r.get::<_,u64>(3)?,"count":r.get::<_,usize>(4)?,"updated":r.get::<_,Option<u64>>(5)?.unwrap_or_default()})))?.collect::<rusqlite::Result<Vec<_>>>()?;
             views
         } else {
             vec![]
@@ -115,7 +137,12 @@ impl Store<'_> {
                 Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?}))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(json!({"views":views,"spaces":spaces}))
+        let activity = if active.contains("home.activity") {
+            self.activity()?
+        } else {
+            vec![]
+        };
+        Ok(json!({"views":views,"spaces":spaces,"counts":counts,"activity":activity}))
     }
     pub fn remove_view(&self, key: &str, version: u64) -> Result<Value> {
         self.check_version(key, version)?;

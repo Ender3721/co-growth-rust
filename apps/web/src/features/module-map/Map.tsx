@@ -13,7 +13,7 @@ import "./map.css";
 type Wire=Edge<{route:Route}>;
 const nodeTypes={capability:Capability};
 const layerIds=Object.keys(layers) as Layer[];
-function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,status}:BoardProps){
+function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,status,overview=false}:BoardProps){
   const index=useMemo(()=>new Map(d.nodes.map(m=>[m.id,m])),[d]);
   const defaults=useMemo(()=>{
     const members=d.nodes.filter(m=>m.role==="信息对象").map(m=>m.id);
@@ -78,8 +78,8 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
     const id=focus&&index.has(focus)?focus:undefined;
     if(id)layout.show(id);
     if(id&&layer!==index.get(id)?.layer)show(undefined);
-    if(!direct&&initial&&!id)return;
-    const t=requestAnimationFrame(()=>{if(id){located.current=id;frame([id],true);}else frame();});
+    if(!direct&&initial&&!id&&!overview)return;
+    const t=requestAnimationFrame(()=>{if(id){located.current=id;frame([id],true);}else frame(undefined,true);});
     return ()=>cancelAnimationFrame(t);
   },[locate]);
   useEffect(()=>{
@@ -170,7 +170,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   const jump=(l?:Layer)=>{
     show(l);toggleFocus(false);select(undefined);selection.clear();examine(undefined);
     const ids=d.nodes.filter(n=>(!l||n.layer===l)&&(!include||include.has(n.id))).map(n=>n.id);
-    requestAnimationFrame(()=>frame(ids));
+    requestAnimationFrame(()=>frame(ids,true));
   };
   return <div className="mm-root">
     <div className="mm-tools">

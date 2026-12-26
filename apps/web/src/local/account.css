@@ -1,20 +1,17 @@
-.lc-entry-page{height:100%;min-height:100dvh;display:grid;place-items:center;overflow:auto;padding:clamp(14px,4vw,52px);color:#143536;background-color:#f5f9f7;background-image:radial-gradient(#c4dad4 0.7px,transparent .8px);background-size:20px 20px}
-.lc-entry-page>section{box-sizing:border-box;max-width:438px;width:100%;padding:clamp(22px,5vw,40px);background:white;border:1px solid #d9e6e0;box-shadow:0 14px 48px #173c3310;border-radius:22px}
-.lc-entry-page header,.lc-entry-page .lc-choice-login,.lc-sync-result,.lc-account-actions,.lc-account button{display:flex;align-items:center;gap:9px}
-.lc-entry-page header{font-size:17px;font-weight:700;letter-spacing:.015em}
-.lc-entry-page header svg,.lc-entry-page .lc-plain{color:#077961}
-.lc-entry-page header span{font-size:12px;font-weight:500;color:#627779;border-left:1px solid #c9dcd5;padding-left:10px}
-.lc-entry-page h1{letter-spacing:-.02em;margin:30px 0 10px;font-size:25px;line-height:1.4}
-.lc-entry-page p,.lc-entry-page small{display:block;font-size:14px;line-height:1.75;color:#536c6d;margin:0 0 22px}
-.lc-entry-page .lc-choice-login{color:#193b38;justify-content:flex-start;gap:16px;width:100%;text-align:left;border:1px solid #c9dbd6;border-radius:12px;padding:15px 17px;background:white;margin-top:12px;font-size:16px;line-height:1.5;font-weight:600;cursor:pointer;text-decoration:none}
-.lc-entry-page .lc-choice-login small{margin:2px 0 0;font-size:13px;font-weight:400}
-.lc-entry-page .lc-connect{background:#087664;border-color:#087664;color:#fff}
-.lc-entry-page .lc-connect small{color:#e1f6ef}
-.lc-entry-page .lc-choice-login:hover{border-color:#148473;box-shadow:0 2px 8px #1b66531c}
-.lc-entry-page .lc-connect:hover{background:#086658}
-.lc-entry-page .lc-pair{display:block;text-align:center;letter-spacing:.13em;font:700 clamp(23px,7vw,31px)/1.5 ui-monospace,monospace;color:#0c6153;padding:15px 4px;margin:0 0 10px;border-radius:12px;background:#eef7f4}
-.lc-entry-page .lc-plain{display:block;background:none;border:none;cursor:pointer;margin:16px auto 0;padding:6px}
-.lc-entry-page .lc-entry-note{font-size:13px;margin:20px 0 0;padding-top:12px;border-top:1px solid #e5ece9}
+.cg-local-brand { display:block; object-fit:contain; flex:none; }
+.lc-entry-page {height:100dvh;overflow:auto;}
+.lc-entry-page :is(.lc-choice-login,.lc-loading),.lc-sync-result,.lc-account-actions,.lc-account button {display:flex;align-items:center;gap:9px}
+.lc-entry-page .lc-choice-login {width:100%;justify-content:center;text-decoration:none;min-height:44px;cursor:pointer;font-size:14px;border-radius:6px;}
+.lc-entry-page .login-heading+.lc-choice-login {margin-top:0}
+.lc-entry-page .secondary-button {margin-top:12px;background:var(--paper);color:var(--ink);border:1px solid var(--line-strong)}
+.lc-entry-page .secondary-button:hover {background:var(--surface)}
+.lc-entry-page .lc-pair {display:block;text-align:center;letter-spacing:.13em;font:700 clamp(23px,7vw,31px)/1.5 ui-monospace,monospace;color:var(--teal);padding:16px 4px;margin:0 0 12px;border-radius:6px;background:var(--teal-soft)}
+.lc-entry-page .lc-plain {display:block;background:none;border:none;cursor:pointer;margin:16px auto 0;padding:6px;color:var(--teal)}
+.lc-entry-page .lc-entry-note,.lc-entry-page small,.lc-entry-page .lc-hint {font-size:13px;line-height:1.65;color:var(--muted)}
+.lc-entry-page .lc-hint {text-align:center;margin:16px 0 0}
+.lc-entry-page .lc-entry-note {margin:20px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--coral)}
+.lc-entry-page .lc-loading {margin-top:16px;color:var(--teal)}
+@media (max-width:820px){.lc-entry-page {grid-template-columns:1fr;grid-template-rows:auto 1fr}.lc-entry-page .login-brand{display:flex;padding:26px 7%;border-right:none;border-bottom:1px solid var(--line)}.lc-entry-page .login-brand img{width:56px;height:56px}.lc-entry-page .login-brand strong{font-size:26px}.lc-entry-page .login-panel{padding:clamp(22px,7vw,56px);justify-content:flex-start}.lc-entry-page .login-heading h1{font-size:24px}}
 .lc-entry-page .lc-loading{animation:lc-account-spin 1.4s linear infinite}
 @keyframes lc-account-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.lc-entry-page .lc-loading{animation:none}}

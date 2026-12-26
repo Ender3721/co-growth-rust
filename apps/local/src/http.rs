@@ -265,6 +265,7 @@ async fn explain(
 pub fn router(a: App) -> Router {
     Router::new()
         .merge(crate::account::routes())
+        .merge(crate::plans::routes())
         .route("/", get(asset))
         .route("/index.html", get(asset))
         .route("/assets/{file}", get(asset))

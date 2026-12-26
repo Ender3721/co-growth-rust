@@ -10,11 +10,11 @@ const names={card:"卡片",graph:"联图",canvas:"画布",favorites:"收藏"};
 const layers={card:"内容联动",graph:"结构联动",canvas:"组织联动"};
 type Props={
   stars:boolean;linking:boolean;canPlace:boolean;canLocate:boolean;versions:boolean;
-  space:string;spaceName:string;repo:Repository;current?:View;initial?:string;
+  space:string;spaceName:string;repo:Repository;current?:View;initial?:string;initialFilter?:Filter;onFilter?:(filter:Filter)=>void;
   run:(cmd:LocalCommand)=>void;locate:(view:string,node?:string)=>void;busy:boolean;
 };
-export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,spaceName,repo,current,initial,run,locate,busy}:Props){
-  const [filter,setFilter]=useState<Filter>("card");
+export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,spaceName,repo,current,initial,initialFilter,onFilter,run,locate,busy}:Props){
+  const [filter,setFilter]=useState<Filter>(initialFilter??"card");
   const [offset,setOffset]=useState(0);
   const [list,setList]=useState<{items:SpaceObject[];more:boolean}>();
   const [key,select]=useState(initial);
@@ -88,7 +88,7 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
   </>;
   return <>
     <nav className="lc-switch">{(["card","graph","canvas","favorites"] as const).filter(id=>stars||id!=="favorites").map(id=>
-      <button key={id} aria-pressed={filter===id} onClick={()=>{setFilter(id);setOffset(0);}}>{names[id]}</button>)}</nav>
+      <button key={id} aria-pressed={filter===id} onClick={()=>{setFilter(id);onFilter?.(id);setOffset(0);}}>{names[id]}</button>)}</nav>
     {error&&<p role="alert">{error}</p>}
     {list&&!list.items.length&&<div className="lc-empty">{filter==="favorites"?"点击对象旁的星标，可在这里快速找到它。":"保存画布后，"+names[filter]+"会自动出现在这里。"}</div>}
     {list?.items.map(o=><div key={o.id} className="lc-row"><button className="lc-main" onClick={()=>select(o.id)}>

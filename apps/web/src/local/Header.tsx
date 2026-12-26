@@ -1,12 +1,15 @@
-import {ChevronDown,Menu,Sprout} from "lucide-react";
+import {ArrowLeft,ChevronDown,Menu} from "lucide-react";
+import {Brand} from "./Brand";
 import {WorkspaceActions,type HeaderProps} from "./WorkspaceActions";
 export function Header(props:HeaderProps){
   return <header className="canvas-fullscreen-head lc-header">
     <div className="lc-left">
-      <button aria-label="我的画布" className="lc-brand" onClick={()=>props.open("canvases")}>
-        <span className="lc-logo"><Sprout size={20}/></span><b>Co-Growth</b><Menu className="lc-mobile" size={17}/>
+      <button className="lc-brand" aria-label="返回工作台" title="返回工作台" onClick={props.home}>
+        <Brand size={32}/><ArrowLeft size={16}/><span>返回工作台</span>
       </button>
-      <button className="lc-switch-space" onClick={()=>props.open("canvases")}><span>{props.space}</span><ChevronDown size={14}/></button>
+      <button aria-label="我的画布" title={props.space} onClick={()=>props.open("canvases")}>
+        <Menu size={16}/><span className="lc-switch-space">{props.space}</span><ChevronDown className="lc-switch-space" size={14}/>
+      </button>
     </div>
     {props.children}
     <WorkspaceActions {...props}/>

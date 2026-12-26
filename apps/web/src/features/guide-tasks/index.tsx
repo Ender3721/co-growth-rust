@@ -6,8 +6,9 @@ import {t as tr} from "../../i18n";
 import "./guide.css";
 export {empty,edit,type Progress,type ProgressStore} from "./model";
 
-export function GuideTasks({canvas,store}:{canvas:CanvasAccess;store:ProgressStore}){
+export function GuideTasks({canvas,store,requestOpen=0}:{canvas:CanvasAccess;store:ProgressStore;requestOpen?:number}){
   const [open,setOpen]=useState(false);
+  useEffect(()=>{if(requestOpen)setOpen(true);},[requestOpen]);
   const [data,update]=useState<Progress>();
   const [error,say]=useState("");
   const [busy,setBusy]=useState(false);

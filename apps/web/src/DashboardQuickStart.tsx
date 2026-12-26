@@ -20,7 +20,7 @@ const modes = [
   {mode:"engineering", name:"源码解析", label:"使用工程模式，开始解析源码"},
 ] as const;
 
-function StartPreview({mode}: {mode:StartMode | "note" | "gem" | "review"}) {
+export function StartPreview({mode}: {mode:StartMode | "note" | "gem" | "review"}) {
   return <span className="canvas-project-preview dashboard-mode-preview" aria-hidden="true">
     <svg viewBox="0 0 90 44" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {mode === "question" && <>
@@ -73,7 +73,7 @@ export function chooseQuickStartFiles(): Promise<File[]> {
   });
 }
 
-function QuickColumn({label, icon, open, reveal, children}: {
+export function QuickColumn({label, icon, open, reveal, children}: {
   label:string; icon:ReactNode; open:boolean; reveal:()=>void; children:ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);

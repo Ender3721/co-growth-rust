@@ -1,8 +1,8 @@
 import {api,post} from "../api";
 import {spaceObjectListSchema,spaceObjectDetailSchema,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
 import type {CanvasDetail,CanvasDraft} from "../types";
-export type View={id:string;object:string;title:string;count:number;version:number};
-export type Catalog={spaces:{id:string;title:string}[];views:View[]};
+export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
+export type Catalog={activity:{day:string;count:number}[];counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string}[];views:View[]};
 export type Filter=ObjectKind|"favorites";
 export type LocalObject=SpaceObjectDetail&{parent?:string;reason?:string};
 export type Version={version:number;saved:number;title:string};
@@ -22,6 +22,10 @@ export function localLibrary(space:string) {
   return {
     catalog:()=>api<Catalog>(root+"/catalog"),
     read:(view:string)=>api<CanvasDetail>(root+"/views/"+encodeURIComponent(view)),
+    recentStars:async(signal:AbortSignal)=>spaceObjectListSchema.parse(
+      await api(objects+"?favorites=1&kind=card",{signal})).items.slice(0,6),
+    search:async(term:string,signal:AbortSignal)=>spaceObjectListSchema.parse(
+      await api(objects+"?q="+encodeURIComponent(term),{signal})),
     list:async(filter:Filter,offset:number,signal:AbortSignal)=>{
       const q=filter==="favorites"?"favorites=1":"kind="+filter;
       return spaceObjectListSchema.parse(await api(objects+"?"+q+"&offset="+offset,{signal}));

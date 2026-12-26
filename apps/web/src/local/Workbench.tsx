@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
-import {Box,Database,Files,Layers,LockKeyhole,PanelLeft,Plus,Sprout,Trash2,X} from "lucide-react";
+import {Box,Database,Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
 import {KnowledgeCanvas} from "../KnowledgeCanvas";
 import {session} from "../api";
 import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
@@ -24,7 +24,10 @@ import {Header} from "./Header";
 import {FocusHeader} from "./FocusHeader";
 import {Blocks,BookOpen,Network,Sparkles} from "lucide-react";
 
-type Panel="library"|"settings"|"canvases"|"tools"|"study"|"generate"|"explain";
+import {WorkHome,type Panel} from "./WorkHome";
+import {Brand} from "./Brand";
+import {clampSidebarWidth,SIDEBAR_COUNTS_WIDTH} from "../SidebarResizeHandle";
+import type {Filter} from "./repository";
 const labels={library:"对象库",settings:"基础设置",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
 const offline=new Set(["canvas.agents","guide.ai","canvas.fast","canvas.growth","canvas.generation","card.auto-title"]);
 function Construction(props:Parameters<typeof Builder>[0]){
@@ -35,23 +38,26 @@ function Construction(props:Parameters<typeof Builder>[0]){
     {ready&&<Builder {...props}/>}
   </dialog>;
 }
-function Drawer({panel,close,children}:{panel:Panel;close:()=>void;children:ReactNode}){
+function Drawer({panel,close,children,inline}:{panel:Panel;close:()=>void;children:ReactNode;inline:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
+    if(inline)return;
     const dialog=ref.current!;dialog.showModal();
     return ()=>dialog.close();
-  },[]);
+  },[inline]);
+  const heading=<header><h2>{labels[panel]}</h2><button className="lc-icon" aria-label="关闭" onClick={close}><X size={18}/></button></header>;
+  if(inline)return <section className={"lc-panel lc-page page-enter lc-"+panel}>{heading}{children}</section>;
   return <dialog ref={ref} className={"lc-panel lc-"+panel} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
     if(e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right)close();}
   }}>
-    <header><h2>{labels[panel]}</h2><button className="lc-icon" aria-label="关闭" onClick={close}><X size={18}/></button></header>
+    {heading}
     {children}
   </dialog>;
 }
 function Lock({message}:{message:string}){
-  return <main className="lc-lock"><section><Sprout size={36}/><h1>Co-Growth</h1>
+  return <main className="lc-lock"><section><Brand size={48}/><h1>Co-Growth</h1>
     <h2><LockKeyhole size={18}/> 本地工作台</h2>
-    <p>{message||"请从本机终端打开这次启动生成的私人链接。"}</p></section></main>;
+    <p>{message||"双击 Co-Growth.exe 重新打开工作台。"}</p></section></main>;
 }
 function loadLayout():Layout {
   const value=localStorage.getItem("cg.local.text-size");
@@ -59,6 +65,14 @@ function loadLayout():Layout {
 }
 export function Workbench({account}:{account:AccountControls}){
   const profile=account.device?.personal?"."+account.device.account:"";
+  const screenKey="cg.local.screen"+profile;
+  const [editor,switchEditor]=useState(()=>sessionStorage.getItem(screenKey)==="editor");
+  const [collapsed,collapse]=useState(()=>localStorage.getItem("cg.local.collapsed")==="1");
+  const [width,resize]=useState(()=>clampSidebarWidth(Number(localStorage.getItem("cg.local.width"))));
+  const [filter,filterBy]=useState<Filter>("card");
+  const screen=(value:boolean)=>{
+    sessionStorage.setItem(screenKey,value?"editor":"home");switchEditor(value);toggleTools(false);
+  };
   const spaceKey="cg.local.space"+profile;
   const remember=(id:string)=>"cg.local.view."+id+profile;
   const [space,change]=useState(()=>localStorage.getItem(spaceKey)||"personal");
@@ -79,6 +93,8 @@ export function Workbench({account}:{account:AccountControls}){
   const [conflict,preserve]=useState<CanvasDraft>();
   const [titleElement,titleRef]=useState<HTMLElement|null>(null);
   const [mobileTools,toggleTools]=useState(false);
+  const [guideOpen,showGuide]=useState(0);
+  const [intent,launch]=useState<"guide"|"engineering"|"card">();
   const [name,rename]=useState("");
   const [addingSpace,chooseSpace]=useState(false);
   const action=useRef<CanvasAccess|null>(null);
@@ -114,7 +130,7 @@ export function Workbench({account}:{account:AccountControls}){
     if(found)localStorage.setItem(remember(target),found.id);
     localStorage.setItem(spaceKey,target);
     change(target);configure(config);list(data);accept(next);locate(node);mount(prev=>prev+1);preserve(undefined);
-    pending.current=null;close();
+    pending.current=null;showGuide(0);close();
     if(open&&config.enabled.includes("object.operations")){choose(open);setPanel("library");}
     else if(!found&&config.enabled.includes("canvas.workspace"))setPanel("canvases");
     document.title=(next?.canvas.title||"本地工作台")+" · Co-Growth";
@@ -160,14 +176,32 @@ export function Workbench({account}:{account:AccountControls}){
       throw e;
     }
   },[repo]);
+  useEffect(()=>{
+    document.title=(build?"构建空间":panel?labels[panel]:editor?current?.title||"画布":"首页")+" · Co-Growth";
+  },[build,panel,editor,current?.title]);
+  const page=(next?:Panel,kind:Filter="card",key?:string)=>{
+    if(busy)return;
+    close();filterBy(kind);choose(key);setPanel(next);
+    document.querySelector(".lc-desktop")?.scrollTo(0,0);
+    window.scrollTo(0,0);
+  };
+  function home(){
+    void perform(async()=>{
+      list(await repo.catalog());close();screen(false);
+    });
+  }
   const run=(cmd:LocalCommand)=>void perform(async()=>{
     const result=await repo.send(cmd);
     await load(result.space||space,result.view||current?.id,result.node,cmd.action==="restore"?result.object:undefined);
+    if(cmd.action==="place"||cmd.action==="newCanvas")screen(true);
+    else if(!editor&&cmd.action==="newSpace")setPanel("canvases");
+    else if(!editor&&["link","archive"].includes(cmd.action))setPanel("library");
   });
   function open(next:Panel,key?:string){
     void perform(async()=>{
       if(next==="library"&&!canRead)throw Error("请先在基础设置中恢复对象操作。");
       if(next==="canvases"||next==="library")list(await repo.catalog());
+      if(next==="library"&&!key)filterBy("card");
       choose(key);setPanel(next);
     });
   }
@@ -187,7 +221,7 @@ export function Workbench({account}:{account:AccountControls}){
       if(!value||!enabled("canvas.workspace"))throw Error("当前画布不可用，请先恢复画布编辑。");
       const {draft,focus}=assemble(value,proposal);
       const stored=await save(draft);
-      if(stored){mount(n=>n+1);locate(focus);close();}
+      if(stored){mount(n=>n+1);locate(focus);close();screen(true);}
     });
   }
   function enterBuilder(key:string){
@@ -198,6 +232,24 @@ export function Workbench({account}:{account:AccountControls}){
   function leaveBuilder(key?:string){
     construct(undefined);
     const app=runtime?.catalog.modules[key??""];
+    if(!editor&&!key){
+      void perform(async()=>{
+        if(!detail&&enabled("canvas.library")){
+          await load(space);
+          if(panel==="settings")setPanel("settings");
+        }else list(await repo.catalog());
+      },false);
+      if(panel==="library"&&!canRead)close();
+      return;
+    }
+    if(key&&app?.scope==="首页"&&enabled(key)){
+      void perform(async()=>{
+        list(await repo.catalog());close();screen(false);
+        const target=key.startsWith("plans.")?".personal-plans":key==="home.start"?".dashboard-quick":".personal-activity-card";
+        requestAnimationFrame(()=>document.querySelector(target)?.scrollIntoView({block:"center"}));
+      },false);
+      return;
+    }
     if(!enabled("canvas.workspace")&&panel!=="study"&&panel!=="library"&&panel!=="generate"&&panel!=="explain"){close();return;}
     if(!detail&&enabled("canvas.workspace")){
       void perform(()=>load(space),false);
@@ -214,16 +266,29 @@ export function Workbench({account}:{account:AccountControls}){
     else if((app.scope==="信息对象"||app.scope==="数据")&&canRead)open("library");
     else if(key==="ui.custom"||app.layer==="core"||app.scope==="账号")setPanel("settings");
     else {
-      close();
+      close();screen(true);
+      if(key==="guide.tasks"){launch("guide");return;}
+      if(key==="canvas.engineering"){launch("engineering");return;}
       requestAnimationFrame(()=>{
-        const control=document.querySelector<HTMLButtonElement>(key==="guide.tasks"?".guide-open":key==="canvas.engineering"?".canvas-mode-switch button:last-child":key==="canvas.layout"?'[aria-label="紧凑布局"]':key==="canvas.drawing"?'.canvas-left-dock button[title*="画笔"]':'.lc-header button[aria-label="新建卡片"]');
-        if(key==="guide.tasks")control?.click();else control?.focus();
+        const control=document.querySelector<HTMLButtonElement>(key==="canvas.layout"?'[aria-label="紧凑布局"]':key==="canvas.drawing"?'.canvas-left-dock button[title*="画笔"]':'.lc-header button[aria-label="新建卡片"]');
+        control?.focus();
       });
     }
   }
-  function selectView(view:string,node?:string){
-    if(current?.id===view){close();if(node)action.current?.locate([node]);return;}
-    void perform(()=>load(space,view,node));
+  useEffect(()=>{
+    if(!intent||!editor||!access||access.canvasId!==current?.id||busy)return;
+    const frame=requestAnimationFrame(()=>{
+      if(intent==="guide")showGuide(v=>v+1);
+      else if(intent==="engineering"){toggleTools(true);access.openEngineering?.();}
+      else access.create();
+      launch(undefined);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[editor,access,current?.id,intent,busy]);
+  function selectView(view:string,node?:string,feature?:"guide"|"engineering"|"card"){
+    if(busy)return;
+    if(current?.id===view&&editor){close();if(node)action.current?.locate([node]);return;}
+    void perform(async()=>{await load(space,view,node);screen(true);launch(feature);});
   }
   useEffect(()=>{
     const follow=(evt:Event)=>{
@@ -250,33 +315,7 @@ export function Workbench({account}:{account:AccountControls}){
   if(locked)return <Lock message={error}/>;
   if(!catalog||!runtime)return <Lock message={error||"正在打开本地库…"}/>;
   const Chrome=runtime.report.bound.baseUI?.[0]==="ui.focus"?FocusHeader:Header;
-  return <WorkbenchFrame collapsed wide={false} width={236} layout={enabled("ui.custom")?layout:defaultLayout}>
-    <section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
-      <Chrome space={spaceName} open={open} editing={editing} canRead={canRead}
-        more={enabled("study.session")||editing&&(enabled("graph.generate")||enabled("ai.explain"))}
-        create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
-        <div ref={titleRef} className="canvas-title-slot"/>
-      </Chrome>
-      <div className="canvas-fullscreen-stage">
-        {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Sprout size={27}/><strong>从一张卡片开始</strong><span>双击空白处写下想法，或拖入文件</span><button onClick={()=>action.current?.create()}>新建第一张卡片</button></div>}
-        {editing&&detail&&<KnowledgeCanvas key={stamp} host={host} detail={detail} titleTarget={titleElement} collectionWorkspaceId={space}
-          onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}
-        {editing&&access&&access.canvasId===current?.id&&enabled("guide.tasks")&&<GuideTasks key={space+access.canvasId} canvas={access} store={guide}/>}
-        {!enabled("canvas.workspace")&&<div className="lc-welcome"><Blocks size={26}/><strong>画布编辑已暂停</strong>
-          <span>可从基础设置恢复，原有内容保留在本机。</span><button onClick={()=>open("settings")}>打开基础设置</button></div>}
-        {!detail&&enabled("canvas.workspace")&&<button className="lc-start" onClick={()=>open("canvases")}><PanelLeft size={16}/>新建或打开画布</button>}
-        {!panel&&!error&&!conflict&&account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
-        {!panel&&error&&<div className="lc-alert" role="alert">{error}<button aria-label="关闭提示" onClick={()=>report("")}><X size={15}/></button></div>}
-        {conflict&&<div className="lc-alert"><span>检测到不同版本，已保留当前草稿</span>
-          <button onClick={()=>void perform(async()=>{
-            const created=await repo.send({action:"newCanvas",title:conflict.title+" · 副本"});
-            await repo.send({action:"save",view:created.view!,version:created.version!,draft:{...safeDraft(conflict),title:conflict.title+" · 副本"}});
-            await load(space,created.view);
-          },false)}>草稿另存为副本</button>
-          <button onClick={()=>{if(confirm("放弃当前草稿并读取最新版本？"))void perform(()=>load(space,current?.id),false);}}>重新载入</button></div>}
-      </div>
-    </section>
-    {panel&&<Drawer key={panel} panel={panel} close={close}>
+  const tools=panel&&<Drawer key={panel+(chosen||"")} panel={panel} close={close} inline={!editor}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<div className="lc-options">
         {editing&&enabled("ai.explain")&&<button onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/>AI 解词<small>解释所选词句并预览草稿</small></button>}
@@ -290,11 +329,11 @@ export function Workbench({account}:{account:AccountControls}){
         <Explain logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!enabled("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
-      {panel==="library"&&canRead&&<LibraryPanel stars={enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")} canLocate={enabled("canvas.library")} versions={enabled("object.history")} key={chosen||"list"} current={current} initial={chosen} busy={busy}
+      {panel==="library"&&canRead&&<LibraryPanel stars={enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")} canLocate={enabled("canvas.library")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
       {panel==="canvases"&&<>
-        <label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>
-          {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
+        {editor&&<label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>
+          {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
         {enabled("canvas.library")&&<><form className="lc-create" onSubmit={e=>{e.preventDefault();run({action:addingSpace?"newSpace":"newCanvas",title:name});}}>
           <input aria-label={addingSpace?"空间名称":"画布名称"} placeholder={addingSpace?"新空间名称":"新画布名称"} value={name} maxLength={120} onChange={e=>rename(e.target.value)}/>
           <button disabled={busy} className="lc-primary"><Plus size={16}/>新建{addingSpace?"空间":"画布"}</button>
@@ -313,7 +352,7 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="settings"&&<>
         <AccountSettings available={enabled} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
         <h3><Blocks size={18}/> 工作界面</h3>
-        <button className="lc-primary" onClick={()=>enterBuilder("canvas.workspace")}>进入构建空间</button>
+        <button className="lc-primary" onClick={()=>enterBuilder("all")}>进入构建空间</button>
         <p className="lc-muted">查看模块关系，调整本机功能和接线。切换空间会保留这些设置。</p>
         <h3><Database size={18}/> 本机存储</h3><p>卡片、联图和画布保存在本机 SQLite 库。当前空间为「{spaceName}」。</p>
         {enabled("ui.custom")&&<><h4>文字大小</h4>
@@ -322,7 +361,45 @@ export function Workbench({account}:{account:AccountControls}){
         <p className="lc-muted">字体和字号在所有空间共用。</p></>}
         <div className="lc-row"><Box size={16}/>本地工作台 · Rust</div>
       </>}
-    </Drawer>}
-    {build&&<Construction data={runtime} initial={build} apply={configure} back={leaveBuilder}/>}
+    </Drawer>;
+
+  const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
+  return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")?layout:defaultLayout}>
+    {!editor?<WorkHome repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
+      collapsed={collapsed} width={width} busy={busy} enabled={enabled} account={account.device?.name}
+      resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}
+      collapse={value=>{collapse(value);localStorage.setItem("cg.local.collapsed",value?"1":"0");}}
+      selectSpace={id=>void perform(()=>load(id))} selectView={(view,feature)=>selectView(view,undefined,feature)} page={page}
+      connected={slot=>!!runtime.report.bound[slot]?.length} detail={detail} build={()=>enterBuilder("all")}>
+      {!panel&&error&&<p className="form-error" role="alert">{error}</p>}
+      {account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
+      {tools}
+    </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
+      <Chrome home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
+        more={enabled("study.session")||editing&&(enabled("graph.generate")||enabled("ai.explain"))}
+        create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
+        <div ref={titleRef} className="canvas-title-slot"/>
+      </Chrome>
+      <div className="canvas-fullscreen-stage">
+        {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>从一张卡片开始</strong><span>双击空白处写下想法，或拖入文件</span><button onClick={()=>action.current?.create()}>新建第一张卡片</button></div>}
+        {editing&&detail&&<KnowledgeCanvas key={stamp} host={host} detail={detail} titleTarget={titleElement} collectionWorkspaceId={space}
+          onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}
+        {editing&&access&&access.canvasId===current?.id&&enabled("guide.tasks")&&<GuideTasks key={space+access.canvasId} canvas={access} store={guide} requestOpen={guideOpen}/>}
+        {!enabled("canvas.workspace")&&<div className="lc-welcome"><Blocks size={26}/><strong>画布编辑已暂停</strong>
+          <span>可从基础设置恢复，原有内容保留在本机。</span><button onClick={()=>open("settings")}>打开基础设置</button></div>}
+        {!detail&&enabled("canvas.workspace")&&<button className="lc-start" onClick={()=>open("canvases")}><PanelLeft size={16}/>新建或打开画布</button>}
+        {!panel&&!error&&!conflict&&account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
+        {!panel&&error&&<div className="lc-alert" role="alert">{error}<button aria-label="关闭提示" onClick={()=>report("")}><X size={15}/></button></div>}
+        {conflict&&<div className="lc-alert"><span>检测到不同版本，已保留当前草稿</span>
+          <button onClick={()=>void perform(async()=>{
+            const created=await repo.send({action:"newCanvas",title:conflict.title+" · 副本"});
+            await repo.send({action:"save",view:created.view!,version:created.version!,draft:{...safeDraft(conflict),title:conflict.title+" · 副本"}});
+            await load(space,created.view);
+          },false)}>草稿另存为副本</button>
+          <button onClick={()=>{if(confirm("放弃当前草稿并读取最新版本？"))void perform(()=>load(space,current?.id),false);}}>重新载入</button></div>}
+      </div>
+    </section>}
+    {editor&&tools}
+    {build&&<Construction data={runtime} initial={build==="all"?"":build} apply={configure} back={leaveBuilder}/>}
   </WorkbenchFrame>;
 }

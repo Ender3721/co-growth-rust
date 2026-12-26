@@ -3,7 +3,7 @@ import {Library,PanelLeft,Plus,Settings2,Shapes} from "lucide-react";
 export type HeaderProps={
   space:string;editing:boolean;canRead:boolean;more:boolean;mobile:boolean;
   open:(page:"settings"|"canvases"|"library"|"tools")=>void;
-  create:()=>void;toggle:()=>void;children?:ReactNode;
+  home:()=>void;create:()=>void;toggle:()=>void;children?:ReactNode;
 };
 export function WorkspaceActions({editing,canRead,more,mobile,open,create,toggle}:HeaderProps){
   return <div className="lc-right">

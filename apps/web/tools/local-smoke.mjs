@@ -53,11 +53,42 @@ try{
   const headers={Authorization:"Bearer "+server.url.hash.slice(8)};
   assert.equal((await fetch(request,{headers:{...headers,Origin:"https://outside.invalid"}})).status,403);
   assert.equal((await fetch(request,{headers})).status,200);
-  await page.goto(server.url.href);await click("暂不登录，直接使用");
-  await expectCanvas();assert(!page.url().includes("unlock"));
+  const enter=async(first=false)=>{
+    await page.goto(server.url.href);
+    await page.locator(".login-brand .cg-local-brand").waitFor();
+    assert.equal(await page.locator(".login-brand img").evaluate(async img=>{await img.decode();return img.naturalWidth;}),691);
+    await click("暂不登录，直接使用");
+    await page.locator(".lc-desktop .stat-band").waitFor();
+    assert.equal(await page.locator(".dashboard-quick-column").count(),3);
+    await page.locator(".personal-activity-card .heatmap-grid").waitFor();
+    await page.locator(".personal-plans").waitFor();
+    if(first){
+      assert.equal(await page.locator("#app-sidebar .cg-local-brand").evaluate(i=>i.naturalWidth),691);
+      await click("新建计划");
+      await page.getByLabel("主要事宜").fill("本机复习计划");
+      await click("保存计划");
+      await page.locator(".plans-list").getByText("本机复习计划",{exact:true}).first().waitFor();
+      await click("最近编辑的画布");
+      await page.locator(".dashboard-quick .canvas-project-open").first().waitFor();
+      await shot("dashboard");
+      await click("设置");
+      await page.getByRole("heading",{name:"基础设置"}).first().waitFor();
+      await click("进入构建空间");await page.locator(".mm-tile").first().waitFor();
+      assert.equal(await page.locator(".run-info").count(),0);
+      await click("返回工作界面");
+      await page.getByRole("heading",{name:"基础设置"}).first().waitFor();
+      await click("首页");
+      await click("新的探索与构建");await click("随心小记");
+    }else{
+      await page.locator(".plans-list").getByText("本机复习计划",{exact:true}).first().waitFor();
+      await page.locator(".lc-resume button").first().click();
+    }
+    await expectCanvas();
+  };
+  await enter(true);assert(!page.url().includes("unlock"));
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));await shot("opened");
-  await click("新建卡片");
   await page.locator(".react-flow__node").first().waitFor();
+  assert.equal(await page.locator(".react-flow__node").count(),1,"随心小记 creates a single card as soon as the canvas is ready");
   await shot("editor");
   const textarea=page.locator('.react-flow__node [contenteditable="true"]:visible,.react-flow__node textarea:visible').last();
   await textarea.fill("第一张本地卡片");
@@ -69,6 +100,19 @@ try{
   }
   await page.locator('[data-tour="save-canvas"]').click();
   await page.locator('[data-tour="save-canvas"]:disabled',{hasText:"已保存"}).waitFor();
+  await click("返回工作台");
+  await page.locator(".lc-desktop .metric").filter({hasText:"卡片"}).getByText("1",{exact:true}).waitFor();
+  await click("收起侧栏");await click("展开侧栏");
+  await page.getByLabel("搜索当前空间").fill("第一张");
+  await page.locator(".library-search-results button").filter({hasText:"第一张本地卡片"}).first().click();
+  await page.locator(".lc-detail-title h3").filter({hasText:"第一张本地卡片"}).waitFor();
+  await click("首页");await click("构建空间");
+  await page.locator(".mm-tile").first().waitFor();
+  assert.equal(await page.locator(".run-info").count(),0);
+  assert.equal(await page.locator(".run-header .cg-local-brand").count(),1);
+  await click("返回工作界面");
+  await page.locator(".lc-resume button").first().click();
+  await expectCanvas();
   await click("对象库");
   await page.locator(".lc-library .lc-main").first().click();
   await page.getByText("第一张本地卡片",{exact:true}).first().waitFor();
@@ -182,6 +226,7 @@ try{
     return target&&board&&target.x>board.left&&target.right<board.right&&target.y>board.top&&target.bottom<board.bottom;
   });
   await shot("builder");
+  await module("canvas.workspace");
   const originalTransform=await page.locator('.lc-shell .react-flow__viewport').first().evaluate(el=>el.style.transform);
   await page.locator(".run-info .run-row",{hasText:"精简工作栏"}).getByText("换用").click();
   await apply();
@@ -233,7 +278,7 @@ try{
   console.log("PASS real runtime, references, dependency closure and list recovery, shared device configuration, separate libraries, guide persistence, generation, study, model switch and field consent");
   await stop(server.child);
   server=await run();
-  await page.goto(server.url.href);await click("暂不登录，直接使用");await expectCanvas();
+  await enter();
   await page.locator(".react-flow__node",{hasText:"第一张本地卡片"}).first().waitFor();
   await page.setViewportSize({width:390,height:840});
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));

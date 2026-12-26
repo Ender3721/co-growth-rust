@@ -1,5 +1,5 @@
 import {useState,type Ref,type PointerEvent as Gesture} from "react";
-import {Background,ReactFlow,SelectionMode,ViewportPortal,
+import {Background,ReactFlow,SelectionMode,ViewportPortal,useViewport,
   type ReactFlowProps,type Node,type Edge,type XYPosition,type Viewport} from "@xyflow/react";
 import {ChevronDown,ChevronRight,GripHorizontal} from "lucide-react";
 import {GroupResizeHandles,useGroupGesture} from "./GroupTransform";
@@ -76,6 +76,10 @@ export type EnvelopeProps={
 export function CanvasEnvelope({title,members,folded,className="",onSelect,onPreview,onMove,onFold,
   range,active,onCancel}:EnvelopeProps) {
   const start=useGroupGesture(JSON.stringify([title,folded,members.map(m=>m.id)]));
+  // Resize handles stay screen-sized while zooming. Keep both controls
+  // outside their hit area even when fitting a large scene on a tiny screen.
+  const {zoom}=useViewport();
+  const inset=range&&!folded?Math.max(10,14/zoom):10;
   if(!members.length)return null;
   const rect=bounds(members);
   function begin(event:Gesture<HTMLButtonElement>,op:"move"|Corner="move"){
@@ -99,11 +103,11 @@ export function CanvasEnvelope({title,members,folded,className="",onSelect,onPre
           key={edge} className={"cg-frame-side nodrag nopan "+edge} onPointerDown={e=>begin(e)}/>)}
         <GroupResizeHandles start={begin} label={corner=>"缩放整个组 · "+title+" "+corner}/>
       </>}
-      <button className="cg-grip nodrag nopan" type="button" title={"拖动包络 · "+title} onPointerDown={e=>begin(e)}
+      <button className="cg-grip nodrag nopan" type="button" style={{left:inset,maxWidth:`calc(100% - ${2*inset+36}px)`}} title={"拖动包络 · "+title} onPointerDown={e=>begin(e)}
         onDoubleClick={()=>onFold?.(!folded)} onClick={e=>{if(e.detail===0)onSelect?.(members.map(m=>m.id));}}>
         <GripHorizontal size={15}/><span>{title}</span><small>{members.length}</small>
       </button>
-      {onFold&&<button type="button" className="cg-fold nodrag nopan" title={(folded?"展开":"折叠")+"包络 · "+title}
+      {onFold&&<button type="button" className="cg-fold nodrag nopan" style={{right:inset}} title={(folded?"展开":"折叠")+"包络 · "+title}
         aria-expanded={!folded} onClick={()=>onFold(!folded)}>{folded?<ChevronRight size={16}/>:<ChevronDown size={16}/>}</button>}
     </div>
   </ViewportPortal>;

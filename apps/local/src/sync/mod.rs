@@ -61,6 +61,11 @@ async fn local<T: Send + 'static>(
     .await
     .map_err(|_| Error::Storage)?
 }
+fn prioritize(pulls: impl Iterator<Item = (Entry, bool)>) -> impl Iterator<Item = (Entry, bool)> {
+    let (writes, others): (Vec<_>, Vec<_>) = pulls.partition(|(_, conflict)| *conflict);
+    writes.into_iter().chain(others)
+}
+
 async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
     let enabled = local(a, |db| {
         let s = Store::authorized(db, "personal")?;
@@ -173,7 +178,15 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
         Ok(need)
     })
     .await?;
-    for item in pull {
+    // One linked edit advances multiple server views. Resolve acknowledgements
+    // and rejected writes before importing their clean siblings. Otherwise a
+    // sibling that sorts first by UUID still sees an unconfirmed local edit
+    // and must skip its download. Preserve manifest order within each group.
+    let pulls = pull.into_iter().map(|item| {
+        let conflict = conflicts.contains(&(item.kind.clone(), item.id.clone()));
+        (item, conflict)
+    });
+    for (item, conflict) in prioritize(pulls) {
         let body = json!({"kind":item.kind,"id":item.id});
         let data =
             match cloud::request(client, Some(d), Method::POST, "/sync/read", Some(&body)).await {
@@ -203,7 +216,6 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
         if incoming.entry.id != item.id || incoming.entry.kind != item.kind {
             return Err(Error::Invalid);
         }
-        let conflict = conflicts.contains(&(item.kind, item.id));
         match local(a, move |db| import::apply(db, incoming, conflict)).await {
             Ok(import::Imported::Applied) => result.downloaded += 1,
             Ok(import::Imported::Copy(id)) => {

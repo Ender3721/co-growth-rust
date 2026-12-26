@@ -2275,20 +2275,23 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     locate:ids=>locateNode(ids.filter(k=>canvasNodesById.has(k))),
     select:ids=>canvasSelection.replace(ids.filter(k=>canvasNodesById.has(k))),
     create:()=>{if(canEdit && !growth.active) createAtViewportCenter(false);},
+    openEngineering:()=>{if(enabled("canvas.engineering")){flushPendingEditors();fastMode.setEnabled(false);setLearningGuideOpen(false);setEngineeringOpen(true);}},
     cards:()=>latestCanvasStateRef.current.nodes.filter(n=>!objectOf(n)).map(({id,title})=>({id,title}))
   }));
   const registerAccess=host?.register;
+  // Expose the canvas only after viewport-dependent actions can run.
+  const [flowReady,setFlowReady]=useState(false);
   useEffect(()=>{
-    if(!registerAccess) return;
+    if(!registerAccess||!flowReady) return;
     let active=true;
     registerAccess({
       canvasId:detail.canvas.id,
       selection:()=>active?access().selection():[],viewport:()=>active?access().viewport():undefined,
       select:ids=>{if(active)access().select(ids);},locate:ids=>{if(active)access().locate(ids);},
-      create:()=>{if(active)access().create();},cards:()=>active?access().cards():[]
+      create:()=>{if(active)access().create();},openEngineering:()=>{if(active)access().openEngineering?.();},cards:()=>active?access().cards():[]
     });
     return ()=>{active=false;registerAccess(null);};
-  },[registerAccess,access,detail.canvas.id]);
+  },[registerAccess,access,detail.canvas.id,flowReady]);
   const activeEnvelope=useMemo(()=>{
     if(!canEdit||growth.active||editingBodyNodeId||interactionMode!=="select"||selectedNodeIds.length<2)return;
     const group=connectedGroups.byNode.get(selectedNodeIds[0]);
@@ -2750,6 +2753,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         onEdgeContextMenu={canEdit && !growth.active ? canvasMenu.bindings.edge : undefined}
         onInit={(instance) => {
           flowInstanceRef.current = instance;
+          setFlowReady(true);
           canvasSurfaceRef.current?.style.setProperty("--canvas-hit-padding",`${20/instance.getZoom()}px`);
         }}
         onMoveStart={() => canvasSurfaceRef.current?.setAttribute("data-viewport-moving", "")}

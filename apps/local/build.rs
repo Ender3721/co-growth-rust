@@ -38,4 +38,42 @@ fn main() {
     source.push_str("_ => None, } }\n");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("assets.rs"), source).unwrap();
+    if env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {
+        windows_resources(out);
+    }
+}
+
+fn windows_resources(out: PathBuf) {
+    println!("cargo:rerun-if-changed=co-growth.ico");
+    println!("cargo:rerun-if-changed=co-growth.rc");
+    println!("cargo:rerun-if-env-changed=RC");
+    let compiler = env::var_os("RC")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let kits = PathBuf::from(env::var_os("ProgramFiles(x86)")?).join("Windows Kits/10/bin");
+            fs::read_dir(kits)
+                .ok()?
+                .flatten()
+                .map(|entry| entry.path().join("x64/rc.exe"))
+                .filter(|path| path.is_file())
+                .max()
+        })
+        .unwrap_or_else(|| PathBuf::from("rc.exe"));
+    let res = out.join("co-growth.res");
+    let version = env!("CARGO_PKG_VERSION");
+    let status = std::process::Command::new(compiler)
+        .args(["/nologo", "/d"])
+        .arg(format!("APP_VERSION={version}"))
+        .arg("/d")
+        .arg(format!("FILE_VERSION={},0", version.replace('.', ",")))
+        .arg("/fo")
+        .arg(&res)
+        .arg("co-growth.rc")
+        .status()
+        .expect("Install Windows SDK or set RC to the path to rc.exe");
+    assert!(
+        status.success(),
+        "Failed to compile Windows application resources"
+    );
+    println!("cargo:rustc-link-arg-bin=co-growth-local={}", res.display());
 }

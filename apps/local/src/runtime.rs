@@ -44,11 +44,71 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
         "ATTACH DATABASE ?1 AS module_host",
         [file.to_str().ok_or(Error::Storage)?],
     )?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS module_host.runtime_settings(
-      scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
-    );
-    INSERT OR IGNORE INTO module_host.runtime_settings(scope,revision,current,previous)
-      SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
+    // Keep the 0.2.0 row usable by the previous binary. Import it once so
+    // switching profiles or restarting cannot re-enable a removed module.
+    let tx = db.unchecked_transaction()?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS module_host.runtime_settings(
+        scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
+      );
+      CREATE TABLE IF NOT EXISTS module_host.runtime_settings_v2(
+        scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
+      );")?;
+    let schema: u32 = tx.query_row("PRAGMA module_host.user_version", [], |r| r.get(0))?;
+    if schema == 0 {
+        tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v2
+            SELECT * FROM module_host.runtime_settings WHERE scope='@device';
+            INSERT OR IGNORE INTO module_host.runtime_settings_v2
+            SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
+        let defaults = catalog().defaults();
+        let mut saved = read(&tx, DEVICE, defaults.clone())?;
+        if saved.version > 0 {
+            for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
+                for name in [
+                    "home.start",
+                    "home.timeline",
+                    "home.activity",
+                    "plans.local",
+                    "plans.ui",
+                ] {
+                    c.installed.entry(name.into()).or_insert(true);
+                }
+                for slot in [
+                    "startCanvas",
+                    "startStars",
+                    "startObjects",
+                    "timelineReader",
+                    "activityDays",
+                    "planData",
+                    "planOwner",
+                    "planEditor",
+                ] {
+                    let providers = &defaults.links[slot];
+                    if providers.iter().all(|id| c.installed.contains_key(id)) {
+                        c.links
+                            .entry(slot.into())
+                            .or_insert_with(|| providers.clone());
+                    }
+                }
+                catalog().resolve(c).map_err(Error::Rule)?;
+            }
+            tx.execute(
+                "UPDATE module_host.runtime_settings_v2 SET current=?1,previous=?2 WHERE scope=?3",
+                params![
+                    serde_json::to_string(&saved.current)?,
+                    saved
+                        .previous
+                        .as_ref()
+                        .map(serde_json::to_string)
+                        .transpose()?,
+                    DEVICE
+                ],
+            )?;
+        }
+        tx.execute_batch("PRAGMA module_host.user_version=1")?;
+    } else if schema > 1 {
+        return Err(Error::Conflict);
+    }
+    tx.commit()?;
     Ok(())
 }
 fn table(db: &Connection) -> Result<&'static str> {
@@ -58,7 +118,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings"
+        "module_host.runtime_settings_v2"
     } else {
         "main.runtime_settings"
     })

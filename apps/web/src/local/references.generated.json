@@ -132,6 +132,18 @@
     "line": 3
   },
   {
+    "from": "home.timeline",
+    "to": "card.content",
+    "file": "apps/local/src/activity.rs",
+    "line": 3
+  },
+  {
+    "from": "home.timeline",
+    "to": "space.access",
+    "file": "apps/local/src/activity.rs",
+    "line": 3
+  },
+  {
     "from": "identity",
     "to": "card.content",
     "file": "apps/local/src/http.rs",
@@ -208,6 +220,24 @@
     "to": "space.access",
     "file": "apps/local/src/reuse.rs",
     "line": 1
+  },
+  {
+    "from": "plans.local",
+    "to": "card.content",
+    "file": "apps/local/src/plans.rs",
+    "line": 3
+  },
+  {
+    "from": "plans.local",
+    "to": "device.login",
+    "file": "apps/local/src/plans.rs",
+    "line": 3
+  },
+  {
+    "from": "plans.local",
+    "to": "space.access",
+    "file": "apps/local/src/plans.rs",
+    "line": 3
   },
   {
     "from": "source.manual",

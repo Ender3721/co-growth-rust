@@ -1,0 +1,107 @@
+import { t, useUiLanguage } from "./i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CalendarDays, Check, ClipboardList, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { api } from "./api";
+import "./personalPlans.css";
+
+type Plan = { id: string; title: string; notes: string; due_date: string | null; priority: "normal" | "important"; completed: boolean; version: number };
+type Draft = Pick<Plan, "title" | "notes" | "due_date" | "priority" | "completed">;
+const emptyDraft = (): Draft => ({ title: "", notes: "", due_date: null, priority: "normal", completed: false });
+const fields = (plan: Plan): Draft => ({ title: plan.title, notes: plan.notes, due_date: plan.due_date, priority: plan.priority, completed: plan.completed });
+// Older Android WebViews support AbortController but not AbortSignal.timeout.
+async function planRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 12000);
+  try { return await api<T>(path, { ...options, signal: controller.signal }); }
+  finally { window.clearTimeout(timer); }
+}
+function message(error: unknown) {
+  const value = error instanceof Error ? error.message : "";
+  if ((error as {status?:number})?.status===409 || value === "plan_version_conflict") return t("这条计划已更新或删除，列表已刷新。请保留草稿，重新打开最新计划后再修改。");
+
+  if ((error as { status?: number })?.status === 401) return t("登录已过期，请重新登录后查看计划。");
+  if ((error as { status?: number })?.status === 403) return t("请双击 Co-Growth.exe 重新打开本地版。");
+  if (value === "api_unreachable") return t("请检查本地版是否仍在运行。");
+  if (value === "request_timeout") return t("读取或保存计划超时，请重试。");
+  if (value === "offline_read_only") return t("当前为离线只读，连接电脑后可编辑计划。");
+  return t("未能读取或保存计划，请重试。");
+}
+export function PersonalPlans({ space, offline = false, onUnauthorized }: { space:string; offline?: boolean; onUnauthorized?: () => void }) {
+  const root="/spaces/"+encodeURIComponent(space);
+  useUiLanguage();
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [editor, setEditor] = useState<Plan | "new" | null>(null);
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [filter, setFilter] = useState<"pending" | "completed" | "all">("pending");
+  const [deleting, setDeleting] = useState("");
+  const lock = useRef(false);
+  const serial = useRef(0);
+  const unauthorized = useRef(onUnauthorized);
+  unauthorized.current = onUnauthorized;
+  const report = useCallback((failure: unknown) => {
+    if ((failure as { status?: number })?.status === 401) { setPlans([]); setLoaded(false); unauthorized.current?.(); }
+    setError(message(failure));
+  }, []);
+  const load = useCallback(async (preserveError = false) => {
+    if (offline || lock.current) return;
+    const revision = ++serial.current;
+    setLoading(true);
+    try {
+      const data = await planRequest<{ plans: Plan[] }>(root+"/plans");
+      if (revision === serial.current) { setPlans(data.plans); setLoaded(true); if (!preserveError) setError(""); }
+    } catch (failure) { if (revision === serial.current) report(failure); }
+    finally { if (revision === serial.current) setLoading(false); }
+  }, [offline, report, root]);
+  useEffect(() => {
+    void load();
+    const refresh = () => { if (document.visibilityState === "visible") void load(); };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { ++serial.current; window.removeEventListener("focus", refresh); window.removeEventListener("online", refresh); document.removeEventListener("visibilitychange", refresh); };
+  }, [load]);
+  function open(plan: Plan | "new") { setEditor(plan); setDraft(plan === "new" ? emptyDraft() : fields(plan)); setError(""); setDeleting(""); }
+  async function mutate(path: string, method: string, body?: unknown, closeEditor = false) {
+    if (offline || lock.current) return;
+    lock.current = true; ++serial.current; setBusy(true); setLoading(false); setError("");
+    let success = false;
+    try {
+      const result = await planRequest<{ plan?: Plan }>(root+path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+      if (result.plan) setPlans(items => [result.plan!, ...items.filter(item => item.id !== result.plan!.id)]);
+      else setPlans(items => items.filter(item => !path.startsWith("/plans/" + item.id + "?")));
+      setDeleting(""); if (closeEditor) setEditor(null); success = true;
+    } catch (failure) { report(failure); }
+    finally { lock.current = false; setBusy(false); }
+    // Reload after failures too: another device may have changed or deleted the item.
+    await load(!success);
+    return success;
+  }
+  const pending = plans.filter(plan => !plan.completed).length;
+  const today = new Date();
+  const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+  const visible = plans.filter(plan => filter === "all" || plan.completed === (filter === "completed")).sort((a, b) => Number(a.completed) - Number(b.completed) || Number(b.priority === "important") - Number(a.priority === "important") || (a.due_date || "9999").localeCompare(b.due_date || "9999"));
+  return <section className="personal-plans" aria-label={t("未来计划")}>
+    <header className="plans-heading"><div><span>PERSONAL PLANS</span><h2>{t("未来计划")}</h2><small className="lc-plan-scope">当前空间 · 仅存本机</small></div><ClipboardList size={23} /></header>
+    <div className="plans-toolbar"><span>{loaded ? <><strong>{pending}</strong> {t("项待办 ·")}{plans.length - pending} {t("项已完成")}</> : t("安排接下来要做的事")}</span><button className="plans-add" disabled={offline || busy} onClick={() => open("new")}><Plus size={16} />{t("新建计划")}</button></div>
+    {offline && <p className="plans-hint" role="status">{t("连接电脑后可查看最新计划及编辑；此处仅保留本次打开时已加载的内容。")}</p>}
+    {error && <div className="plans-error" role="alert">{error}<button disabled={offline || busy || loading} onClick={() => { setError(""); void load(); }}>{t("重试")}</button></div>}
+    {editor && <form className="plans-form" onSubmit={event => { event.preventDefault(); if (!draft.title.trim()) return; void mutate(editor === "new" ? "/plans" : "/plans/" + editor.id, editor === "new" ? "POST" : "PUT", editor === "new" ? draft : { ...draft, version: editor.version }, true); }}>
+      <div className="plans-form-heading"><strong>{editor === "new" ? t("新建计划") : t("编辑计划")}</strong><button type="button" aria-label={t("关闭计划编辑")} disabled={busy} onClick={() => setEditor(null)}><X size={18} /></button></div>
+      <label>{t("主要事宜")}<input autoFocus required maxLength={200} value={draft.title} disabled={busy || offline} onChange={event => setDraft({ ...draft, title: event.target.value })} placeholder={t("例如：完成项目方案初稿")} /></label>
+      <div className="plans-fields"><label>{t("截止日期")}<input type="date" min="1000-01-01" max="9999-12-31" value={draft.due_date || ""} disabled={busy || offline} onChange={event => setDraft({ ...draft, due_date: event.target.value || null })} /></label><label>{t("重要程度")}<select value={draft.priority} disabled={busy || offline} onChange={event => setDraft({ ...draft, priority: event.target.value as Draft["priority"] })}><option value="normal">{t("普通")}</option><option value="important">{t("重要")}</option></select></label></div>
+      <label>{t("备注")}<textarea rows={2} maxLength={2000} value={draft.notes} disabled={busy || offline} onChange={event => setDraft({ ...draft, notes: event.target.value })} placeholder={t("记录关键步骤或补充说明（选填）")} /></label>
+      <div className="plans-form-actions"><button type="button" disabled={busy} onClick={() => setEditor(null)}>{t("取消")}</button><button className="plans-add" disabled={busy || offline || !draft.title.trim()} type="submit"><Check size={16} />{busy ? t("保存中…") : t("保存计划")}</button></div>
+    </form>}
+    <div className="plans-filters" aria-label={t("筛选计划")}>{([["pending", t("待办")], ["completed", t("已完成")], ["all", t("全部")]] as const).map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}<button className="plans-refresh" aria-label={t("刷新计划")} disabled={offline || busy || loading} onClick={() => { setError(""); void load(); }}><RefreshCw size={15} /></button></div>
+    {loading && !loaded ? <p className="plans-empty" role="status">{t("正在加载计划…")}</p> : !visible.length ? <div className="plans-empty"><ClipboardList size={28} /><strong>{offline && !loaded ? t("联网后查看未来计划") : !loaded && error ? t("计划暂不可用") : filter === "completed" ? t("还没有已完成的计划") : filter === "pending" && plans.length ? t("待办已全部完成") : t("从一件重要的事开始")}</strong><span>{t("计划在个人账号下保存，电脑与安卓共用。")}</span></div> : <ul className="plans-list">{visible.map(plan => <li key={plan.id} className={plan.completed ? "is-completed" : ""}>
+      <input className="plans-check" type="checkbox" checked={plan.completed} disabled={busy || offline} aria-label={(plan.completed ? t("恢复待办：") : t("完成计划：")) + plan.title} onChange={() => void mutate("/plans/" + plan.id, "PUT", { ...fields(plan), completed: !plan.completed, version: plan.version })} />
+      <div className="plans-copy"><strong>{plan.title}</strong><div className="plans-meta">{plan.priority === "important" && <span className="plans-important">{t("重要")}</span>}{plan.due_date && <span className={!plan.completed && plan.due_date < day ? "plans-overdue" : ""}><CalendarDays size={13} />{plan.due_date}{!plan.completed && plan.due_date < day ? t(" · 已逾期") : ""}</span>}</div>{plan.notes && <p>{plan.notes}</p>}
+      {deleting === plan.id && <div className="plans-delete-confirm"><span>{t("删除这条计划？")}</span><button disabled={busy || offline} onClick={() => void mutate("/plans/" + plan.id + "?version=" + plan.version, "DELETE")}>{t("确认删除")}</button><button disabled={busy} onClick={() => setDeleting("")}>{t("取消")}</button></div>}</div>
+      <div className="plans-row-actions"><button disabled={busy || offline} aria-label={t("编辑计划：") + plan.title} onClick={() => open(plan)}><Pencil size={16} /></button><button disabled={busy || offline} aria-label={t("删除计划：") + plan.title} onClick={() => setDeleting(plan.id)}><Trash2 size={16} /></button></div>
+    </li>)}</ul>}
+  </section>;
+}
