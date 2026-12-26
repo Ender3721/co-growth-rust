@@ -108,9 +108,9 @@ export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,p
           <UI.Note as="p">{item.kind==="graph"?t("结构联动"):item.kind==="canvas"?t("组织联动"):t("内容联动")}
             {" · "}{item.linked?t("已开启"):t("已独立")} · {t("{0} 个位置",item.locations)}</UI.Note>
           <div className="space-operations">
-            {reuse&&<UI.Button disabled={busy} type="button" onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:false})}>
+            {reuse&&links&&<UI.Button disabled={busy} type="button" onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:false})}>
               {item.kind==="canvas"?t("新建画布位置"):item.linked?t("放到当前画布"):t("放置独立副本")}</UI.Button>}
-            {reuse&&item.linked&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:true})}>{t("派生副本")}</UI.Button>}
+            {reuse&&(!links||item.linked)&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"place",view:canvasId,version:0,object:item.id,independent:true})}>{t("派生副本")}</UI.Button>}
             {links&&<UI.Button type="button" disabled={busy} onClick={()=>void run({action:"preview",request:{object:item.id,mode:"link"}})}>{t("查看并联动")}</UI.Button>}
             {links&&item.linked&&item.locations>0&&<UI.Button disabled={busy} type="button" onClick={()=>void run({action:"preview",request:{object:item.id,mode:"all"}})}>{t("关闭全部联动")}</UI.Button>}
             {versions&&<UI.Button type="button" disabled={busy} onClick={()=>history?show(undefined):void run({action:"history",object:item.id})}>{t("历史版本")}</UI.Button>}
