@@ -32,15 +32,26 @@ export async function readCanvasChanges(id: string, signal: AbortSignal, base?: 
   return result.status === 304 ? result : { status: 200 as const, data: await restoreReply(id, signal, result.data, base) };
 }
 
+// Keep a legacy omission when the saved edge omitted direction too. Undoing
+// a confirmed undirected edit still has to send the directed default.
+export function canvasRequestEdges(base: CanvasDetail, draft: CanvasDraft,
+  existing = new Map(base.edges.map(edge => [edge.id,edge]))) {
+  return draft.edges.map(edge => {
+    if (edge.directed !== undefined) return edge;
+    const prior = existing.get(edge.id);
+    return prior && prior.directed === undefined ? edge : withRelationDirection(edge);
+  });
+}
+
 export async function writeCanvasChanges(base: CanvasDetail, draft: CanvasDraft, signal: AbortSignal) {
   const id = base.canvas.id, path = `/canvases/${encodeURIComponent(id)}`;
-  const graph = { nodes: draft.nodes, edges: draft.edges.map(withRelationDirection) };
+  const edges = new Map(base.edges.map(edge => [edge.id, edge]));
+  const graph = { nodes: draft.nodes, edges: canvasRequestEdges(base, draft, edges) };
   const common = { title: draft.title, version: base.canvas.version };
   const revision = deltaBase(base);
   let body;
   if (revision) {
     const nodes = new Map(base.nodes.map(node => [node.id, node]));
-    const edges = new Map(base.edges.map(edge => [edge.id, edge]));
     const delta = makeCanvasDelta(revision, graph, node => {
       const old = nodes.get(node.id);
       if (old === node) return "node";

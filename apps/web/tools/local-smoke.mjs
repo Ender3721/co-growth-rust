@@ -57,10 +57,14 @@ try{
   await click("新建卡片");
   await page.locator(".react-flow__node").first().waitFor();
   await shot("editor");
-  console.log("editors",await page.locator(".react-flow__node").first().locator('textarea,input,[contenteditable="true"]').evaluateAll(rows=>rows.map(n=>[n.tagName,n.className,n.getAttribute("placeholder")])));
   const textarea=page.locator('.react-flow__node [contenteditable="true"]:visible,.react-flow__node textarea:visible').last();
   await textarea.fill("第一张本地卡片");
-  await page.locator(".react-flow__pane").click({position:{x:330,y:330}});
+  const title=page.locator(".react-flow__node input.node-title-input").first();
+  for(const next of ["临时标题","第一张本地卡片"]){
+    await title.fill(next);
+    await page.locator(".react-flow__pane").click({position:{x:330,y:330}});
+    assert.equal(await title.inputValue(),next,"switching to rich editing preserves the selected title");
+  }
   await page.locator('[data-tour="save-canvas"]').click();
   await page.locator('[data-tour="save-canvas"]:disabled',{hasText:"已保存"}).waitFor();
   await click("对象库");

@@ -16,7 +16,7 @@ import { CanvasObjectTransform } from "./CanvasObjectTransform";
 import { CanvasObjectStyleControls } from "./CanvasObjectStyleControls";
 import { CanvasLayerToolbar } from "./CanvasLayerToolbar";
 import { appendCanvasNodes, canvasLayer, type LayerAction } from "./canvasLayers";
-import { viewportNode } from "./CanvasViewportNode";
+import { useCanvasDraftActivity, viewportNode } from "./CanvasViewportNode";
 import { CanvasViewportRecorder, useCanvasViewportMemory } from "./canvasViewportMemory";
 import { useCanvasNotice } from "./useCanvasNotice";
 import { CanvasImageTextContext } from "./CanvasImageTextContext";
@@ -287,8 +287,6 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const shortcuts = useShortcutBindings();
   const additiveSelectionHeld = useKeyPress(["Control", "Meta"]);
   const initiallyHasNodes = useMemo(() => detail.nodes.length > 0, [detail.canvas.id]);
-  const [openingNodes] = useState(() => onFirstPaint && detail.nodes.length > 1
-    ? new Set(detail.nodes.map(node => node.id)) : undefined);
   const narrowGuest = Boolean((guest || host?.compact) && window.matchMedia("(max-width:640px)").matches);
   const viewportMemory = useCanvasViewportMemory(narrowGuest ? detail.canvas.id + "-narrow" : detail.canvas.id, CANVAS_MIN_ZOOM, 1.8);
   const [canvasTitle, setCanvasTitle] = useState(detail.canvas.title);
@@ -1696,6 +1694,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   }, [canEdit, directoryIsExpanded]);
 
   const visibleCanvasNodes = useMemo(() => canvasNodes.filter((node) => visibleNodeIds.has(node.id)), [canvasNodes, visibleNodeIds]);
+  // The opening placeholder lasts until the first paint. Only the viewport
+  // policy can defer off-screen editors once the canvas is interactive.
+  const virtualize = visibleCanvasNodes.length >= 100;
+  const deferFirstDetail = Boolean(onFirstPaint && !virtualize && visibleCanvasNodes.length > 1);
 
   // Build text ports from the same edges that use them, including imported edges
   // whose explanation nodes do not have a parentNodeId.
@@ -1795,8 +1797,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       position: resizing ? { x: resizing.bounds.x, y: resizing.bounds.y } : !canEdit && readOnlyGroupPositions[item.id] || { x: Number(shown.x), y: Number(shown.y) },
       data: {
         node: displayNode,
-        virtualize: visibleCanvasNodes.length >= 100,
-        deferFirstDetail: openingNodes?.has(item.id),
+        virtualize, deferFirstDetail,
         foldedGroup,
         onRestoreConcise: restoreConcise,
         onUpdateConcise: updateConcise,
@@ -1868,7 +1869,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     });
     flowNodeCacheRef.current = new Map(nextNodes.map(node => [node.id, node]));
     return nextNodes;
-  }, [growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
+  }, [virtualize, deferFirstDetail, growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
 
   const conciseCandidates = useMemo(()=>new Map(conciseChildren(canvasNodes,canvasEdges,selectedNodeIds).map(({node,source})=>[node.id,source.id])),[canvasNodes,canvasEdges,selectedNodeIds]);
   const deleteEdges = useCallback((deletedEdges: Pick<Edge,"id">[]) => {
@@ -2935,6 +2936,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
   const selectedText = textSelection?.text ?? "";
   const selectionAnchorY = textSelection?.anchorY;
   const [question, setQuestion] = useState("");
+  const markDraft = useCanvasDraftActivity();
   const [questionQuote, setQuestionQuote] = useState("");
   const questionExcerpt = textSelection?.fullText || questionQuote;
   const questionPrompt = questionExcerpt ? t("对此卡片中划选部分提问") : t("向这张卡继续提问");
@@ -3264,7 +3266,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
     setAsking(true);
     try {
       if (await onAsk(node.id, question, pictures.images, questionExcerpt)) {
-        setQuestion(""); setQuestionQuote(""); pictures.clear();
+        setQuestion(""); markDraft(false); setQuestionQuote(""); pictures.clear();
         if (questionExcerpt && actionPanel === "question") setActionPanel(null);
         clearCanvasTextSelection(cardRef.current, true);
       }
@@ -3316,7 +3318,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         {questionQuote && <div className="node-question-quote"><span title={questionQuote}>{questionQuote}</span>
           <button type="button" aria-label={t("移除引用")} title={t("移除引用")} disabled={busy} onClick={() => pinQuestionQuote("")}>×</button></div>}
         <div className="node-qa nodrag">
-          <input value={question} ref={inDialog ? dialogQuestionInput : undefined} disabled={!canUseAi || busy} onPaste={pictures.onPaste} onChange={(event) => setQuestion(event.target.value)} placeholder={questionPrompt} aria-label={questionPrompt} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void submitQuestion(); } }} />
+          <input value={question} ref={inDialog ? dialogQuestionInput : undefined} disabled={!canUseAi || busy} onPaste={pictures.onPaste} onChange={event => { setQuestion(event.target.value); markDraft(Boolean(event.target.value)); }} placeholder={questionPrompt} aria-label={questionPrompt} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void submitQuestion(); } }} />
           <button title={questionExcerpt ? questionPrompt : t("提问")} aria-label={questionExcerpt ? questionPrompt : t("提问")} onClick={() => void submitQuestion()} disabled={!canUseAi || (!questionExcerpt && !question.trim() && !pictures.images.length) || pictures.busy || busy || generating}><MessageCircleQuestion size={15} /></button>
         </div><ChatImageInput compact showPicker={false} composer={pictures} disabled={!canUseAi || busy} /></div>;
   const mediaEditor = <div className="media-adder attachment-adder nodrag nopan nowheel" onPointerDown={event => event.stopPropagation()}>

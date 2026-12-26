@@ -35,6 +35,7 @@ type Props = {
   onPasteImages: (event: ClipboardEvent) => boolean;
   modeControl?: ReactNode;
   floatingToolbarOwner?: string;
+  initialSelection?: () => { text: string; anchor: number; head: number } | undefined;
 };
 export const RichMarkdownEditor = forwardRef<RichMarkdownHandle, Props>(function RichMarkdownEditor(props, ref) {
   const host = useRef<HTMLDivElement>(null), editor = useRef<EditorView | null>(null), latest = useRef(props);
@@ -70,7 +71,15 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownHandle, Props>(function
   useLayoutEffect(() => {
     const doc = parseRichMarkdown(latest.current.value);
     lastValue.current = latest.current.value;
-    const state = EditorState.create({ doc, plugins: [history(), inputRules({ rules: [
+    const range = latest.current.initialSelection?.();
+    const block = doc.firstChild;
+    // Native offsets map directly only to a single text-only block. The
+    // ProseMirror document adds one opening token before its first character.
+    const selection = range && doc.childCount === 1 && block?.isTextblock
+      && block.textContent === range.text && block.content.size === range.text.length
+      && [range.anchor, range.head].every(p => Number.isInteger(p) && p >= 0 && p <= range.text.length)
+      ? TextSelection.create(doc, range.anchor + 1, range.head + 1) : undefined;
+    const state = EditorState.create({ doc, selection, plugins: [history(), inputRules({ rules: [
       ...[[/\*\*([^*]+)\*\*$/, "strong"], [/~~([^~]+)~~$/, "strike"], [/`([^`]+)`$/, "code"]].map(([pattern, name]) => new InputRule(pattern as RegExp, (state, match, start, end) =>
         state.tr.insertText(match[1], start, end).addMark(start, start + match[1].length, schema.marks[name as string].create()).removeStoredMark(schema.marks[name as string]))),
       textblockTypeInputRule(/^(#{1,6})\s$/, schema.nodes.heading, match => ({ level: match[1].length })),

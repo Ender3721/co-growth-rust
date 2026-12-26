@@ -26,10 +26,21 @@ export function CanvasFormattedTitle({node, onUpdate, children, active, onBegin,
   const title = node.title;
   // Existing cards can store Markdown even when the user entered only plain text.
   const displayMarkdown = useMemo(() => markdown && title.trim() && markdown !== plainTitleMarkdown(title) ? markdown : undefined, [markdown, title]);
+  // Focus can still change the native selection before React replaces the
+  // input. Read the final range when the rich editor takes over.
+  const previousInput = useRef<HTMLInputElement | null>(null);
+  const readSelection = () => {
+    const input = previousInput.current;
+    if (!input || input.value !== title || displayMarkdown || active !== undefined) return;
+    const {selectionStart:start, selectionEnd:end, selectionDirection} = input;
+    if (start === null || end === null) return;
+    const backward = selectionDirection === "backward";
+    return {text: title, anchor: backward ? end : start, head: backward ? start : end};
+  };
   const owner = `title-${node.id}`;
   const finish = () => { setEditing(false); onEnd?.(); };
   useEffect(() => {
-    if (!editing || active !== undefined) return;
+    if (!editing || active !== undefined) { previousInput.current = null; return; }
     const outside = (event: Event) => {
       const target = event.target;
       if (target instanceof Element && !root.current?.contains(target) && target.closest("[data-rich-toolbar-owner]")?.getAttribute("data-rich-toolbar-owner") !== owner) setEditing(false);
@@ -44,12 +55,17 @@ export function CanvasFormattedTitle({node, onUpdate, children, active, onBegin,
   };
   if (!onUpdate && !displayMarkdown) return <>{children}</>;
   return <div ref={root} className="canvas-title-format nodrag nopan"
-    onFocusCapture={event => { if (event.target instanceof HTMLInputElement && active === undefined) begin(); }}
+    onFocusCapture={event => {
+      if (!editing && event.target instanceof HTMLInputElement && active === undefined) {
+        previousInput.current = event.target;
+        begin();
+      }
+    }}
     onKeyDownCapture={event => {
       if (!editing || event.nativeEvent.isComposing || !["Enter","Escape"].includes(event.key)) return;
       event.preventDefault(); event.stopPropagation(); finish();
     }}>
-    {editing && onUpdate ? <RichMarkdownEditor autoFocus rows={1} label={t("卡片标题")} className={headingId ? "canvas-reading-title-editor" : "node-title-input"} value={markdown ?? plainTitleMarkdown(title)} media={[]} maxLength={4000}
+    {editing && onUpdate ? <RichMarkdownEditor autoFocus initialSelection={readSelection} rows={1} label={t("卡片标题")} className={headingId ? "canvas-reading-title-editor" : "node-title-input"} value={markdown ?? plainTitleMarkdown(title)} media={[]} maxLength={4000}
       floatingToolbarOwner={owner} onPasteImages={()=>false} onChange={value=>{
         const doc = parseRichMarkdown(value), text = doc.textBetween(0, doc.content.size, " ").trim();
         onUpdate({title:text, media:withPresentation(node, {formattedTitle:{text,markdown:value}}).media});

@@ -1,9 +1,17 @@
-import { Activity, memo, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { Activity, createContext, useContext, memo, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { Handle, Position, useStore, useStoreApi, type Node, type NodeProps, type ReactFlowState } from "@xyflow/react";
 import { CanvasOverviewTitle } from "./CanvasOverview";
 import { useCanvasDetail } from "./canvasDetailScheduler";
+import { CANVAS_OPERATION_IDLE_MS } from "./features/canvas-persistence/model";
 import { t } from "./i18n";
 import "./CanvasViewportNode.css";
+
+// Keep the current unfinished draft interactive across a search jump. Each
+// canvas retains at most one such editor. Other drafts stay in React Activity.
+type Notify = (active: boolean) => void;
+const DraftActivity = createContext<Notify>(() => {});
+const drafts = new WeakMap<ReturnType<typeof useStoreApi>["getState"], Notify>();
+export function useCanvasDraftActivity() { return useContext(DraftActivity); }
 
 // Keep every node in React Flow's model for selection, edges, search and layout.
 // Only its expensive card subtree sleeps. Activity preserves state after a visit;
@@ -14,10 +22,24 @@ export function viewportNode<T extends Node>(Card: ComponentType<NodeProps<T>>) 
     const store = useStoreApi();
     const { overview, enqueue } = useCanvasDetail(store);
     const [interacting, setInteracting] = useState(false);
+    const [draft, setDraft] = useState(false);
+    const key = store.getState;
+    const markDraft = useCallback((pending: boolean) => {
+      const previous = drafts.get(key);
+      if (pending && previous !== setDraft) {
+        previous?.(false);
+        drafts.set(key, setDraft);
+        setDraft(true);
+      } else if (!pending && previous === setDraft) {
+        drafts.delete(key);
+        setDraft(false);
+      }
+    }, [key]);
+    useEffect(() => () => { if (drafts.get(key) === setDraft) drafts.delete(key); }, [key]);
     const seen = useRef(false);
     const data = props.data as {node?: {title?:string;content?:string;collapsed?:boolean;height?:number}; virtualize?:boolean; deferFirstDetail?:boolean; editingBody?:boolean;generating?:boolean;readingFileBody?:boolean};
     const opening = data.deferFirstDetail && !data.virtualize && !seen.current;
-    const immediate = (!data.virtualize && !opening) || interacting || props.dragging || data.editingBody || data.generating || data.readingFileBody || (props.selected && (!data.virtualize || !overview));
+    const immediate = (!data.virtualize && !opening) || draft || interacting || props.dragging || data.editingBody || data.generating || data.readingFileBody || (props.selected && (!data.virtualize || !overview));
     const requested = useStore(useCallback((state: ReactFlowState) => {
       if (immediate) return "full";
       const node = state.nodeLookup.get(props.id);
@@ -46,25 +68,39 @@ export function viewportNode<T extends Node>(Card: ComponentType<NodeProps<T>>) 
     useEffect(() => {
       const element = store.getState().domNode?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(props.id)}"]`);
       if (!element) return;
-      let frame = 0, composing = false;
+      let frame = 0, composing = false, edited = false, idle = 0;
       const pointers = new Set<number>();
-      const retain = () => { cancelAnimationFrame(frame); setInteracting(true); };
+      const retain = () => { cancelAnimationFrame(frame); clearTimeout(idle); setInteracting(true); };
+      const changed = () => { edited = true; retain(); };
+      const active = () => composing || pointers.size > 0 || element.contains(document.activeElement);
       // Let blur handlers commit title/comment drafts before Activity suspends
       // effects. Unsent questions remain in the same state-preserved subtree.
       const release = () => {
         cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => setInteracting(composing || pointers.size > 0 || element.contains(document.activeElement)));
+        clearTimeout(idle);
+        frame = requestAnimationFrame(() => {
+          if (active()) return;
+          if (!edited) { setInteracting(false); return; }
+          // Keep the most recent input alive through the editor's idle commit.
+          // Ordinary navigation and previously visited cards can sleep immediately.
+          idle = window.setTimeout(() => {
+            edited = false;
+            setInteracting(active());
+          }, CANVAS_OPERATION_IDLE_MS);
+        });
       };
       const down = (event: PointerEvent) => { pointers.add(event.pointerId); retain(); };
       const up = (event: PointerEvent) => { if (pointers.delete(event.pointerId)) release(); };
       const start = () => { composing = true; retain(); };
       const end = () => { composing = false; release(); };
       const blur = () => { pointers.clear(); release(); };
+      element.addEventListener("input",changed,true);
       element.addEventListener("pointerdown",down,true); element.addEventListener("focusin",retain,true); element.addEventListener("focusout",release,true);
       element.addEventListener("compositionstart",start,true); element.addEventListener("compositionend",end,true);
       window.addEventListener("pointerup",up,true); window.addEventListener("pointercancel",up,true); window.addEventListener("blur",blur);
       return () => {
-        cancelAnimationFrame(frame);
+        cancelAnimationFrame(frame); clearTimeout(idle);
+        element.removeEventListener("input",changed,true);
         element.removeEventListener("pointerdown",down,true); element.removeEventListener("focusin",retain,true); element.removeEventListener("focusout",release,true);
         element.removeEventListener("compositionstart",start,true); element.removeEventListener("compositionend",end,true);
         window.removeEventListener("pointerup",up,true); window.removeEventListener("pointercancel",up,true); window.removeEventListener("blur",blur);
@@ -93,7 +129,7 @@ export function viewportNode<T extends Node>(Card: ComponentType<NodeProps<T>>) 
           <Handle id="top" type="target" position={Position.Top}/><Handle id="bottom" type="source" position={Position.Bottom}/>
         </>}
       </div>}
-      {seen.current && <Activity mode={visible ? "visible" : "hidden"}><Card {...props}/></Activity>}
+      {seen.current && <Activity mode={visible ? "visible" : "hidden"}><DraftActivity.Provider value={markDraft}><Card {...props}/></DraftActivity.Provider></Activity>}
     </>;
   });
   // Keep the same state-preserving boundary from the first render. Eligibility
