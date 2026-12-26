@@ -98,13 +98,33 @@ try{
   };
   const builder=async()=>{await click("设置");await click("进入构建空间");await page.locator(".run-app").waitFor();};
   await more("联图生成");
-  await page.locator(".lc-generate textarea").fill("光合作用\n\n叶绿体\n\n有机物");
+  await page.locator('.lc-generate input[type=file]').setInputFiles({
+    name:"叶片.md",mimeType:"text/markdown",buffer:Buffer.from("光合作用\n\n叶绿体\n\n有机物")
+  });
+  await page.waitForFunction(()=>document.querySelector(".lc-generate textarea")?.value.includes("有机物"));
   await click("预览结果");
   assert.equal(await page.locator("article.lc-fragment").count(),3);
+  const third=page.locator("article.lc-fragment").nth(2).locator("small");
+  assert.equal(await third.innerText(),"连接自第 2 张");
+  await click("更换方式");
+  await page.locator(".run-info .run-row",{hasText:"首段发散"}).getByText("换用").click();
+  await apply();await click("返回工作界面");
+  await page.locator(".lc-generate [role=status]").filter({hasText:/重新预览/}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"确认放入画布"}).count(),0);
+  assert.equal(await page.locator(".lc-generate textarea").inputValue(),"光合作用\n\n叶绿体\n\n有机物");
+  await click("预览结果");
+  assert.equal(await third.innerText(),"连接自第 1 张");
   await shot("generation");
   await click("确认放入画布");
   await page.locator('.lc-generate').waitFor({state:"hidden"});
   await page.locator('.react-flow__node',{hasText:"光合作用"}).first().waitFor();
+  const {views}=await (await fetch(request,{headers})).json();
+  const stored=await Promise.all(views.map(async v=>
+    (await fetch(server.url.origin+"/api/spaces/personal/views/"+v.id,{headers})).json()));
+  const target=stored.find(v=>v.nodes.some(n=>n.title==="光合作用"));
+  const byName=name=>target.nodes.find(n=>n.title===name).id;
+  assert.deepEqual(target.edges.filter(e=>e.source===byName("光合作用")).map(e=>e.target).sort(),
+    [byName("叶绿体"),byName("有机物")].sort(),"the saved graph uses the confirmed provider");
   await click("任务引领");
   await page.getByLabel("新任务",{exact:true}).fill("阅读光合作用");
   await click("添加任务");
@@ -128,6 +148,18 @@ try{
   await click("生成解释草稿");
   await page.getByText("卡片草稿 · 尚未入库").waitFor();
   assert.deepEqual(modelCalls,[{term:"叶绿体"}]);
+  const explanation=page.locator(".lc-explain textarea");
+  await explanation.fill("已在本机修改的草稿");
+  await click("切换实现");
+  await page.locator(".run-info .run-row",{hasText:"Co-Growth 云端"}).getByText("换用").click();
+  await page.locator(".run-review input").check();await apply();
+  await click("返回工作界面");
+  await page.getByText(/这份草稿来自本机模型/).waitFor();
+  assert.equal(await explanation.inputValue(),"已在本机修改的草稿");
+  assert.deepEqual(modelCalls,[{term:"叶绿体"}]);
+  await click("切换实现");await click("恢复上次接线");await apply();
+  await click("返回工作界面");
+  assert.equal(await explanation.inputValue(),"已在本机修改的草稿");
   await click("保存到当前画布");
   await page.locator(".lc-explain").waitFor({state:"hidden"});
   await more("交互学习");
@@ -165,7 +197,7 @@ try{
   await page.locator(".run-info .run-row",{hasText:"按对话分切"}).getByText("换用").click();
   await apply();
   await click("回到对应功能");
-  await page.getByText("按发言人 · 依次连接",{exact:true}).waitFor();
+  await page.getByText("按对话分切 · 首段发散",{exact:true}).waitFor();
   await page.locator(".lc-generate textarea").fill("甲：种子怎样萌发？\n乙：先要吸水。");
   await click("预览结果");
   assert.equal(await page.locator("article.lc-fragment").count(),2);

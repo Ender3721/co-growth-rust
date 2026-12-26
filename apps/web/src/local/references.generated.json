@@ -69,7 +69,7 @@
     "from": "graph.generate",
     "to": "source.manual",
     "file": "apps/web/src/local/Generate.tsx",
-    "line": 8
+    "line": 9
   },
   {
     "from": "graph.generate",

@@ -14,30 +14,33 @@ export function Explain({space,provider,selection,commit,busy,configure}:{
   const [addHint,includeHint]=useState(false);
   const [join,attach]=useState(false);
   const [draft,preview]=useState<DefinitionCard>();
+  const [origin,recordOrigin]=useState<string>();
   const [consent,agree]=useState(false);
   const [error,say]=useState("");
   const [running,start]=useState(false);
   const requestId=useRef<string | undefined>(undefined);
   const controller=useRef<AbortController | undefined>(undefined);
-  const cloud=provider==="ai.hosted";
+  const cloud=provider==="ai.hosted", local=provider==="ai.local";
+  const available=cloud||local;
   useEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider]);
   useEffect(()=>()=>controller.current?.abort(),[]);
   async function request(){
-    if(!provider||running||!term.trim()||cloud&&!consent)return;
+    if(!available||running||!term.trim()||cloud&&!consent)return;
     start(true);say("");
     const input={term:term.trim(),...(include&&context.trim()?{context:context.trim()}:{}),...(addHint&&hint.trim()?{hint:hint.trim()}:{})};
     controller.current=new AbortController();
     try{
       const body={provider,input:definitionInput.parse(input),key:requestId.current??=crypto.randomUUID(),allowOutbound:cloud&&consent};
       const result=await post<unknown>("/spaces/"+encodeURIComponent(space)+"/explain",body,{signal:controller.current.signal});
-      preview(definitionCard.parse(result));requestId.current=undefined;
+      preview(definitionCard.parse(result));recordOrigin(provider);requestId.current=undefined;
     }catch(e){if(!controller.current.signal.aborted)say(failure(e));}
     finally{start(false);agree(false);}
   }
   return <>
-    <div className="lc-row"><span>{cloud?"Co-Growth 云端 · 默认 DeepSeek":provider?"本机模型 · 离线":"未接入模型"}</span>
+    <div className="lc-row"><span>{cloud?"Co-Growth 云端 · 默认 DeepSeek":local?"本机模型 · 离线":"未接入模型"}</span>
       <button onClick={configure} disabled={running}>切换实现</button></div>
     {draft?<><p>卡片草稿 · 尚未入库</p>
+      {origin!==provider&&<p role="status">这份草稿来自{origin==="ai.hosted"?"云端解词":"本机模型"}。切换实现后内容已保留，没有重新发送。</p>}
       <label className="lc-field">标题<input value={draft.title} maxLength={120} onChange={e=>preview({...draft,title:e.target.value})}/></label>
       <label className="lc-field">解释<textarea value={draft.content} rows={9} maxLength={12000} onChange={e=>preview({...draft,content:e.target.value})}/></label>
       {selection.source&&<label className="lc-choice"><input type="checkbox" checked={join} onChange={e=>attach(e.target.checked)}/>连接到原卡片</label>}
@@ -52,9 +55,9 @@ export function Explain({space,provider,selection,commit,busy,configure}:{
       {addHint&&<label className="lc-field">补充提示<input value={hint} maxLength={500} disabled={running} onChange={e=>prompt(e.target.value)}/></label>}
       {cloud?<label className="lc-choice"><input type="checkbox" disabled={running} checked={consent} onChange={e=>agree(e.target.checked)}/>
         允许本次将词句{include&&context.trim()?"、上下文":""}{addHint&&hint.trim()?"、提示":""}发送到 Co-Growth 云端和解词模型</label>:
-        <p className="lc-muted">仅请求本机配置的模型。连接失败时可保留输入、手动切换。</p>}
+        <p className="lc-muted">{local?"仅请求本机配置的模型。连接失败时可保留输入、手动切换。":"请先接入可用的解词实现。"}</p>}
       {error&&<p role="alert">{error}</p>}
-      <button className="lc-primary" disabled={!term.trim()||!provider||cloud&&!consent||running} onClick={()=>void request()}>{running?"正在解词…":"生成解释草稿"}</button>
+      <button className="lc-primary" disabled={!term.trim()||!available||cloud&&!consent||running} onClick={()=>void request()}>{running?"正在解词…":"生成解释草稿"}</button>
       {running&&<button onClick={()=>controller.current?.abort()}>停止等待</button>}
     </>}
   </>;

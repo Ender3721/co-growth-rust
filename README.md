@@ -13,7 +13,7 @@ pnpm local
 
 在本机浏览器打开终端显示的私人链接。该链接只在当前进程有效，请勿转发或截屏分享。服务只监听 `127.0.0.1:4328`。用 Ctrl+C 停止，之后运行 `pnpm start` 即可重新打开。修改前端源码后再运行 `pnpm local`。
 
-1. 双击画布空白处或点“新卡片”，输入内容并保存。连线形成联图。点星标可收藏已入库的对象。
+1. 双击画布空白处或点“新建卡片”，输入内容并保存。连线形成联图。点星标可收藏已入库的对象。
 2. 点左上角打开画布列表，新建另一幅画布。在“对象库”选择卡片或联图，选择联动放入或独立放入。
 3. 在详情中查看位置、复制引用、单独派生或预览重新联动。版本记录可另存副本。空间之间不共享对象，字号在各空间共用。
 
@@ -22,7 +22,7 @@ pnpm local
 ## 使用与调整功能
 
 - 点「任务引领」添加目标和任务。可以关联当前画布上的卡片，稍后回到同一位置。
-- 点「更多 → 联图生成」粘贴文章、对话或打开本机文本文件。检查分段与连线，确认后一起入库。
+- 点「更多 → 联图生成」粘贴文章、对话或打开本机文本文件。检查分段与连线，确认后一起入库。更换分切或连线方式后会保留原文，请重新预览。
 - 点「更多 → 交互学习」回想、对照、记录结果。关闭自动加练后仍可以作答。
 
 通过「设置 → 基础设置 → 进入构建空间」查看当前接线。在「运行接线」中选择输入端旁的实现，或从输出端拖到输入端。核对会暂停的功能和影响到的空间，确认后生效。工作栏、设备级排版与接线在本机共用。标有空间名的开关只影响当前空间。
@@ -37,7 +37,7 @@ pnpm local
 
 默认选择本机实现。运行一个支持 Ollama `/api/chat` 的离线服务，设置 `CO_GROWTH_MODEL` 为已安装的本机模型名，必要时设置 `CO_GROWTH_MODEL_PORT`（默认 11434），再启动工作台。客户端只请求 `127.0.0.1`，不跟随重定向。请使用自己信任的离线模型服务。失败时不会自动切换到云端。
 
-在卡片中选词后点「划词解释」，也可以在「更多 → AI 解词」输入词句。默认只使用词句。可单独勾选并编辑上下文和提示。先查看草稿，再决定是否保存及是否连到原卡片。
+在卡片中选词后点「划词解释」，也可以在「更多 → AI 解词」输入词句。默认只使用词句。可单独勾选并编辑上下文和提示。先查看草稿，再决定是否保存及是否连到原卡片。切换模型时保留已修改的草稿，显示原来的生成方式，不会自动重新发出请求。
 
 托管实现需要 Co-Growth 云端开通相应接口，登录网页后从「设置 → 基础设置 → 本地版云端解词」创建专用凭据，在本机进程设置 `CO_GROWTH_CLOUD_TOKEN` 并重启。凭据限解词，替换、撤销或签发它的会话结束后失效。不要使用模型供应商密钥。切换时确认外发范围，每次请求再核对发送内容。云端默认通过 DeepSeek 解词。仅使用本地版无需云端凭据。
 
@@ -56,8 +56,10 @@ pnpm test:local
 
 ## 源码入口
 
+要换用新的分切或连线算法，先看[接入模块和恢复接线](docs/modules.md)。
+
 - [对象规则](crates/information-core/src/lib.rs)和[画布排列](crates/canvas-layout/src/lib.rs)
-- [本地服务](apps/local/src/main.rs)、[存储接口](apps/local/src/db.rs)、[分合传播](apps/local/src/projection.rs)和[本地工作台](apps/web/src/local/Workbench.tsx)
+- [本地服务](apps/local/src/main.rs)、[存储接口](apps/local/src/db.rs)、[分合传播](crates/information-core/src/placement/projection.rs)和[本地工作台](apps/web/src/local/Workbench.tsx)
 - [画布](apps/web/src/KnowledgeCanvas.tsx)、[工作台](apps/web/src/workbench-ui/index.tsx)和[功能模块](apps/web/src/features)
 - [共享协议](packages/contracts/src)和[浏览器接口](packages/information-core/src/index.ts)
 - [可装配模块](apps/local/capabilities.json)、[接线规则](crates/capability-runtime/src/lib.rs)、[构建空间](apps/web/src/local/Builder.tsx)和[引用扫描](apps/web/tools/local-references.mjs)
