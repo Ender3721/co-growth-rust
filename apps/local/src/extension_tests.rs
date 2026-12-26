@@ -142,3 +142,60 @@ fn a_disconnected_required_port_stops_only_its_dependency_chain() {
         }
     }
 }
+
+#[test]
+fn optional_home_link_cannot_disable_library_favorites() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    for op in [
+        json!({"op":"disable","id":"home.start"}),
+        json!({"op":"disconnect","slot":"startStars","id":"favorites"}),
+    ] {
+        let next = change(&mut db, op);
+        assert_eq!(next["phases"]["favorites"], "running");
+        assert_eq!(next["report"]["bound"]["startStars"], json!([]));
+        assert!(store(&db).require("favorites").is_ok());
+        assert!(store(&db).require("canvas.workspace").is_ok());
+        change(&mut db, json!({"undo":"device"}));
+    }
+}
+
+#[test]
+fn each_preview_matches_the_actual_feature_gate_and_builder_state() {
+    use std::collections::BTreeSet as Set;
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let initial = store(&db).runtime().unwrap();
+    let ids = |v: &Value| serde_json::from_value::<Set<String>>(v.clone()).unwrap();
+    let before = ids(&initial["enabled"]);
+    for slot in catalog().slots.values() {
+        for id in &slot.defaults {
+            let op = json!({"op":"disconnect","slot":slot.id,"id":id});
+            let mut req =
+                json!({"operation":op,"revision":store(&db).runtime().unwrap()["revision"]});
+            let plan = runtime_change(&mut db, req.clone()).unwrap();
+            req["confirm"] = plan["token"].clone();
+            req["stopIo"] = json!(true);
+            let actual = runtime_change(&mut db, req).unwrap();
+            let enabled = ids(&actual["enabled"]);
+            let stopped: Set<_> = before.difference(&enabled).cloned().collect();
+            assert_eq!(
+                stopped,
+                ids(&plan["impact"]["changes"]["stopped"]),
+                "{}",
+                slot.id
+            );
+            assert_eq!(enabled, ids(&actual["report"]["active"]));
+            for node in actual["diagram"]["nodes"].as_array().unwrap() {
+                let key = node["id"].as_str().unwrap();
+                assert_eq!(node["active"], enabled.contains(key), "{}/{}", slot.id, key);
+                assert_eq!(actual["phases"][key] == "running", enabled.contains(key));
+            }
+            assert_eq!(
+                store(&db).require(&slot.consumer).is_ok(),
+                enabled.contains(&slot.consumer)
+            );
+            let restored = change(&mut db, json!({"undo":"device"}));
+            assert_eq!(restored["enabled"], initial["enabled"]);
+            assert_eq!(restored["device"], initial["device"]);
+        }
+    }
+}

@@ -1,6 +1,6 @@
 //! A single read model. The runtime owns mutable links. Static references
 //! explain a link but never reconnect a detached or replaced implementation.
-use crate::{Catalog, Config, Layer, Map, Resolution, Set};
+use crate::{Authority, Catalog, Change, Config, Layer, Map, Resolution, Set};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -64,6 +64,8 @@ pub struct Port {
     pub consumer: String,
     pub required: bool,
     pub providers: Vec<String>,
+    pub connectable: Vec<String>,
+    pub needed: usize,
     pub max: usize,
     pub installed: bool,
     pub connected: Vec<String>,
@@ -267,13 +269,37 @@ pub fn project(
     let mut links = vec![];
     let mut ports = vec![];
     for (id, s) in &catalog.slots {
-        let providers = catalog
+        let providers: Vec<_> = catalog
             .modules
-            .iter()
-            .filter(|(p, m)| **p != s.consumer && m.offers.contains(&s.protocol))
-            .map(|(k, _)| k.clone())
-            .collect::<Vec<_>>();
+            .keys()
+            .filter(|p| catalog.compatible(s, p))
+            .cloned()
+            .collect();
         let connected = state.links.get(id).cloned().unwrap_or_default();
+        // Compute valid proposals against a copy. No state or host permission
+        // is granted here. The host still authorizes and previews every edit.
+        let connectable = providers
+            .iter()
+            .filter(|provider| {
+                !connected.contains(provider)
+                    && catalog
+                        .edit(
+                            state,
+                            Authority { device: true },
+                            &Change::Connect {
+                                slot: id.clone(),
+                                id: (*provider).clone(),
+                            },
+                        )
+                        .is_ok()
+            })
+            .cloned()
+            .collect();
+        let needed = resolved
+            .gaps
+            .iter()
+            .find(|gap| gap.slot == *id)
+            .map_or(0, |gap| gap.needed);
         let required = s.min > 0;
         for provider in &connected {
             let refs = extra
@@ -298,6 +324,8 @@ pub fn project(
             consumer: s.consumer.clone(),
             required,
             providers,
+            connectable,
+            needed,
             max: s.max,
             installed: state.installed.contains_key(&s.consumer),
             connected,

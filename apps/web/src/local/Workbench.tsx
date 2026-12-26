@@ -364,7 +364,7 @@ export function Workbench({account}:{account:AccountControls}){
     </Drawer>;
 
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
-  return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")?layout:defaultLayout}>
+  return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?layout:defaultLayout}>
     {!editor?<WorkHome repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
       collapsed={collapsed} width={width} busy={busy} enabled={enabled} account={account.device?.name}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}

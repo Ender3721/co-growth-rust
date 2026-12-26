@@ -1,4 +1,9 @@
 {
+  "entries":[
+    "device.login","device.sync","object.operations","card.content","graph.structure","canvas.library",
+    "favorites","object.reuse","object.history","linking","canvas.interaction","canvas.workspace","ui.custom",
+    "study.session","home.start","home.activity","plans.ui"
+  ],
   "modules":[
     {"id":"identity","name":"设备身份","scope":"内核","layer":"core","entry":"apps/local/src/http.rs","task":"识别当前本机会话","owns":"启动凭据","fallback":"重新打开启动链接","start":true,"verify":"pnpm test && pnpm test:local","areas":["内核"],"offers":[{"capability":"Identity","version":1,"input":"Session","output":"User"}],"location":"local","outbound":[]},
     {"id":"space.access","name":"空间权限","scope":"内核","layer":"core","entry":"apps/local/src/db.rs","task":"校验所属空间和访问权限","owns":"设备所有者","fallback":"从个人空间恢复","start":true,"verify":"pnpm test && pnpm test:local","areas":["内核"],"offers":[{"capability":"Access","version":1,"input":"Space","output":"Permission"}],"location":"local","outbound":[]},

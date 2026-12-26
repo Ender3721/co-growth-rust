@@ -9,7 +9,10 @@ export type Implementation={
 };
 export type Slot={id:string;name:string;consumer:string;protocol:Protocol;min:number;max:number;defaults:string[]};
 export type Missing={slot:string;required:boolean;consumer:string;alternatives:string[]};
+export const phaseNames={absent:"未加入",disabled:"本机已关闭",blocked:"缺少必需能力",standby:"待接入",running:"已启用"};
+type Phase=keyof typeof phaseNames;
 export type Runtime={
+  phases:Record<string,Phase>;
   diagram:import("../features/module-map").Diagram;
   catalog:{modules:Record<string,Implementation>;slots:Record<string,Slot>};
   revision:number;device:{installed:Record<string,boolean>;links:Record<string,string[]>};
@@ -21,7 +24,7 @@ export type Change={op:"enable"|"disable"|"uninstall"|"install";id:string}
   |{op:"connect"|"disconnect";slot:string;id:string}
   |{op:"defaults"}|{undo:"device"};
 export type Impact={token:string;stopIO:boolean;outbound:boolean;
-  impact:{changes:{stopped:string[];resumed:string[];changed:string[]};gaps:Missing[]}};
+  impact:{changes:{stopped:string[];resumed:string[];changed:string[]};gaps:Missing[];transitions:{id:string;from:Phase;to:Phase}[]}};
 const base=(space:string)=>"/spaces/"+encodeURIComponent(space);
 
 export function runtimeRepo() {
@@ -39,17 +42,6 @@ export function tasks(space:string,canvas:string):ProgressStore{
     await api(path,{method:"PUT",body:JSON.stringify(change)});
   }};
 }
-export function compatible(m:Implementation,slot:Slot) {
-  const s=slot.protocol;
-  return m.id!==slot.consumer&&m.offers.some(p=>p.capability===s.capability&&p.input===s.input&&p.output===s.output&&p.version===s.version);
-}
 export const layers={core:"常驻内核",base:"基础模块",extension:"进阶模块"};
-export function phase(r:Runtime,id:string) {
-  if(!(id in r.device.installed))return "未加入";
-  if(!r.device.installed[id])return "本机已关闭";
-  if(!r.report.active.includes(id))return "缺少必需能力";
-  if(!r.enabled.includes(id))return "待接线";
-  const inputs=Object.values(r.catalog.slots).filter(s=>compatible(r.catalog.modules[id],s));
-  return inputs.length&&!inputs.some(s=>r.report.bound[s.id]?.includes(id))?"待接线":"已启用";
-}
+export function phase(r:Runtime,id:string){return phaseNames[r.phases[id]];}
 export type Apply=(operation:Change)=>void;

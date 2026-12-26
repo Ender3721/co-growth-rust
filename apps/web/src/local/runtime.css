@@ -55,6 +55,11 @@
 .run-row button {font-size:12px;padding:4px;}
 .run-review::backdrop {background:#142d2645;}
 .run-review {color:inherit;border:none;margin:auto;overflow:auto;background:var(--paper);max-height:82vh;width:min(92vw,480px);padding:24px;border-radius:16px;box-shadow:0 8px 60px #152e2130;}
+.run-review .run-transition {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;}
+.run-transition b {color:var(--ink);}
+.run-transition[data-phase="running"] span {color:var(--teal);}
+.run-transition[data-phase="blocked"] span {color:#a45212;}
+.run-review summary {cursor:pointer;margin-top:10px;}
 .run-review label {display:flex;gap:10px;align-items:center;line-height:1.6;padding:10px 0;font-size:13px;}
 .run-review .run-actions {justify-content:flex-end;margin-bottom:0;}
 .run-review .run-primary {background:var(--teal);color:#fff;}

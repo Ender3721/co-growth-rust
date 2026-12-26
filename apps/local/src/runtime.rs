@@ -1,7 +1,9 @@
 //! One device configuration across all libraries. Project permissions never
 //! grant module authority. Recovery works even if object editing is stopped.
 use crate::{db::Store, link::digest, model::*};
-use capability_runtime::{Authority, Catalog, Change, Config, Module, Resolution, Slot};
+use capability_runtime::{
+    Activation, Authority, Catalog, Change, Config, Module, Phase, Resolution, Set, Slot,
+};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -9,11 +11,24 @@ use std::sync::OnceLock;
 
 #[derive(Deserialize)]
 struct Manifest {
+    entries: Set,
     modules: Vec<Module>,
     slots: Vec<Slot>,
 }
+struct Host {
+    graph: Catalog,
+    entries: Set,
+}
 pub fn catalog() -> &'static Catalog {
-    static GRAPH: OnceLock<Catalog> = OnceLock::new();
+    &host().graph
+}
+fn activate(state: &Config) -> Result<Activation> {
+    catalog()
+        .activate(state, &host().entries)
+        .map_err(Error::Rule)
+}
+fn host() -> &'static Host {
+    static GRAPH: OnceLock<Host> = OnceLock::new();
     GRAPH.get_or_init(|| {
         let manifest: Manifest = serde_json::from_str(include_str!("../capabilities.json"))
             .expect("local capability manifest");
@@ -24,9 +39,12 @@ pub fn catalog() -> &'static Catalog {
         for s in manifest.slots {
             graph.require(s).expect("invalid input")
         }
-        let report = graph.resolve(&graph.defaults()).expect("invalid defaults");
-        assert!(report.gaps.iter().all(|g| !g.required));
-        graph
+        let entries = manifest.entries;
+        let status = graph
+            .activate(&graph.defaults(), &entries)
+            .expect("invalid defaults");
+        assert!(status.live.gaps.iter().all(|g| !g.required));
+        Host { graph, entries }
     })
 }
 #[derive(Serialize, Deserialize)]
@@ -213,52 +231,25 @@ fn write(
 }
 const DEVICE: &str = "@device";
 
-fn ready(r: &Resolution, module: &str) -> bool {
-    if !r.active.contains(module) {
-        return false;
-    }
-    // An extension accessed only through optional inputs must also have
-    // a live consumer. Standalone tasks have their own entry point.
-    let g = catalog();
-    let mut hooks = g
-        .slots
-        .values()
-        .filter(|s| g.compatible(s, module))
-        .peekable();
-    if hooks.peek().is_none() {
-        return true;
-    }
-    hooks.any(|slot| {
-        slot.min > 0
-            || r.active.contains(&slot.consumer)
-                && r.bound
-                    .get(&slot.id)
-                    .is_some_and(|ids| ids.iter().any(|id| id == module))
-    })
-}
 impl Store<'_> {
     fn config(&self) -> Result<Revision<Config>> {
         read(self.db, DEVICE, catalog().defaults())
     }
     pub fn resolution(&self) -> Result<Resolution> {
-        catalog()
-            .resolve(&self.config()?.current)
-            .map_err(Error::Rule)
+        Ok(activate(&self.config()?.current)?.live)
     }
     pub fn require(&self, module: &str) -> Result<Self> {
-        if !ready(&self.resolution()?, module) {
+        if !self.resolution()?.active.contains(module) {
             return Err(Error::Stopped);
         }
         Ok(*self)
     }
     pub fn runtime(&self) -> Result<Value> {
         let device = self.config()?;
-        let report = catalog().resolve(&device.current).map_err(Error::Rule)?;
-        let enabled: Vec<_> = report
-            .active
-            .iter()
-            .filter(|id| ready(&report, id))
-            .collect();
+        let Activation {
+            live: report,
+            phases,
+        } = activate(&device.current)?;
         let evidence = serde_json::from_str(include_str!("../architecture.generated.json"))
             .map_err(|_| Error::Invalid)?;
         let diagram = capability_runtime::architecture::project(
@@ -269,7 +260,7 @@ impl Store<'_> {
         );
         Ok(
             json!({"diagram":diagram,"catalog":catalog(),"device":device.current,"revision":device.version,
-            "undo":device.previous.is_some(),"report":report,"enabled":enabled}),
+            "undo":device.previous.is_some(),"report":report,"enabled":report.active,"phases":phases}),
         )
     }
 }
@@ -313,18 +304,37 @@ pub fn control(db: &mut Connection, input: Request) -> Result<Value> {
         }
         Operation::Undo(_) => return Err(Error::Forbidden),
     };
-    let before = g.resolve(&machine.current).map_err(Error::Rule)?;
-    let after = g.resolve(&next).map_err(Error::Rule)?;
-    let diff = before.delta(&after);
-    let stop = ready(&before, "object.operations") && !ready(&after, "object.operations");
-    let outbound = before.provider("model") != Some("ai.hosted")
-        && after.provider("model") == Some("ai.hosted");
+    let before = activate(&machine.current)?;
+    let after = activate(&next)?;
+    let diff = before.live.delta(&after.live);
+    let stop = diff.stopped.contains("object.operations");
+    // Consent is required both when selecting a hosted provider on an idle
+    // input and when reactivating an already configured cloud connection.
+    let hosted = |c: &Config| {
+        c.links
+            .get("model")
+            .is_some_and(|ids| ids.iter().any(|id| id == "ai.hosted"))
+    };
+    let outbound = (!hosted(&machine.current) && hosted(&next))
+        || (before.live.provider("model") != Some("ai.hosted")
+            && after.live.provider("model") == Some("ai.hosted"));
     let gaps = after
+        .live
         .gaps
         .iter()
-        .filter(|gap| diff.stopped.contains(&gap.consumer))
+        .filter(|gap| {
+            gap.required
+                && diff.stopped.contains(&gap.consumer)
+                && after.phases[&gap.consumer] == Phase::Blocked
+        })
         .collect::<Vec<_>>();
-    let impact = json!({"changes":diff,"gaps":gaps});
+    let transitions: Vec<_> = after
+        .phases
+        .iter()
+        .filter(|(id, phase)| before.phases[*id] != **phase)
+        .map(|(id, phase)| json!({"id":id,"from":before.phases[id],"to":phase}))
+        .collect();
+    let impact = json!({"changes":diff,"gaps":gaps,"transitions":transitions});
     let token = digest(&json!([input.revision, next, impact, stop, outbound]));
     let Some(confirm) = input.confirm else {
         return Ok(json!({"impact":impact,"token":token,"stopIO":stop,"outbound":outbound}));

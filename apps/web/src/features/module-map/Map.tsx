@@ -35,7 +35,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   const chosen=focus&&index.get(focus)||undefined;
   const related=(r:Route)=>r.provider===focus||r.consumer===focus;
   const around=new Set([focus,...d.links.filter(related).flatMap(e=>[e.provider,e.consumer])]);
-  if(pick)for(const p of d.ports)if(p.providers.includes(pick))around.add(p.consumer);
+  if(pick)for(const p of d.ports)if(p.connectable.includes(pick))around.add(p.consumer);
   const uiLink=(r:Route)=>isUI(index.get(r.provider))||isUI(index.get(r.consumer));
   const links=d.links.filter(r=>(ui||!uiLink(r))&&(all||primary(r)||related(r)||isUI(index.get(r.provider))));
   const filter=(id:string)=> (!include||include.has(id))&&(!layer||index.get(id)?.layer===layer)

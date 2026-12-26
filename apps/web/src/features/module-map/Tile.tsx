@@ -18,11 +18,11 @@ export const Capability=memo(function Capability({data:d,id,width=dimensions.wid
   const m=d.item,Icon=icon(m),resize=useUpdateNodeInternals();
   const signature=d.pins.map(p=>[p.id,p.side,p.at].join(":")).join("|");
   useLayoutEffect(()=>{resize(id);},[resize,id,width,height,signature]);
-  const missing=d.ports.filter(p=>p.required&&!p.connected.length);
+  const missing=d.ports.filter(p=>p.needed>0);
   const outputs=d.pins.filter(p=>!p.fixed&&p.type==="source");
   const compact=width<190||height<98;
   const state=d.chosen||selected?"selected":d.neighbors?"":"dim";
-  const drawing=d.output&&d.ports.some(p=>p.providers.includes(d.output!));
+  const drawing=d.output&&d.ports.some(p=>p.connectable.includes(d.output!));
   return <article data-module={id} data-provider={m.managed?id:undefined} data-item={id} data-layer={m.layer}
     data-role={m.role} data-small={compact} data-powered={!!(m.enabled||!m.managed)} data-match={!!drawing}
     className={"mm-tile "+state} style={{width,height}}>
@@ -36,14 +36,14 @@ export const Capability=memo(function Capability({data:d,id,width=dimensions.wid
     </div>
     <div className="mm-ports nodrag nowheel" onClick={e=>e.stopPropagation()}>
       {!d.ports.length&&<span>{m.layer==="core"?"常驻规则":m.managed?"无需输入":"固定实现"}</span>}
-      {d.ports.map(p=><button key={p.id} data-socket={p.id} data-match={!!d.output&&p.providers.includes(d.output)}
+      {d.ports.map(p=><button key={p.id} data-socket={p.id} data-match={!!d.output&&p.connectable.includes(d.output)}
         aria-label={"选择输入 · "+p.name} title={(p.required?"此功能必需":"可选")+" · "+p.name} onClick={()=>d.attach(p.id)}>
         {p.required?"●":"○"} {p.name}</button>)}
       {!!outputs.length&&<button title="选择输出" aria-pressed={d.output===id} onClick={()=>d.pick(id)}
         disabled={!m.enabled} data-out={id}><Cable size={13}/>输出</button>}
     </div>
     {d.pins.map(p=>{
-      const socket=d.ports.find(s=>s.id===p.input),match=!!(d.output&&socket?.providers.includes(d.output));
+      const socket=d.ports.find(s=>s.id===p.input),match=!!(d.output&&socket?.connectable.includes(d.output));
       const cls="mm-pin"+(p.fixed?" fixed":p.optional?" optional":"")+(p.live?"":" inactive")+(match?" match":"");
       return <Handle type={p.type} id={p.id} className={cls} key={p.id} position={sides[p.side]}
        isConnectable={!p.fixed&&(p.type==="target"||m.enabled)} isConnectableStart={p.type==="source"&&!p.fixed&&m.enabled}

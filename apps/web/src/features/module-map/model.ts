@@ -8,7 +8,7 @@ export type Item={
 export type Reference={from:string;to:string;file:string;line:number;label:string;test:boolean;
   kind:"composition"|"code"|"build"|"display"|"access"};
 export type Route={provider:string;consumer:string;label:string;active:boolean;port:string|null;required:boolean;evidence:Reference[]};
-export type Socket={id:string;name:string;consumer:string;required:boolean;providers:string[];connected:string[];max:number;installed:boolean};
+export type Socket={id:string;name:string;consumer:string;required:boolean;providers:string[];connectable:string[];needed:number;connected:string[];max:number;installed:boolean};
 export type Diagram={nodes:Item[];links:Route[];ports:Socket[];unmatched:number};
 export type Command={op:"connect"|"disconnect";slot:string;id:string};
 export type BoardProps={

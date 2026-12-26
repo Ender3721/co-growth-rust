@@ -117,3 +117,84 @@ fn rejects_invalid_contracts_cycles_permission_and_counts() {
         assert!(g.edit(&c, owner(), &connect("practice", "hosted")).is_err());
     }
 }
+
+#[test]
+fn independent_and_shared_entries_do_not_follow_an_optional_consumer() {
+    let g = fixture();
+    let c = g.defaults();
+    let roots = Set::from(["list".into(), "practice".into(), "local".into()]);
+    let initial = g.activate(&c, &roots).unwrap();
+    assert_eq!(initial.phases["hosted"], Phase::Standby);
+    assert_eq!(initial.phases["recommend"], Phase::Standby);
+    assert_eq!(initial.live.provider("recommend"), None);
+    let off = g
+        .edit(&c, owner(), &Change::Disable { id: "list".into() })
+        .unwrap();
+    let changed = g.activate(&off, &roots).unwrap();
+    assert_eq!(
+        initial.live.delta(&changed.live).stopped,
+        Set::from(["list".into()])
+    );
+    assert_eq!(changed.phases["local"], Phase::Running);
+    assert_eq!(changed.phases["list"], Phase::Disabled);
+    assert_eq!(changed.live.provider("list"), None);
+    assert_eq!(changed.live.provider("practice"), Some("local"));
+    assert_eq!(changed.live.provider("local"), Some("root"));
+    assert_eq!(off.links, c.links);
+    assert!(g.activate(&off, &Set::from(["unknown".into()])).is_err());
+}
+
+#[test]
+fn active_entries_follow_transitive_providers_and_respect_cycles_and_limits() {
+    let g = fixture();
+    let c = g.defaults();
+    let entries = Set::from(["recommend".into()]);
+    let run = g.activate(&c, &entries).unwrap();
+    assert_eq!(
+        run.live.active,
+        Set::from([
+            "recommend".into(),
+            "practice".into(),
+            "local".into(),
+            "root".into()
+        ])
+    );
+    let route = |slot: &str, id: &str| Change::Connect {
+        slot: slot.into(),
+        id: id.into(),
+    };
+    let map = architecture::project(
+        &g,
+        &c,
+        &run.live,
+        architecture::Evidence {
+            declarations: vec![],
+            references: vec![],
+        },
+    );
+    for port in map.ports {
+        for id in g.modules.keys() {
+            assert_eq!(
+                port.connectable.contains(id),
+                !port.connected.contains(id) && g.edit(&c, owner(), &route(&port.id, id)).is_ok()
+            );
+        }
+    }
+    let alternate = g.edit(&c, owner(), &route("practice", "hosted")).unwrap();
+    let next = g.activate(&alternate, &entries).unwrap();
+    assert_eq!(next.phases["hosted"], Phase::Running);
+    assert_eq!(next.phases["local"], Phase::Standby);
+    assert_eq!(
+        run.live.delta(&next.live).resumed,
+        Set::from(["hosted".into()])
+    );
+    let removed = g
+        .edit(&c, owner(), &Change::Uninstall { id: "local".into() })
+        .unwrap();
+    let after = g.activate(&removed, &entries).unwrap();
+    assert_eq!(after.phases["local"], Phase::Absent);
+    assert_eq!(after.phases["practice"], Phase::Blocked);
+    assert_eq!(after.phases["recommend"], Phase::Blocked);
+    assert_eq!(after.phases["list"], Phase::Standby);
+    assert_eq!(after.live.active, Set::from(["root".into()]));
+}
