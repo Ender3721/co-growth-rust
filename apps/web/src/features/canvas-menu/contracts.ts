@@ -22,6 +22,8 @@ export interface CanvasMenuPorts {
   quickCreate(event: MenuEvent): void;
 }
 export interface CanvasMenuView {
+  canExplain?:boolean;
+  enabled?:(name:string)=>boolean;
   agentRecipients?: {identity:NonNullable<CanvasNode["agentRecipient"]>;label:string}[];
   nodes: CanvasNode[]; edges: CanvasEdge[]; canEdit: boolean; canUseAi: boolean; loggedIn: boolean;
   folded: Map<string, CanvasConnectedGroup>; foldedIds: Set<string>; pending: ReadonlySet<string>; htmlPending: ReadonlySet<string>;

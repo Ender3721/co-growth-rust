@@ -23,6 +23,7 @@ export function useWorkbenchTypography(value: Typography = defaultLayout) {
 }
 
 export type WorkbenchProps = {
+  account?: string;
   children: ReactNode;
   collapsed: boolean;
   wide: boolean;

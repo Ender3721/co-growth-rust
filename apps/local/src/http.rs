@@ -42,6 +42,7 @@ impl App {
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let (code, msg) = match self {
+            Error::Rule(message) => (400, message),
             Error::Missing => (404, "当前空间找不到这个对象"),
             Error::Invalid => (400, "数据格式或连接无效"),
             Error::Conflict => (409, "其他位置已保存更新。请重新载入或将草稿另存为副本。"),
@@ -114,24 +115,47 @@ async fn asset(State(a): State<App>, req: Request) -> Result<Response> {
 }
 type Reply = Result<Json<Value>>;
 async fn catalog(State(a): State<App>, Path(space): Path<Id>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.catalog())
-        .await
+    a.run(move |db| {
+        let store = Store::authorized(db, &space)?;
+        store.catalog()
+    })
+    .await
 }
 async fn detail(State(a): State<App>, Path((space, v)): Path<(Id, Id)>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.detail(&v))
-        .await
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .require("canvas.library")?
+            .detail(&v)
+    })
+    .await
 }
 async fn list(State(a): State<App>, Path(space): Path<Id>, Query(q): Query<Filter>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.list(q))
-        .await
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .require(if q.favorites == Some(1) {
+                "favorites"
+            } else {
+                "object.operations"
+            })?
+            .list(q)
+    })
+    .await
 }
 async fn read(State(a): State<App>, Path((space, obj)): Path<(Id, Id)>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.object_detail(&obj))
-        .await
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .require("object.operations")?
+            .object_detail(&obj)
+    })
+    .await
 }
 async fn favorites(State(a): State<App>, Path((space, v)): Path<(Id, Id)>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.favorites(&v))
-        .await
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .require("favorites")?
+            .favorites(&v)
+    })
+    .await
 }
 #[derive(Deserialize)]
 struct Fav {
@@ -142,8 +166,12 @@ async fn favorite(
     Path((space, obj)): Path<(Id, Id)>,
     Json(f): Json<Fav>,
 ) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.favorite(&obj, f.favorite))
-        .await
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .require("favorites")?
+            .favorite(&obj, f.favorite)
+    })
+    .await
 }
 #[derive(Deserialize)]
 struct Revision {
@@ -154,8 +182,12 @@ async fn history(
     Path((space, obj)): Path<(Id, Id)>,
     Query(rev): Query<Revision>,
 ) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.history(&obj, rev.version))
-        .await
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .require("object.operations")?
+            .history(&obj, rev.version)
+    })
+    .await
 }
 async fn mutate(
     State(a): State<App>,
@@ -165,12 +197,59 @@ async fn mutate(
     a.run(move |db| service::execute(db, &space, &key, body))
         .await
 }
+async fn runtime(State(a): State<App>, Path(space): Path<Id>) -> Reply {
+    a.run(move |db| Store::authorized(db, &space)?.runtime())
+        .await
+}
+async fn change(
+    State(a): State<App>,
+    Path(space): Path<Id>,
+    Json(input): Json<crate::runtime::Request>,
+) -> Reply {
+    a.run(move |db| crate::runtime::control(db, &space, input))
+        .await
+}
+async fn guide(State(a): State<App>, Path((space, id)): Path<(Id, Id)>) -> Reply {
+    a.run(move |db| Store::authorized(db, &space)?.progress(&id))
+        .await
+}
+async fn save_guide(
+    State(a): State<App>,
+    Path((space, id)): Path<(Id, Id)>,
+    Json(value): Json<crate::progress::Guide>,
+) -> Reply {
+    a.run(move |db| Store::authorized(db, &space)?.save_progress(&id, value))
+        .await
+}
+async fn study(State(a): State<App>, Path(space): Path<Id>) -> Reply {
+    a.run(move |db| Store::authorized(db, &space)?.study())
+        .await
+}
+async fn answer(
+    State(a): State<App>,
+    Path(space): Path<Id>,
+    Json(value): Json<crate::progress::Answer>,
+) -> Reply {
+    a.run(move |db| Store::authorized(db, &space)?.answer(value))
+        .await
+}
+async fn explain(
+    State(a): State<App>,
+    Path(space): Path<Id>,
+    Json(request): Json<crate::explain::Request>,
+) -> Reply {
+    crate::explain::execute(&a, space, request).await.map(Json)
+}
 pub fn router(a: App) -> Router {
     Router::new()
         .route("/", get(asset))
         .route("/index.html", get(asset))
         .route("/assets/{file}", get(asset))
         .route("/api/spaces/{space}/catalog", get(catalog))
+        .route("/api/spaces/{space}/guide/{id}", get(guide).put(save_guide))
+        .route("/api/spaces/{space}/study", get(study).post(answer))
+        .route("/api/spaces/{space}/explain", post(explain))
+        .route("/api/spaces/{space}/runtime", get(runtime).post(change))
         .route("/api/spaces/{space}/views/{view}", get(detail))
         .route("/api/spaces/{space}/commands/{key}", post(mutate))
         .route("/api/spaces/{space}/objects", get(list))

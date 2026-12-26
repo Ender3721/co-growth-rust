@@ -6,6 +6,7 @@ publish = false
 description = "Co-Growth personal workspace, loopback only"
 
 [dependencies]
+capability-runtime = { path = "../../crates/capability-runtime" }
 information-core = { path = "../../crates/information-core" }
 axum = { version = "0.8", default-features = false, features = ["json", "query", "http1", "tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs"] }

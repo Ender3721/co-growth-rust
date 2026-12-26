@@ -1,0 +1,8 @@
+.cg-envelope {position:absolute;pointer-events:none;box-sizing:border-box;border:1px dashed color-mix(in srgb,currentColor 50%,transparent);border-radius:15px;background:color-mix(in srgb,currentColor 3%,transparent);color:var(--teal,#387c6c);}
+.cg-envelope .cg-grip,.cg-envelope .cg-fold {pointer-events:auto;display:flex;align-items:center;gap:6px;position:absolute;top:5px;left:10px;border:0;background:transparent;color:inherit;touch-action:none;line-height:1.25;font-weight:600;font-size:var(--ui-caption,13px);padding:3px 6px;height:30px;cursor:grab;max-width:calc(100% - 55px);}
+.cg-envelope .cg-grip:active {cursor:grabbing;}
+.cg-envelope .cg-grip span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+.cg-envelope .cg-fold {left:auto;right:8px;cursor:pointer;}
+.cg-envelope .cg-grip:hover,.cg-envelope .cg-fold:hover {border-radius:7px;background:color-mix(in srgb,currentColor 9%,transparent);}
+.cg-envelope[data-folded=true] {background:var(--paper,#fff);border-style:solid;}
+.cg-envelope[data-folded=true] small {display:inline;}

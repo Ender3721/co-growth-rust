@@ -8,6 +8,81 @@ use serde_json::{json, Value};
 fn store(db: &Connection) -> Store<'_> {
     Store::authorized(db, "personal").unwrap()
 }
+fn runtime_change(db: &mut Connection, req: Value) -> Result<Value> {
+    crate::runtime::control(db, "personal", serde_json::from_value(req)?)
+}
+fn change(db: &mut Connection, op: Value) -> Value {
+    let mut req = json!({"operation":op,"revision":store(db).runtime().unwrap()["revision"]});
+    let preview = runtime_change(db, req.clone()).unwrap();
+    req["confirm"] = preview["token"].clone();
+    runtime_change(db, req).unwrap()
+}
+#[test]
+fn first_change_is_reversible_and_old_preview_cannot_modify_new_config() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let start = store(&db).runtime().unwrap();
+    let mut cloud =
+        json!({"revision":[0,0],"operation":{"op":"connect","id":"ai.hosted","slot":"model"}});
+    let plan = runtime_change(&mut db, cloud.clone()).unwrap();
+    assert_eq!(plan["outbound"], true);
+    cloud["confirm"] = plan["token"].clone();
+    assert!(matches!(
+        runtime_change(&mut db, cloud.clone()),
+        Err(Error::Rule(_))
+    ));
+    let after = change(&mut db, json!({"op":"disable","id":"canvas.interaction"}));
+    assert_eq!(after["undo"], true);
+    assert!(!after["enabled"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("canvas.workspace")));
+    cloud["outbound"] = json!(true);
+    assert!(matches!(
+        runtime_change(&mut db, cloud),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(
+        change(&mut db, json!({"undo":"device"}))["device"],
+        start["device"]
+    );
+    assert_eq!(
+        change(
+            &mut db,
+            json!({"op":"feature","id":"guide.tasks","enabled":false})
+        )["undoSpace"],
+        true
+    );
+    assert!(matches!(
+        store(&db).require("guide.tasks"),
+        Err(Error::Stopped)
+    ));
+    assert_eq!(
+        change(&mut db, json!({"undo":"space"}))["space"],
+        start["space"]
+    );
+}
+#[test]
+fn confirmed_storage_shutdown_blocks_object_io_preserving_the_library() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "before");
+    let saved = initial(&mut db, &v);
+    let mut input = json!({"revision":[0,0],"operation":{"op":"disable","id":"storage.sqlite"}});
+    let plan = runtime_change(&mut db, input.clone()).unwrap();
+    assert_eq!(plan["stopIO"], true);
+    input["confirm"] = plan["token"].clone();
+    assert!(matches!(
+        runtime_change(&mut db, input.clone()),
+        Err(Error::Rule(_))
+    ));
+    input["stopIo"] = json!(true);
+    runtime_change(&mut db, input).unwrap();
+    assert!(matches!(
+        execute(&mut db, "personal", &id(), command(&saved)),
+        Err(Error::Stopped)
+    ));
+    change(&mut db, json!({"undo":"device"}));
+    assert_eq!(saved, read(&db, &v));
+}
 fn new(db: &mut Connection, title: &str) -> String {
     execute(
         db,

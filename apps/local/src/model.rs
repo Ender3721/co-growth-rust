@@ -17,6 +17,7 @@ pub enum Error {
     Stopped,
     Storage,
     Unavailable,
+    Rule(&'static str),
 }
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {

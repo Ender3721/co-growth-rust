@@ -17,6 +17,7 @@ export type CanvasHost = {
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   compact?:boolean;
+  explain?:(nodeId:string,term:string)=>void;
   collect?:(kind:"card"|"graph",nodeId:string)=>void;
   transport?:GenerationTransport;
 };

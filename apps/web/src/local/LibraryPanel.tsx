@@ -9,10 +9,11 @@ import {failure,type LinkRequest,type LocalObject,type Repository,type View,type
 const names={card:"卡片",graph:"联图",canvas:"画布",favorites:"收藏"};
 const layers={card:"内容联动",graph:"结构联动",canvas:"组织联动"};
 type Props={
+  stars:boolean;linking:boolean;canPlace:boolean;
   space:string;spaceName:string;repo:Repository;current?:View;initial?:string;
   run:(cmd:LocalCommand)=>void;locate:(view:string,node?:string)=>void;busy:boolean;
 };
-export function LibraryPanel({space,spaceName,repo,current,initial,run,locate,busy}:Props){
+export function LibraryPanel({stars,linking,canPlace,space,spaceName,repo,current,initial,run,locate,busy}:Props){
   const [filter,setFilter]=useState<Filter>("card");
   const [offset,setOffset]=useState(0);
   const [list,setList]=useState<{items:SpaceObject[];more:boolean}>();
@@ -42,6 +43,7 @@ export function LibraryPanel({space,spaceName,repo,current,initial,run,locate,bu
     catch(e){setError(failure(e));}
   }
   function favoriteButton(o:SpaceObject){
+    if(!stars)return null;
     return <button className="lc-icon lc-star" aria-label={(o.favorite?"取消收藏":"收藏")+o.title} aria-pressed={o.favorite}
       title={o.favorite?"取消空间收藏":"加入空间收藏"} onClick={()=>void star(o)}><Star size={16} fill={o.favorite?"currentColor":"none"}/></button>;
   }
@@ -56,21 +58,21 @@ export function LibraryPanel({space,spaceName,repo,current,initial,run,locate,bu
       {item.content&&<p className="lc-copy">{item.content}</p>}
       {item.members&&<div className="lc-members">{item.members.map(m=><button key={m.id} onClick={()=>select(m.card)}>{m.title}</button>)}</div>}
       <div className="lc-buttons">
-        {(["canvas"].includes(item.kind)||current)&&[false,true].map(independent=>
+        {canPlace&&(["canvas"].includes(item.kind)||current)&&(linking?[false,true]:[true]).map(independent=>
           <button key={String(independent)} className={independent?"":"lc-primary"} disabled={busy}
             onClick={()=>run({action:"place",object:item.id,view:current?.id||"",version:current?.version||0,independent})}>
             {independent?<Copy size={15}/>:<Plus size={16}/>}
             {item.kind==="canvas"?(independent?"派生画布":item.linked?"联动打开":"打开副本"):(independent?"独立放入":item.linked?"联动放入当前画布":"放入副本")}
           </button>)}
       </div>
-      <div className="lc-heading"><h4>{layers[item.kind]}</h4><span>{item.linked?"已开启":"已关闭"} · {item.locations} 个位置</span></div>
+      {linking&&<><div className="lc-heading"><h4>{layers[item.kind]}</h4><span>{item.linked?"已开启":"已关闭"} · {item.locations} 个位置</span></div>
       <div className="lc-buttons">
         {item.linked&&item.locations>0&&<button disabled={busy} onClick={()=>preview({mode:"all",object:item.id})}><Unlink size={14}/>关闭全部联动</button>}
         <button disabled={busy} onClick={()=>preview({mode:"link",object:item.id})}><Link2 size={14}/>查看并联动</button>
-      </div>
-      {item.positions.map((p,i)=><div className="lc-row" key={p.canvasId+p.placement}>
+      </div></>}
+      {canPlace&&item.positions.map((p,i)=><div className="lc-row" key={p.canvasId+p.placement}>
         <button className="lc-main" onClick={()=>locate(p.canvasId,p.nodeIds[0])}><MapPin size={15}/><span>{p.title} · 位置 {i+1}</span><ArrowUpRight size={14}/></button>
-        <button disabled={busy} onClick={()=>preview({mode:"one",object:item.id,view:p.canvasId,placement:p.placement})}>仅此处独立</button>
+        {linking&&<button disabled={busy} onClick={()=>preview({mode:"one",object:item.id,view:p.canvasId,placement:p.placement})}>仅此处独立</button>}
       </div>)}
       {!item.locations&&<p>当前没有放置位置。取消收藏不会删除内容。</p>}
       <h4>来源与历史</h4>
@@ -85,7 +87,7 @@ export function LibraryPanel({space,spaceName,repo,current,initial,run,locate,bu
     </>}
   </>;
   return <>
-    <nav className="lc-switch">{(["card","graph","canvas","favorites"] as const).map(id=>
+    <nav className="lc-switch">{(["card","graph","canvas","favorites"] as const).filter(id=>stars||id!=="favorites").map(id=>
       <button key={id} aria-pressed={filter===id} onClick={()=>{setFilter(id);setOffset(0);}}>{names[id]}</button>)}</nav>
     {error&&<p role="alert">{error}</p>}
     {list&&!list.items.length&&<div className="lc-empty">{filter==="favorites"?"点击对象旁的星标，可在这里快速找到它。":"保存画布后，"+names[filter]+"会自动出现在这里。"}</div>}

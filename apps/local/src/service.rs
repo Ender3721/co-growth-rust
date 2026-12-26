@@ -53,6 +53,15 @@ pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Resu
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let s = Store::authorized(&tx, space)?;
+    let op = body["action"].as_str();
+    s.require(match op {
+        Some("save" | "newSpace" | "newCanvas" | "removeView" | "place") => "canvas.library",
+        Some("link" | "preview") => "linking",
+        _ => "object.operations",
+    })?;
+    if op == Some("place") && body["independent"] == false {
+        s.require("linking")?;
+    }
     let hash = digest(&body);
     if let Some(result) = s.receipt(key, &hash)? {
         return Ok(result);

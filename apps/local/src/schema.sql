@@ -32,5 +32,12 @@ CREATE INDEX IF NOT EXISTS locations ON refs(space,object,view,placement);
 CREATE TABLE IF NOT EXISTS receipts(
  space TEXT NOT NULL REFERENCES spaces(id),id TEXT NOT NULL,digest TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(space,id)
 );
-PRAGMA user_version=1;
+CREATE TABLE IF NOT EXISTS runtime_settings(
+ scope TEXT PRIMARY KEY, revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
+);
+CREATE TABLE IF NOT EXISTS progress(
+ space TEXT NOT NULL REFERENCES spaces(id), kind TEXT NOT NULL, id TEXT NOT NULL,
+ version INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(space,kind,id)
+);
+PRAGMA user_version=2;
 COMMIT;

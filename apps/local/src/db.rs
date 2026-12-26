@@ -10,7 +10,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     db.execute_batch("PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;")?;
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > 1 {
+    if version > 2 {
         return Err(Error::Conflict);
     }
     db.execute_batch(include_str!("schema.sql"))?;

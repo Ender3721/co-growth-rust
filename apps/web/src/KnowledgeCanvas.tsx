@@ -1,3 +1,4 @@
+import { CanvasSurface, CanvasEnvelope, type Positions } from "./features/canvas-surface";
 import { afterNextPaint } from "./features/presentation";
 import { useCanvasGeneration, type GenerationTransport } from "./features/canvas-generation";
 import { readCanvasHtmlEmbedEnabled } from "./canvasHtmlPreference";
@@ -81,14 +82,12 @@ import { CanvasSketch } from "./CanvasSketch";
 import { createContext, useContext, lazy, Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
-  Background,
   Controls,
   Handle,
   MiniMap,
   MarkerType,
   NodeResizer,
   Position,
-  ReactFlow,
   ReactFlowProvider,
   SelectionMode,
   useEdgesState,
@@ -236,9 +235,9 @@ type CanvasFlowData = {
 };
 type CanvasFlowNode = Node<CanvasFlowData>;
 
-const SpaceFavorites=createContext<ReadonlySet<string>|undefined>(undefined);
+const CanvasExtensions=createContext<Pick<CanvasHost,"favorites"|"enabled"|"explain">|undefined>(undefined);
 
-type KnowledgeCanvasProps = {
+export type KnowledgeCanvasProps = {
   host?: CanvasHost;
   guest?: {
     transport: GenerationTransport;
@@ -294,6 +293,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const viewportMemory = useCanvasViewportMemory(narrowGuest ? detail.canvas.id + "-narrow" : detail.canvas.id, CANVAS_MIN_ZOOM, 1.8);
   const [canvasTitle, setCanvasTitle] = useState(detail.canvas.title);
   const enabled = (key:string) => host?.enabled(key) ?? true;
+  const drawingEnabled=enabled("canvas.drawing");
+  const extensions=useMemo(()=>host&&({enabled:host.enabled,favorites:host.favorites,explain:host.explain}),[host?.enabled,host?.favorites,host?.explain]);
   const agents = useCanvasAgents(detail.canvas.id, !sharePermission && !guest && enabled("canvas.agents"));
   const collaborative = Boolean(gemTeamId || detail.canvas.agent_bound || agents.rows.some(row=>row.enabled&&row.usable));
   const [canvasNodes, setCanvasNodes] = useState<CanvasNode[]>(() => migrateAnnotationObjects(normalizePositions(detail.nodes)));
@@ -430,6 +431,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const { compact: compactRestore, layouts: cardLayouts, resize: cardResize, report: reportCardLayout,
     startResize: startCardResize, previewResize: previewCardResize, finishResize: finishCardResize, replaceCompact: updateCompactRestore } = canvasLayout;
   const canUseAi = canEdit && Boolean(guest || session.token) && enabled("canvas.generation");
+  const canExplain=canEdit && (canUseAi||Boolean(host?.explain));
   const fastMode = useCanvasFastMode(detail.canvas.id, canUseAi && !sharePermission && !guest);
   const generation = useCanvasGeneration({ canvasId: detail.canvas.id, token: session.token, getToken: () => session.token, canUseAi, transport: guest?.transport ?? host?.transport,
     ports: {
@@ -758,14 +760,16 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   });
 
   const chooseTool = useCallback((tool: CanvasDrawingTool | null) => {
+    if(tool&&!drawingEnabled)return;
     if (tool) lastDrawTool.current = tool;
     setDrawTool(tool);
     if(tool)canvasSelection.clear();
     setInteractionMode(tool ? "draw" : "select");
     setCanvasContextMenu(null);
     window.getSelection()?.removeAllRanges();
-  }, [canvasSelection]);
+  }, [canvasSelection,drawingEnabled]);
   const chooseMode = (mode: "select" | "pan" | "draw") => {
+    if(mode==="draw"&&!drawingEnabled)return;
     setDrawTool(mode === "draw" ? lastDrawTool.current : null);
     setInteractionMode(mode);
     setCanvasContextMenu(null);
@@ -1742,7 +1746,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     onDelete: useLatestCanvasCallback(deleteNode),
     onImportDirectory: importDirectoryChildren,
     onReadFileBody: readEngineeringFileBody,
-    onExplain: useLatestCanvasCallback((id: string, term: string, y?: number, image?: CanvasImageSelection, field?: "body" | "title", x?: number) => explainSelection(id, term, y, image, field, undefined, x)),
+    onExplain: useLatestCanvasCallback((id: string, term: string, y?: number, image?: CanvasImageSelection, field?: "body" | "title", x?: number) => host?.explain ? host.explain(id,term) : explainSelection(id, term, y, image, field, undefined, x)),
     onAsk: useLatestCanvasCallback((id: string, question: string, images: ChatImage[], selectedText?: string) =>
       askNode(id, question, images, selectedText ? { selectedText } : undefined)),
     onRetry: useLatestCanvasCallback(retryNodeGeneration),
@@ -2252,6 +2256,23 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     });
     return ()=>{active=false;registerAccess(null);};
   },[registerAccess,access,detail.canvas.id]);
+  const activeEnvelope=useMemo(()=>{
+    if(!canEdit||growth.active||editingBodyNodeId||interactionMode!=="select"||selectedNodeIds.length<2)return;
+    const group=connectedGroups.byNode.get(selectedNodeIds[0]);
+    if(!group||group.nodeIds.size!==selectedNodeIds.length||!selectedNodeIds.every(id=>group.nodeIds.has(id)&&!foldedNodeIds.has(id)))return;
+    const members=nodes.filter(n=>group.nodeIds.has(n.id)&&!n.hidden).map(n=>({
+      id:n.id,...n.position,width:n.measured?.width??n.width??320,height:n.measured?.height??n.height??230
+    }));
+    return members.length===group.nodeIds.size?{group,members}:undefined;
+  },[canEdit,growth.active,editingBodyNodeId,interactionMode,selectedNodeIds,connectedGroups,foldedNodeIds,nodes]);
+  const moveEnvelope=useLatestCanvasCallback((positions:Positions)=>{
+    if(!canEdit||growth.active)return;
+    flushPendingEditors();commitPendingHistory();
+    const old=latestCanvasStateRef.current;
+    const shifted=old.nodes.map(n=>Object.prototype.hasOwnProperty.call(positions,n.id)?{...n,...positions[n.id]}:n);
+    latestCanvasStateRef.current={...old,nodes:shifted};
+    setCanvasNodes(shifted);setDirty(true);markEditingActivity();commitPendingHistory();
+  });
   const shortcutTools: Array<[ShortcutId, CanvasDrawingTool]> = [["canvas.pen","pen"],["canvas.eraser","eraser"],["canvas.rectangle","rectangle"],["canvas.ellipse","ellipse"],["canvas.line","line"],["canvas.arrow","arrow"],["canvas.text","text"],["canvas.diamond","diamond"],["canvas.triangle","triangle"]];
   const canvasShortcutHandlers: ShortcutHandlers = {
     "canvas.search": () => { setToolbarCollapsed(false); setSearching(true); },
@@ -2518,7 +2539,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     window.getSelection()?.removeAllRanges();
     setNotice(t(action === "copy" ? "已复制" : action === "cut" ? "已剪切" : "已粘贴"));
   };
-  const menuView = { agentRecipients:agents.rows.filter(row=>row.enabled&&row.usable).map(row=>({label:agentLabel(row),identity:{id:row.connection_id,name:row.name,display_no:row.display_no,canvas_id:detail.canvas.id}})), nodes: canvasNodes, edges: canvasEdges, canEdit, canUseAi, loggedIn: Boolean(session.token),
+  const menuView = { enabled:host?.enabled,canExplain,agentRecipients:agents.rows.filter(row=>row.enabled&&row.usable).map(row=>({label:agentLabel(row),identity:{id:row.connection_id,name:row.name,display_no:row.display_no,canvas_id:detail.canvas.id}})), nodes: canvasNodes, edges: canvasEdges, canEdit, canUseAi, loggedIn: Boolean(session.token),
     folded: foldedByRepresentative, foldedIds: foldedNodeIds, pending: pendingExplanationIds, htmlPending: htmlPendingIds, conciseBusy, collectingGroup,
     importingStructure, busyNodeId, collectionCardIds, duplicateShortcut: shortcutLabel("canvas.duplicate", shortcuts) };
   const menuActions: CanvasMenuActions = {
@@ -2527,7 +2548,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     dismiss: () => setCanvasContextMenu(null), annotationColor: setAnnotationColor, annotationNote: setAnnotationNote,
     annotate: annotateSelection, removeAnnotation: removeSelectedAnnotation,
     explain: () => { const menu = canvasMenu.getSnapshot().target; if (!menu?.selection || !menu.nodeIds?.[0]) return;
-      const value = menu.selection; void explainSelection(menu.nodeIds[0], value.text, value.anchorY, value.image, value.field, undefined, value.anchorX); setCanvasContextMenu(null); },
+      const value = menu.selection; void nodeActions.onExplain(menu.nodeIds[0], value.text, value.anchorY, value.image, value.field, value.anchorX); setCanvasContextMenu(null); },
     selectionContext: () => { const menu = canvasMenu.getSnapshot().target, selection = menu?.selection;
       const node = canvasNodes.find(node => node.id === menu?.nodeIds?.[0]); if (!node || !selection) return;
       addContext([{ id: crypto.randomUUID(), nodeId: node.id, title: node.title, text: selection.fullText, kind: "text", sourceContent: selection.sourceContent }]); },
@@ -2546,7 +2567,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   };
 
   return (
-    <SpaceFavorites.Provider value={host?.favorites}><CanvasEditorToolbarSession key={styleScope}><TeamGemProvider teamId={gemTeamId} canvasId={detail.canvas.id} nodeIds={canvasNodes.map(node => node.id)} revision={detail.canvas.version}><ReactFlowProvider key={styleScope}>
+    <CanvasExtensions.Provider value={extensions}><CanvasEditorToolbarSession key={styleScope}><TeamGemProvider teamId={gemTeamId} canvasId={detail.canvas.id} nodeIds={canvasNodes.map(node => node.id)} revision={detail.canvas.version}><ReactFlowProvider key={styleScope}>
       {titleTarget && createPortal(<CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>, titleTarget)}
       <div ref={canvasToolbarRef} className={`canvas-editor-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`}>
         <button
@@ -2561,7 +2582,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           <div className="canvas-toolbar-start">
     
             {!titleTarget && <CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>}
-            <CanvasStructure key={detail.canvas.id} structure={connectedGroups.structure} collected={collectionCardIds}
+            <CanvasStructure key={detail.canvas.id} canStar={enabled("favorites")} structure={connectedGroups.structure} collected={collectionCardIds}
               editable={canEdit && !guest && !sharePermission} registered={detail.nodes.some(n=>n.identity)}
               merge={(id,target)=>{
                 if (!canEdit || guest || sharePermission) return;
@@ -2647,7 +2668,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       <div className="canvas-top-notices" ref={noticeAreaRef}>
         {notice && <div className="canvas-notice" role={noticeKind === "error" ? "alert" : "status"}>{notice}</div>}
       </div>
-      <ReactFlow
+      <CanvasSurface<CanvasFlowNode,Edge>
         elevateNodesOnSelect={false}
         ref={canvasSurfaceRef}
         data-interaction-mode={interactionMode}
@@ -2736,7 +2757,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           onReconstruct={() => reconstructSelectedConversation()}
           onQuestion={canUseAi && !busyNodeId ? () => reconstructSelectedConversation(selectedNodeIds, { direct: true }) : undefined} />}
         <CanvasZoomDisplay surface={canvasSurfaceRef} notices={noticeAreaRef} />
-        <Background color="var(--canvas-dot-color, #d8dfdc)" gap={24} size={1} />
+        {activeEnvelope&&<CanvasEnvelope title={groupTitle(activeEnvelope.group)} members={activeEnvelope.members}
+          onPreview={positions=>setNodes(rows=>rows.map(n=>Object.prototype.hasOwnProperty.call(positions,n.id)?{...n,position:positions[n.id]}:n))}
+          onMove={moveEnvelope} onFold={()=>foldGroup(activeEnvelope.group.representative.id)}/>}
+
         {!growth.active && <CanvasAnnotationLinks onRestore={restoreConcise} restored={readOnlyRestored} nodes={visibleCanvasNodes} />}
         {canEdit && !growth.active && <CanvasEdgeCutTrail onPreview={setCutPreview} onCut={cutCrossedEdges}/>}
         <CanvasMiddlePan surface={canvasSurfaceRef} mode={interactionMode} canvasId={detail.canvas.id} canEdit={canEdit} onSelect={ids => {
@@ -2745,25 +2769,25 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         }} />
         <CanvasPeerCursors value={collaboration} canvasId={detail.canvas.id} surface={canvasSurfaceRef} />
 
-        {canEdit && !growth.active && <CanvasDrawingSurface tool={interactionMode === "draw" && !canvasContextMenu && !editingObjectId && !editingTextSession ? drawTool : null} setTool={chooseTool} style={objectStyle} autoShape={autoShape} onCreate={createFreeObject} onErase={eraseFreeObjects} onContextMenu={openCanvasContextMenu} />}
+        {canEdit && drawingEnabled && !growth.active && <CanvasDrawingSurface tool={interactionMode === "draw" && !canvasContextMenu && !editingObjectId && !editingTextSession ? drawTool : null} setTool={chooseTool} style={objectStyle} autoShape={autoShape} onCreate={createFreeObject} onErase={eraseFreeObjects} onContextMenu={openCanvasContextMenu} />}
         {canEdit && <div className="canvas-left-dock nodrag nopan nowheel" data-mode={interactionMode}>
         {canEdit && <div className="canvas-interaction-mode nodrag nopan" role="group" aria-label={t("画布鼠标模式")}>
           <button className={interactionMode === "pan" ? "active" : ""} aria-pressed={interactionMode === "pan"} title={t("在画布或卡片上按住拖动，或用触控板双指滑动")} onClick={() => chooseMode("pan")}><Hand size={14} />{t("拖动画布")}</button>
           <button className={interactionMode === "select" ? "active" : ""} aria-pressed={interactionMode === "select"} title={shortcutTitle(t("左键框选卡片；按住 Ctrl 可追加框选或点选"), "canvas.select", shortcuts)} onClick={() => chooseMode("select")}><MousePointer2 size={14} />{t("框选卡片")}</button>
-          <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title="使用画笔、图形或文本工具" onClick={() => chooseMode("draw")}><Pencil size={14} />自由绘写</button>
+          {drawingEnabled && <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title="使用画笔、图形或文本工具" onClick={() => chooseMode("draw")}><Pencil size={14} />自由绘写</button>}
         </div>}
         {canEdit && <button
           className={`canvas-instant-explain-toggle nodrag nopan${instantExplainEnabled ? " active" : ""}`}
           aria-pressed={instantExplainEnabled}
-          title={canUseAi ? (instantExplainEnabled ? t("关闭后，划词只会选中内容") : t("开启后，划词会立即在画布中生成解释卡")) : t("登录后可开启划词即解")}
-          disabled={!canUseAi}
+          title={canExplain ? (instantExplainEnabled ? t("关闭后，划词只会选中内容") : t("开启后，划词会立即在画布中生成解释卡")) : t("登录后可开启划词即解")}
+          disabled={!canExplain}
           onClick={() => setInstantExplainEnabled((enabled) => !enabled)}
         ><Sparkles size={14} />{t("划词即解")}</button>}
-        <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>
+        {drawingEnabled && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
         </div>}
 
         <div ref={rightDockRef} className="canvas-right-dock nodrag nopan nowheel">
-      <CanvasViewTools canvasOnly={canvasOnly} nodes={canvasNodes} reading={readingMode} onReadingChange={value=>{setReadingMode(value);try{localStorage.setItem("cg.canvas.reading-mode",String(value));}catch{}}} compacted={Boolean(compactRestore)} onCompact={canEdit ? compactCanvas : undefined}>
+      <CanvasViewTools canvasOnly={canvasOnly} nodes={canvasNodes} reading={readingMode} onReadingChange={value=>{setReadingMode(value);try{localStorage.setItem("cg.canvas.reading-mode",String(value));}catch{}}} compacted={Boolean(compactRestore)} onCompact={canEdit && enabled("canvas.layout") ? compactCanvas : undefined}>
 
         {conciseBusy && <button onClick={()=>generation.stop("concise")}>停止简洁标注</button>}
       </CanvasViewTools>
@@ -2772,7 +2796,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         allowed={canUseAi && !sharePermission && !guest} prepare={prepareLearningGuide} onClose={() => setLearningGuideOpen(false)} onLocate={locateNode}
         nodeTitle={id => canvasNodesById.get(id)?.title || "无标题卡片"} selectedIds={selectedNodeIds.filter(id => !objectOf(canvasNodesById.get(id)))} prepareFiles={prepareAnnotationFiles} applyAnnotations={applyGuideAnnotations} readLayout={readGuideLayout} applyLayout={applyGuideLayout}
         nodeIds={canvasNodes.map(node => node.id)} onCreateCards={createLearningCards} applyDeletion={applyGuideDeletion}/>}
-      {engineeringOpen && <CanvasEngineeringPanel nodes={canvasNodes} allowed={canEdit} busy={importingStructure}
+      {enabled("canvas.engineering") && engineeringOpen && <CanvasEngineeringPanel nodes={canvasNodes} allowed={canEdit} busy={importingStructure}
         depth={folderDepth} uploadBodies={uploadFileBodies} onDepth={setFolderDepth} onUploadBodies={setUploadFileBodies}
         onFolder={chooseEngineeringFolder} onLocate={locateNode} onClose={() => setEngineeringOpen(false)}
         onFiles={() => { flushPendingEditors(); pendingAttachmentRef.current = null; pendingMultimodalPositionRef.current = undefined; multimodalInputRef.current?.click(); }}/>} 
@@ -2795,7 +2819,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         <CanvasInitialGroupViewport requestedNodeId={requestedNodeId} onRequestedNodeHandled={onRequestedNodeHandled} canvasId={detail.canvas.id} restored={!!viewportMemory.initial} folded={initialOverview || foldedGroups.length > 0} nodeIds={flowNodes.map(node => node.id).join("\n")} />
         <Controls showInteractive={false} />
         {fileDrop.overlay}
-      </ReactFlow>
+      </CanvasSurface>
 
       {!inspectingNodeId && <CanvasMenu state={canvasMenu} view={menuView} actions={menuActions} />}
       {canEdit && editingObjectId && canvasNodes.some(node=>node.id===editingObjectId&&objectOf(node)&&objectOf(node)?.kind!=="text"&&!node.locked) && <CanvasObjectProperties key={editingObjectId} node={canvasNodes.find(node=>node.id===editingObjectId)!} onApply={patch=>updateNode(editingObjectId,patch)} onClose={()=>setEditingObjectId(null)}/>}
@@ -2807,8 +2831,9 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
             selection:selection ? {...selection,sourceContent:source.content} : undefined});
         }} dismissMenu={()=>setCanvasContextMenu(null)} menuOpen={Boolean(canvasContextMenu)}
         instantExplain={instantExplainEnabled && !growth.active}
-        onToggleInstant={canUseAi && !growth.active ? () => setInstantExplainEnabled(enabled => !enabled) : undefined}
-        onExplain={canUseAi ? (id, value, created) => {
+        onToggleInstant={canExplain && !growth.active ? () => setInstantExplainEnabled(enabled => !enabled) : undefined}
+        onExplain={canExplain ? (id, value, created) => {
+          if(host?.explain)return host.explain(id,value.text);
           if (!pendingExplanationIds.has(id)) void explainSelection(id, value.text, undefined, value.image, value.field, created);
         } : undefined}
         renderMenu={(explain, edit, inspect, clipboard) => <CanvasMenu state={canvasMenu} view={menuView} actions={{...menuActions,
@@ -2849,7 +2874,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         onAsk={canUseAi&&!busyNodeId?(question,images)=>askNode(conversationPreview.turns[conversationPreview.turns.length-1].id,question,images,conversationPreview):undefined}
         onClose={() => setConversationPreview(null)}
       />}
-    </ReactFlowProvider></TeamGemProvider></CanvasEditorToolbarSession></SpaceFavorites.Provider>
+    </ReactFlowProvider></TeamGemProvider></CanvasEditorToolbarSession></CanvasExtensions.Provider>
   );
 }
 
@@ -2948,7 +2973,10 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
   const [asking, setAsking] = useState(false);
   const busy = busyNodeId === node.id || asking;
   const pictures = useChatImages({ disabled: !canUseAi || busy || generating, onPending: onPendingImage });
-  const favorites=useContext(SpaceFavorites);
+  const extensions=useContext(CanvasExtensions);
+  const favorites=extensions?.favorites;
+  const active=(id:string)=>extensions?.enabled(id)??true;
+  const canExplain=canUseAi||Boolean(extensions?.explain);
   const collected = favorites ? favorites.has(node.identity?.card.id || "") : Boolean(node.cardId || node.collectionCardId);
   const displayContent = canvasFailureDisplayContent(node);
   const imageTexts = presentationOf(node)?.imageTexts;
@@ -3190,7 +3218,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
     const selection = captureCanvasTextSelection(cardRef.current, event.clientY);
     // Observation/keyboard selection only updates selection. Keep instant generation on
     // the existing mouse-up completion path, so dragging never sends requests.
-    if (selection && instantExplain && canUseAi && !readOnly && !generating) {
+    if (selection && instantExplain && canExplain && !readOnly && !generating) {
       void onExplain(node.id, selection.text, selection.anchorY, selection.image, selection.field, selection.anchorX);
     }
   }
@@ -3354,8 +3382,8 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
           <button className="node-icon-button" title={node.collapsed ? t("展开卡片") : t("缩略卡片")} aria-label={node.collapsed ? t("展开卡片") : t("缩略卡片")} onClick={() => onUpdate(node.id, { collapsed: !node.collapsed })}>
             {node.collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
-          {isEngineeringFileNode(node) && node.collapsed && !readOnly && <button className="node-icon-button" title={t("读取文件本体")} aria-label={t("读取文件本体")} disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={13}/> : <File size={13}/>}</button>}
-          {node.type === "folder" && !readOnly && <button className="node-icon-button" title={t("导入下级目录")} aria-label={t("导入下级目录")} onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/></button>}
+          {active("canvas.engineering") && isEngineeringFileNode(node) && node.collapsed && !readOnly && <button className="node-icon-button" title={t("读取文件本体")} aria-label={t("读取文件本体")} disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={13}/> : <File size={13}/>}</button>}
+          {active("canvas.engineering") && node.type === "folder" && !readOnly && <button className="node-icon-button" title={t("导入下级目录")} aria-label={t("导入下级目录")} onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/></button>}
           {!readOnly && <BodyEditLock locked={bodyLocked} disabled={generating || readingImages} onToggle={() => { if (editorComposingRef.current) return; commitEditorDrafts(); if (bodyLocked) { setBodyMode(previous => ({ source: false, revision: previous.revision + 1 })); data.onEditBody(node.id); } else data.onFinishBodyEdit(node.id); }} onSource={() => { if (editorComposingRef.current) return; commitEditorDrafts(); setBodyMode(previous => ({ source: true, revision: previous.revision + 1 })); data.onEditBody(node.id); }}/>}
         </div>
       </header>
@@ -3393,18 +3421,18 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
           {!generating && retryHint === "missing-source" && <small>{t("原卡片或问题已缺失，无法恢复上下文")}</small>}
         </div>}
         {!readOnly && !isStructureNode && !generating && <div className="node-quick-actions nodrag">
-          <button title={selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canUseAi || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span></button>
-          <button data-tour="collect-node" title={favorites ? collected ? t("取消空间收藏") : t("加入空间收藏") : collected ? t("已经收藏") : t("收藏为个人卡片")} onClick={() => onCollect(node.id)} disabled={busy || generating || (collected && !favorites)}><Star size={14} fill={collected ? "currentColor" : "none"} /><span>{collected ? t("已收藏") : t("收藏")}</span></button>
-          <button title={t("创建草图")} onClick={() => setCreatingSketch(true)}>✎<span>{t("草图")}</span></button>
+          <button title={selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span></button>
+          {active("favorites") && <button data-tour="collect-node" title={favorites ? collected ? t("取消空间收藏") : t("加入空间收藏") : collected ? t("已经收藏") : t("收藏为个人卡片")} onClick={() => onCollect(node.id)} disabled={busy || generating || (collected && !favorites)}><Star size={14} fill={collected ? "currentColor" : "none"} /><span>{collected ? t("已收藏") : t("收藏")}</span></button>}
+          {active("canvas.drawing") && <button title={t("创建草图")} onClick={() => setCreatingSketch(true)}>✎<span>{t("草图")}</span></button>}
           <button title={t("管理附件")} onClick={() => setShowMedia((value) => !value)}><Paperclip size={14} /><span>{t("附件")}</span></button>
           <button className="danger icon-only" title={t("删除节点")} aria-label={t("删除节点")} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>
         </div>}
         {isStructureNode && <div className="node-quick-actions structure-node-actions nodrag">
           {node.type === "file" && !readOnly && <>
-            <button disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={14}/> : <File size={14}/>}<span>{t("读取文件本体")}</span></button>
-            <button title={selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canUseAi || !selectedText || generating}><Sparkles size={14}/><span>{selectedText ? t("解释划词") : t("划词解释")}</span></button>
+            {active("canvas.engineering") && <button disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={14}/> : <File size={14}/>}<span>{t("读取文件本体")}</span></button>}
+            <button title={selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14}/><span>{selectedText ? t("解释划词") : t("划词解释")}</span></button>
           </>}
-          {node.type === "folder" && !readOnly && <button onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/><span>{t("导入下级目录")}</span></button>}
+          {active("canvas.engineering") && node.type === "folder" && !readOnly && <button onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/><span>{t("导入下级目录")}</span></button>}
           {node.type === "folder" && directoryChildCount > 0 && <button title={directoryExpanded ? t("收起这个目录的全部后代") : t("显示这个目录的下一层")} onClick={() => onToggleDirectory(node.id)}>
             {directoryExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             <span>{directoryExpanded ? t("收起目录") : t("展开目录 ({0})", directoryChildCount)}</span>

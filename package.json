@@ -8,7 +8,8 @@
     "start": "cargo run --locked -p co-growth-local",
     "local": "pnpm build && pnpm start",
     "test:local": "node apps/web/tools/local-smoke.mjs",
-    "build:core": "pnpm --filter @co-growth/contracts --filter @co-growth/information-core build",
+    "references": "node apps/web/tools/local-references.mjs",
+    "build:core": "pnpm references && pnpm --filter @co-growth/contracts --filter @co-growth/information-core build",
     "typecheck": "pnpm build:core && pnpm --filter @co-growth/web typecheck",
     "test": "pnpm build:core && pnpm --filter @co-growth/information-core test && cargo test --locked",
     "wasm": "node tools/build-information-core.mjs && cargo build -p canvas-layout-wasm --release --target wasm32-unknown-unknown --locked && node apps/web/tools/r04-build.mjs"

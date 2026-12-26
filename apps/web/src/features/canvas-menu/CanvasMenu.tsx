@@ -17,6 +17,7 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
     return view.canEdit && edge ? <RelationMenu x={canvasContextMenu.clientX} y={canvasContextMenu.clientY} directed={edge.directed}
       onClose={actions.dismiss} onAction={action => { actions.changeEdge(edge.id, action); actions.dismiss(); }}/> : null;
   }
+  const enabled=(key:string)=>view.enabled?.(key)??true;
   const { nodes: canvasNodes, edges: canvasEdges, canEdit, canUseAi, loggedIn, folded: foldedByRepresentative,
     foldedIds: foldedNodeIds, pending: pendingExplanationIds, htmlPending: htmlPendingIds, conciseBusy, collectingGroup, importingStructure,
     busyNodeId, collectionCardIds, duplicateShortcut } = view;
@@ -49,14 +50,14 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
         {contextGroups.length > 1 && <div className="canvas-group-menu-actions">
           <span>{t("选中卡片涉及 {0} 个连通图", contextGroups.length)}</span>
           <button role="menuitem" onClick={() => foldGroup(contextGroups.map(group => group.representative.id))}><FoldVertical size={14}/> {t("收起连通图")}</button>
-          <details><summary>{t("收藏连通图")}</summary>{contextGroups.map(group => <button key={group.representative.id} role="menuitem" disabled={!canEdit || !loggedIn || Boolean(collectingGroup)} onClick={() => void collectGroup(group.representative.id)}>{groupTitle(group)}</button>)}</details>
+          {enabled("favorites") && <details><summary>{t("收藏连通图")}</summary>{contextGroups.map(group => <button key={group.representative.id} role="menuitem" disabled={!canEdit || !loggedIn || Boolean(collectingGroup)} onClick={() => void collectGroup(group.representative.id)}>{groupTitle(group)}</button>)}</details>}
         </div>}
         {contextGroup && <div className="canvas-group-menu-actions">
           <span>{groupTitle(contextGroup)} · {t("{0} 张卡片", contextGroup.cardCount)}</span>
           <button role="menuitem" onClick={() => reconstructSelectedConversation([...contextGroup.nodeIds], { includeFolded: true })}><MessageSquareText size={14}/> {t("还原对话")}</button>
           <button role="menuitem" onClick={() => { copyCards([...contextGroup.nodeIds]); close(); }}><Copy size={14}/> {t("复制整个连通图")}</button>
           <button role="menuitem" onClick={() => foldedNodeIds.has(contextGroup.representative.id) ? expandGroup(contextGroup.representative.id) : foldGroup(contextGroup.representative.id)}>{foldedNodeIds.has(contextGroup.representative.id) ? <UnfoldVertical size={14}/> : <FoldVertical size={14}/>} {foldedNodeIds.has(contextGroup.representative.id) ? t("展开连通图") : t("收起连通图")}</button>
-          <button role="menuitem" disabled={!canEdit || !loggedIn || Boolean(collectingGroup)} onClick={() => void collectGroup(contextGroup.representative.id)}>{collectingGroup === contextGroup.representative.id ? <LoaderCircle className="spin" size={14}/> : <Star size={14}/>} {t("收藏连通图")}</button>
+          {enabled("favorites") && <button role="menuitem" disabled={!canEdit || !loggedIn || Boolean(collectingGroup)} onClick={() => void collectGroup(contextGroup.representative.id)}>{collectingGroup === contextGroup.representative.id ? <LoaderCircle className="spin" size={14}/> : <Star size={14}/>} {t("收藏连通图")}</button>}
         </div>}
         {canEdit && contextGroups.length > 0 && <button role="menuitem" className="danger" onClick={() => { removeCanvasNodes(contextGroups.flatMap(group => [...group.nodeIds])); setCanvasContextMenu(null); }}>{t("删除连通图")}</button>}
         </details>}
@@ -73,11 +74,11 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
               onPaste={e=>{if(e.clipboardData.types.includes("text/plain")){e.preventDefault();e.stopPropagation();actions.readerClipboard!.run("paste", e.clipboardData.getData("text/plain"), e.clipboardData.getData("text/html"));}}}>{t("粘贴")}</button>
             <button role="menuitem" disabled={!canEdit || !actions.readerClipboard.canReplace} onMouseDown={e=>e.preventDefault()} onClick={()=>actions.readerClipboard!.run("cut")}>{t("剪切")}</button>
           </>}
-          {canEdit && !canvasContextMenu.selection.image && <><div className="canvas-highlight-action"><button role="menuitem" onClick={()=>annotateSelection("")}>高亮</button><input type="color" aria-label="高亮颜色" title="高亮颜色" value={annotationColor} onChange={e=>setAnnotationColor(e.target.value)}/></div>
+          {canEdit && enabled("canvas.drawing") && !canvasContextMenu.selection.image && <><div className="canvas-highlight-action"><button role="menuitem" onClick={()=>annotateSelection("")}>高亮</button><input type="color" aria-label="高亮颜色" title="高亮颜色" value={annotationColor} onChange={e=>setAnnotationColor(e.target.value)}/></div>
           <button role="menuitem" onClick={()=>setAnnotationNote("")}>标注</button>
           {annotationNote!==null && <><textarea autoFocus aria-label="标注内容" placeholder="写下标注…" maxLength={4000} value={annotationNote} onChange={e=>setAnnotationNote(e.target.value)}/><button onClick={()=>annotateSelection(annotationNote)}>保存标注</button></>}
           {canvasNodes.some(node=>node.id===canvasContextMenu.nodeIds?.[0]&&annotationsOf(node).some(mark=>annotationMatchesSelection(mark,canvasContextMenu.selection!))) && <button role="menuitem" onClick={removeSelectedAnnotation}>移除高亮与标注</button>}</>}
-          <button role="menuitem" disabled={!canUseAi} onClick={actions.explain}>解词</button>
+          <button role="menuitem" disabled={!(view.canExplain??canUseAi)} onClick={actions.explain}>解词</button>
           {canvasContextMenu.selection.field !== "title" && !canvasContextMenu.selection.image && <button role="menuitem" onClick={actions.selectionContext}>{t("加入上文")}</button>}
         </> : canvasContextMenu.nodeIds?.every(id=>objectOf(canvasNodes.find(node=>node.id===id))) ? <>
           <span>画布对象 · {canvasContextMenu.nodeIds.length}</span>
@@ -94,8 +95,8 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
 
         </> : canvasContextMenu.nodeIds ? <><span>{t("选中的卡片")}</span><button role="menuitem" onClick={()=>{copyCards(canvasContextMenu.nodeIds!);setCanvasContextMenu(null);}}><Copy size={14}/>{t("复制卡片")}<kbd>Ctrl+C</kbd></button><button className="canvas-copy-image-item" role="menuitem" onClick={()=>{copyCardsAsImage(canvasContextMenu.nodeIds!);setCanvasContextMenu(null);}}><Copy size={14}/>{t("复制为图片")}</button></> : <>
           <button role="menuitem" onClick={() => { actions.createAt("card", { x: canvasContextMenu.flowX, y: canvasContextMenu.flowY }); setCanvasContextMenu(null); }}>{t("新建卡片")}</button>
-          <button role="menuitem" onClick={() => { actions.createAt("file", { x: canvasContextMenu.flowX, y: canvasContextMenu.flowY }); setCanvasContextMenu(null); }}>{t("导入文件")}</button>
-          <button role="menuitem" onClick={() => { actions.createAt("conversation", { x: canvasContextMenu.flowX, y: canvasContextMenu.flowY }); setCanvasContextMenu(null); }}>{t("导入对话")}</button>
+          {enabled("canvas.engineering") && <button role="menuitem" onClick={() => { actions.createAt("file", { x: canvasContextMenu.flowX, y: canvasContextMenu.flowY }); setCanvasContextMenu(null); }}>{t("导入文件")}</button>}
+          {enabled("graph.generate") && <button role="menuitem" onClick={() => { actions.createAt("conversation", { x: canvasContextMenu.flowX, y: canvasContextMenu.flowY }); setCanvasContextMenu(null); }}>{t("导入对话")}</button>}
           <button role="menuitem" disabled={!canUseAi} onClick={() => { actions.createAt("question", { x: canvasContextMenu.flowX, y: canvasContextMenu.flowY }); setCanvasContextMenu(null); }}>{t("提问生成")}</button>
         </>}
         {canEdit && (canvasContextMenu.nodeIds?.length??0)>1 && <details><summary>排列与分布</summary>
@@ -109,10 +110,10 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
           {!canvasContextMenu.selection && <>
             {contextCard && <>
               {canEdit && contextCard.type === "folder" && <>
-                <button role="menuitem" onClick={() => { void importDirectoryChildren(contextCard.id); setCanvasContextMenu(null); }}>{t("导入下级目录")}</button>
-                <button role="menuitem" disabled={importingStructure || pendingExplanationIds.size > 0 || !canvasNodes.some(node => node.parentNodeId === contextCard.id && (node.type === "folder" || node.type === "file"))} onClick={() => { compactDirectory(contextCard.id); setCanvasContextMenu(null); }}>{t("紧凑子目录间距")}</button>
+                {enabled("canvas.engineering") && <button role="menuitem" onClick={() => { void importDirectoryChildren(contextCard.id); setCanvasContextMenu(null); }}>{t("导入下级目录")}</button>}
+                {enabled("canvas.layout") && <button role="menuitem" disabled={importingStructure || pendingExplanationIds.size > 0 || !canvasNodes.some(node => node.parentNodeId === contextCard.id && (node.type === "folder" || node.type === "file"))} onClick={() => { compactDirectory(contextCard.id); setCanvasContextMenu(null); }}>{t("紧凑子目录间距")}</button>}
               </>}
-              {canEdit && actions.canReadFile(contextCard) && <button role="menuitem" disabled={importingStructure} onClick={() => { void readEngineeringFileBody(contextCard.id); setCanvasContextMenu(null); }}>{t("读取文件本体")}</button>}
+              {canEdit && enabled("canvas.engineering") && actions.canReadFile(contextCard) && <button role="menuitem" disabled={importingStructure} onClick={() => { void readEngineeringFileBody(contextCard.id); setCanvasContextMenu(null); }}>{t("读取文件本体")}</button>}
               <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "maximize")}>{contextCard.maximized ? t("还原卡片大小") : t("放大卡片")}</button>
               {contextCard.type === "folder" && <button role="menuitem" onClick={() => { toggleDirectory(contextCard.id); setCanvasContextMenu(null); }}>{directoryIsExpanded(contextCard.id) ? t("收起目录") : t("展开目录")}</button>}
             </>}
@@ -127,18 +128,18 @@ export function CanvasMenu({ state, view, actions }: { state: CanvasMenuSnapshot
               </>}
               {canvasContextMenu.selection && <>
               {canEdit && contextCard.type === "folder" && <>
-                <button role="menuitem" onClick={() => { void importDirectoryChildren(contextCard.id); setCanvasContextMenu(null); }}>{t("导入下级目录")}</button>
-                <button role="menuitem" disabled={importingStructure || pendingExplanationIds.size > 0 || !canvasNodes.some(node => node.parentNodeId === contextCard.id && (node.type === "folder" || node.type === "file"))} onClick={() => { compactDirectory(contextCard.id); setCanvasContextMenu(null); }}>{t("紧凑子目录间距")}</button>
+                {enabled("canvas.engineering") && <button role="menuitem" onClick={() => { void importDirectoryChildren(contextCard.id); setCanvasContextMenu(null); }}>{t("导入下级目录")}</button>}
+                {enabled("canvas.layout") && <button role="menuitem" disabled={importingStructure || pendingExplanationIds.size > 0 || !canvasNodes.some(node => node.parentNodeId === contextCard.id && (node.type === "folder" || node.type === "file"))} onClick={() => { compactDirectory(contextCard.id); setCanvasContextMenu(null); }}>{t("紧凑子目录间距")}</button>}
               </>}
-              {canEdit && actions.canReadFile(contextCard) && <button role="menuitem" disabled={importingStructure} onClick={() => { void readEngineeringFileBody(contextCard.id); setCanvasContextMenu(null); }}>{t("读取文件本体")}</button>}
+              {canEdit && enabled("canvas.engineering") && actions.canReadFile(contextCard) && <button role="menuitem" disabled={importingStructure} onClick={() => { void readEngineeringFileBody(contextCard.id); setCanvasContextMenu(null); }}>{t("读取文件本体")}</button>}
               </>}
               {canEdit && contextCard.type !== "folder" && <>
                 <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => pickNodeAttachment(contextCard.id)}>{t("附件")}</button>
                 <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "media")}>{t("管理附件与链接")}</button>
-                <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "sketch")}>{t("草图")}</button>
+                {enabled("canvas.drawing") && <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "sketch")}>{t("草图")}</button>}
                 <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "html")}>{htmlPendingIds.has(contextCard.id) ? t("HTML 展示 · 正在生成") : t("HTML 展示")}</button>
                 <button role="menuitem" disabled={!canUseAi || Boolean(busyNodeId) || pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "question")}>{t("继续提问")}</button>
-                <button role="menuitem" disabled={Boolean(busyNodeId) || pendingExplanationIds.has(contextCard.id) || Boolean(contextCard.cardId || contextCard.collectionCardId || collectionCardIds.get(contextCard.id))} onClick={() => { void actions.collectCard(contextCard.id); setCanvasContextMenu(null); }}>{t("收藏卡片")}</button>
+                {enabled("favorites") && <button role="menuitem" disabled={Boolean(busyNodeId) || pendingExplanationIds.has(contextCard.id) || Boolean(contextCard.cardId || contextCard.collectionCardId || collectionCardIds.get(contextCard.id))} onClick={() => { void actions.collectCard(contextCard.id); setCanvasContextMenu(null); }}>{t("收藏卡片")}</button>}
               </>}
               {canvasContextMenu.selection && <>
               <button role="menuitem" disabled={pendingExplanationIds.has(contextCard.id)} onClick={() => runCardAction(contextCard.id, "maximize")}>{contextCard.maximized ? t("还原卡片大小") : t("放大卡片")}</button>

@@ -97,11 +97,16 @@ impl Store<'_> {
         Ok(json!({"ids":ids}))
     }
     pub fn catalog(&self) -> Result<Value> {
-        let mut stmt=self.db.prepare("SELECT v.id,o.id,o.title,v.revision,(SELECT COUNT(*) FROM refs r JOIN objects b
+        let views = if self.resolution()?.active.contains("canvas.library") {
+            let mut stmt=self.db.prepare("SELECT v.id,o.id,o.title,v.revision,(SELECT COUNT(*) FROM refs r JOIN objects b
            ON b.space=r.space AND b.id=r.object WHERE r.space=v.space AND r.view=v.id AND b.kind='card')
            FROM views v JOIN objects o ON v.space=o.space AND v.object=o.id WHERE v.space=?1 ORDER BY v.rowid")?;
-        let views=stmt.query_map([self.space],|r|Ok(json!({"id":r.get::<_,String>(0)?,"object":r.get::<_,String>(1)?,
+            let views=stmt.query_map([self.space],|r|Ok(json!({"id":r.get::<_,String>(0)?,"object":r.get::<_,String>(1)?,
             "title":r.get::<_,String>(2)?,"version":r.get::<_,u64>(3)?,"count":r.get::<_,usize>(4)?})))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            views
+        } else {
+            vec![]
+        };
         let mut spaces = self
             .db
             .prepare("SELECT id,title FROM spaces WHERE owner='device' ORDER BY rowid")?;

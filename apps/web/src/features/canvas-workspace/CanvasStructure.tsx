@@ -14,6 +14,7 @@ type Props = {
   objectId?: string;
   teamId?: string;
   privateView: boolean;
+  canStar?: boolean;
   structure: CanvasHierarchy;
   collected: ReadonlyMap<string, string>;
   title: string;
@@ -24,14 +25,14 @@ type Props = {
   merge?: (edgeId:string,target:string)=>void;
 };
 
-export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
+export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
   useUiLanguage();
   const [open, setOpen] = useState(false);
   const [library,setLibrary]=useState(false);
   const space=privateView && teamId || undefined;
-  const favorites=useSpaceFavorites(space,canvasId,open);
+  const favorites=useSpaceFavorites(space,canvasId,open&&canStar);
   const actions=(id:string|undefined,kind:"graph"|"card"|"canvas",label:string)=>space && id
-    ? <ObjectActions id={id} title={label} kind={kind} teamId={space} editable={editable} favorites={favorites}/> : null;
+    ? !canStar ? <CopyReference compact owner={{kind,id,teamId:space,library:true}} title={label}/> : <ObjectActions id={id} title={label} kind={kind} teamId={space} editable={editable} favorites={favorites}/> : null;
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); }, [open]);
   const { cards, graphs, standalone, objects } = structure;
@@ -74,16 +75,16 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
       <div className="outline-summary">
         <UI.Body>{t("{0} 个联图", graphs.length)}</UI.Body>
         <UI.Body>{t("{0} 张卡片", cards.size)}</UI.Body>
-        <UI.Note>{t("已收藏 {0} 张", registered ? new Set([...cards.values()].map(n=>n.identity?.card.id).filter(id=>id&&favorites.ids.has(id))).size : index.projection.collected)}</UI.Note>
+        {canStar && <UI.Note>{t("已收藏 {0} 张", registered ? new Set([...cards.values()].map(n=>n.identity?.card.id).filter(id=>id&&favorites.ids.has(id))).size : index.projection.collected)}</UI.Note>}
         {registered ? actions(objectId,"canvas",title) : privateView && <CopyReference owner={index.projection.owner} title={title}/>}
       </div>
       {space && <nav className="space-switch">
         <UI.Button type="button" aria-pressed={!library} onClick={()=>setLibrary(false)}>{t("当前画布")}</UI.Button>
-        <UI.Button type="button" aria-pressed={library} onClick={()=>setLibrary(true)}>{t("空间库与收藏")}</UI.Button>
+        {canStar && <UI.Button type="button" aria-pressed={library} onClick={()=>setLibrary(true)}>{t("空间库与收藏")}</UI.Button>}
       </nav>}
       {favorites.error && <UI.Note role="alert">{favorites.error}</UI.Note>}
       <div className="outline-content">
-        {library && space ? <ObjectLibrary key={space} teamId={space} canvasId={canvasId} editable={editable}
+        {canStar && library && space ? <ObjectLibrary key={space} teamId={space} canvasId={canvasId} editable={editable}
           favorites={favorites} locate={show} close={()=>dialog.current?.close()}/> : <>
         {graphs.map(graph => <section key={graph.representative.id}>
           <details>
@@ -154,7 +155,7 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
         {objects.size>0 && !structure.relations.length && <UI.Note as="p">{t("{0} 个图形或标注", objects.size)}</UI.Note>}
         </>}
       </div>
-      <footer><UI.Note>{t("保存时登记卡片与联图。取消空间收藏会保留内容、位置和连线。")}</UI.Note></footer>
+      <footer><UI.Note>{canStar?t("保存时登记卡片与联图。取消空间收藏会保留内容、位置和连线。"):t("保存时登记卡片与联图。")}</UI.Note></footer>
     </dialog>, document.body)}
   </>;
 }

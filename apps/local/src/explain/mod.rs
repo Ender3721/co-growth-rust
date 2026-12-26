@@ -1,0 +1,99 @@
+//! Both providers yield text only. Persisting a card is a separate user action.
+mod cloud;
+mod local;
+use crate::{db::Store, model::*};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::time::Duration;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    term: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hint: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Request {
+    provider: String,
+    #[serde(default)]
+    allow_outbound: bool,
+    input: Input,
+}
+
+fn allowed(s: &Store, request: &Request) -> Result<()> {
+    s.require("ai.explain")?;
+    let report = s.resolution()?;
+    if report.provider("model") != Some(&request.provider) {
+        return Err(Error::Conflict);
+    }
+    if request.provider == "ai.hosted" && !request.allow_outbound {
+        return Err(Error::Rule("请确认只发送这次选中的内容。"));
+    }
+    let i = &request.input;
+    if i.term.trim().is_empty()
+        || i.term.chars().count() > 500
+        || i.context
+            .as_deref()
+            .is_some_and(|v| v.chars().count() > 4000)
+        || i.hint.as_deref().is_some_and(|v| v.chars().count() > 500)
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}
+async fn reply(mut response: reqwest::Response) -> Result<Value> {
+    let mut bytes = vec![];
+    while let Some(chunk) = response.chunk().await.map_err(|_| Error::Unavailable)? {
+        if bytes.len() + chunk.len() > 131072 {
+            return Err(Error::Unavailable);
+        }
+        bytes.extend(&chunk);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| Error::Unavailable)
+}
+fn client() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(70))
+        .connect_timeout(Duration::from_secs(6))
+}
+fn card(title: &str, content: &str) -> Result<Value> {
+    let text = content.trim();
+    if text.is_empty() || text.chars().count() > 12000 {
+        return Err(Error::Unavailable);
+    }
+    Ok(json!({"title":title.trim().chars().take(120).collect::<String>(),"content":text}))
+}
+pub async fn execute(a: &crate::http::App, space: Id, request: Request) -> Result<Value> {
+    // Never retain a lock over a model call or execute a provider supplied by the browser.
+    {
+        let db = a.db.lock().map_err(|_| Error::Storage)?;
+        allowed(&Store::authorized(&db, &space)?, &request)?;
+    }
+    match request.provider.as_str() {
+        "ai.local" => local::run(request.input).await,
+        "ai.hosted" => cloud::run(request.input).await,
+        _ => Err(Error::Invalid),
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn outbound_is_minimal() {
+        let i: Input = serde_json::from_value(json!({"term":"细胞"})).unwrap();
+        assert_eq!(serde_json::to_value(i).unwrap(), json!({"term":"细胞"}));
+        assert!(
+            serde_json::from_value::<Input>(json!({"term":"细胞","canvas":"private"})).is_err()
+        );
+        assert!(serde_json::from_value::<Request>(
+            json!({"provider":"ai.hosted","input":{"term":"x"},"url":"elsewhere"})
+        )
+        .is_err());
+        assert!(card("a", "  ").is_err());
+    }
+}

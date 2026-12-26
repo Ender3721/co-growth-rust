@@ -19,6 +19,24 @@ pnpm local
 
 本机设备所有者是本地空间的管理者。SQLite 默认保存在 Windows 的 `%LOCALAPPDATA%\CoGrowthLocal`，其他系统使用 `$XDG_DATA_HOME/CoGrowthLocal` 或 `~/.local/share/CoGrowthLocal`。备份时先关闭服务并复制整个目录，恢复时可将 `CO_GROWTH_DATA` 指向备份的副本。端口可用 `CO_GROWTH_PORT` 更改。请保护设备账户和数据库目录，本地库没有额外的加密层。
 
+## 使用与调整功能
+
+- 点「任务引领」添加目标和任务。可以关联当前画布上的卡片，稍后回到同一位置。
+- 点「更多 → 联图生成」粘贴文章、对话或打开本机文本文件。检查分段与连线，确认后一起入库。
+- 点「更多 → 交互学习」回想、对照、记录结果。关闭自动加练后仍可以作答。
+
+通过「设置 → 基础设置 → 进入构建空间」查看当前接线。在「运行接线」中选择输入端旁的实现，或从输出端拖到输入端。核对会暂停的功能和影响到的空间，确认后生效。工作栏、设备级排版与接线在本机共用。标有空间名的开关只影响当前空间。
+
+关闭实现会保留接线。卸载会清除相关接线，保留模块源码和已有数据。再次加入后可手动接线。即使关闭画布交互，也能通过基础设置中的列表恢复。代码引用展示构建时从入口文件读取到的直接引用，虚线提示待核对的声明。构建空间不提供执行任意命令的入口。
+
+## AI 解词
+
+默认选择本机实现。运行一个支持 Ollama `/api/chat` 的离线服务，设置 `CO_GROWTH_MODEL` 为已安装的本机模型名，必要时设置 `CO_GROWTH_MODEL_PORT`（默认 11434），再启动工作台。客户端只请求 `127.0.0.1`，不跟随重定向。请使用自己信任的离线模型服务。失败时不会自动切换到云端。
+
+在卡片中选词后点「划词解释」，也可以在「更多 → AI 解词」输入词句。默认只使用词句。可单独勾选并编辑上下文和提示。先查看草稿，再决定是否保存及是否连到原卡片。
+
+托管实现需要 Co-Growth 云端开通相应接口，并在本机进程配置专用的 `CO_GROWTH_CLOUD_TOKEN`。不要使用模型供应商密钥。切换时确认外发范围，每次请求再核对发送内容。云端默认通过 DeepSeek 解词。仅使用本地版无需云端凭据。
+
 ## 编译与检查
 
 ~~~sh
@@ -38,6 +56,7 @@ pnpm test:local
 - [本地服务](apps/local/src/main.rs)、[存储接口](apps/local/src/db.rs)、[分合传播](apps/local/src/projection.rs)和[本地工作台](apps/web/src/local/Workbench.tsx)
 - [画布](apps/web/src/KnowledgeCanvas.tsx)、[工作台](apps/web/src/workbench-ui/index.tsx)和[功能模块](apps/web/src/features)
 - [共享协议](packages/contracts/src)和[浏览器接口](packages/information-core/src/index.ts)
+- [可装配模块](apps/local/capabilities.json)、[接线规则](crates/capability-runtime/src/lib.rs)、[构建空间](apps/web/src/local/Builder.tsx)和[引用扫描](apps/web/tools/local-references.mjs)
 
 ## 使用许可
 

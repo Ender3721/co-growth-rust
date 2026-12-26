@@ -1,0 +1,182 @@
+[
+  {
+    "from": "canvas.library",
+    "to": "card.content",
+    "file": "apps/local/src/editor.rs",
+    "line": 2
+  },
+  {
+    "from": "canvas.library",
+    "to": "space.access",
+    "file": "apps/local/src/editor.rs",
+    "line": 2
+  },
+  {
+    "from": "canvas.workspace",
+    "to": "canvas.drawing",
+    "file": "apps/web/src/KnowledgeCanvas.tsx",
+    "line": 64
+  },
+  {
+    "from": "canvas.workspace",
+    "to": "canvas.engineering",
+    "file": "apps/web/src/KnowledgeCanvas.tsx",
+    "line": 25
+  },
+  {
+    "from": "canvas.workspace",
+    "to": "canvas.interaction",
+    "file": "apps/web/src/KnowledgeCanvas.tsx",
+    "line": 1
+  },
+  {
+    "from": "canvas.workspace",
+    "to": "canvas.layout",
+    "file": "apps/web/src/KnowledgeCanvas.tsx",
+    "line": 8
+  },
+  {
+    "from": "canvas.workspace",
+    "to": "canvas.selection",
+    "file": "apps/web/src/KnowledgeCanvas.tsx",
+    "line": 11
+  },
+  {
+    "from": "favorites",
+    "to": "card.content",
+    "file": "apps/local/src/library.rs",
+    "line": 1
+  },
+  {
+    "from": "favorites",
+    "to": "space.access",
+    "file": "apps/local/src/library.rs",
+    "line": 1
+  },
+  {
+    "from": "graph.generate",
+    "to": "graph.chain",
+    "file": "apps/web/src/local/Generate.tsx",
+    "line": 6
+  },
+  {
+    "from": "graph.generate",
+    "to": "graph.star",
+    "file": "apps/web/src/local/Generate.tsx",
+    "line": 5
+  },
+  {
+    "from": "graph.generate",
+    "to": "source.manual",
+    "file": "apps/web/src/local/Generate.tsx",
+    "line": 8
+  },
+  {
+    "from": "graph.generate",
+    "to": "text.paragraph",
+    "file": "apps/web/src/local/Generate.tsx",
+    "line": 3
+  },
+  {
+    "from": "graph.generate",
+    "to": "text.turn",
+    "file": "apps/web/src/local/Generate.tsx",
+    "line": 4
+  },
+  {
+    "from": "graph.structure",
+    "to": "card.content",
+    "file": "apps/local/src/structure.rs",
+    "line": 3
+  },
+  {
+    "from": "graph.structure",
+    "to": "space.access",
+    "file": "apps/local/src/structure.rs",
+    "line": 3
+  },
+  {
+    "from": "identity",
+    "to": "card.content",
+    "file": "apps/local/src/http.rs",
+    "line": 3
+  },
+  {
+    "from": "identity",
+    "to": "favorites",
+    "file": "apps/local/src/http.rs",
+    "line": 3
+  },
+  {
+    "from": "identity",
+    "to": "space.access",
+    "file": "apps/local/src/http.rs",
+    "line": 3
+  },
+  {
+    "from": "linking",
+    "to": "card.content",
+    "file": "apps/local/src/link.rs",
+    "line": 3
+  },
+  {
+    "from": "linking",
+    "to": "space.access",
+    "file": "apps/local/src/link.rs",
+    "line": 3
+  },
+  {
+    "from": "object.operations",
+    "to": "card.content",
+    "file": "apps/local/src/service.rs",
+    "line": 1
+  },
+  {
+    "from": "object.operations",
+    "to": "linking",
+    "file": "apps/local/src/service.rs",
+    "line": 1
+  },
+  {
+    "from": "object.operations",
+    "to": "space.access",
+    "file": "apps/local/src/service.rs",
+    "line": 1
+  },
+  {
+    "from": "source.manual",
+    "to": "source.file",
+    "file": "apps/web/src/local/Source.tsx",
+    "line": 2
+  },
+  {
+    "from": "space.access",
+    "to": "card.content",
+    "file": "apps/local/src/db.rs",
+    "line": 3
+  },
+  {
+    "from": "space.access",
+    "to": "storage.sqlite",
+    "file": "apps/local/src/db.rs",
+    "line": 16
+  },
+  {
+    "from": "study.records",
+    "to": "card.content",
+    "file": "apps/local/src/progress.rs",
+    "line": 2
+  },
+  {
+    "from": "study.records",
+    "to": "space.access",
+    "file": "apps/local/src/progress.rs",
+    "line": 2
+  },
+  {
+    "from": "study.session",
+    "to": "study.practice",
+    "file": "apps/web/src/local/Study.tsx",
+    "line": 4
+  }
+]
