@@ -1,0 +1,15 @@
+.reading-scroll-marker { position:absolute; width:0; height:0; overflow:hidden; outline:0; }
+.reading-scroll-actions {
+  position:fixed; right:max(22px,env(safe-area-inset-right)); bottom:max(22px,env(safe-area-inset-bottom));
+  z-index:90; display:flex; align-items:center; gap:8px; pointer-events:none;
+}
+.reading-scroll-actions button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; height:42px; padding:0;
+  border:1px solid var(--line); border-radius:21px; background:var(--paper,#fff); color:var(--teal,#0f7b67);
+  box-shadow:0 3px 14px #0002; font:inherit; cursor:pointer; pointer-events:auto;
+}
+body:has(> .reading-scroll-actions) > .bottom-notice-stack { bottom:calc(max(22px,env(safe-area-inset-bottom)) + 50px); }
+.reading-scroll-actions .reading-back-to-top { width:42px; }
+.reading-scroll-actions .reading-return-source { padding-inline:12px; font-size:13px; }
+.reading-scroll-actions button:hover { background:var(--teal-soft,#e5f4ef); }
+.reading-scroll-actions button:focus-visible { outline:2px solid var(--teal); outline-offset:3px; }

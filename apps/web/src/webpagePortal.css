@@ -1,0 +1,15 @@
+.webpage-portal { display:flex; flex-direction:column; width:100%; height:auto; min-width:0; margin:.6rem 0; overflow:hidden; border:1px solid var(--line,#d9e1dc); border-radius:8px; background:var(--panel,#fff); color:var(--ink,#19332a); }
+.webpage-portal-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; border-bottom:1px solid var(--line,#d9e1dc); }
+.webpage-portal-host { flex:1 1 80px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+.webpage-portal-toolbar a,.webpage-portal-toolbar button { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-height:28px; padding:4px 6px; border:1px solid var(--line,#d9e1dc); border-radius:5px; background:var(--panel,#fff); color:var(--teal,#0f7b67); font-size:12px; cursor:pointer; text-decoration:none; }
+.webpage-portal .webpage-portal-hint { flex:none; margin:0; padding:5px 8px; color:var(--muted,#66736f); font-size:11px; line-height:1.5; }
+.webpage-portal iframe { flex:none; display:block; width:100%; height:auto; aspect-ratio:16 / 10; min-height:0; border:0; background:#fff; }
+.webpage-portal-unavailable,.webpage-portal-placeholder { padding:20px; font-size:13px; color:var(--muted,#66736f); }
+.webpage-portal-dialog { width:min(1200px,96vw); max-width:96vw; height:90dvh; max-height:94dvh; padding:0; border:1px solid var(--line,#d9e1dc); border-radius:10px; background:var(--panel,#fff); }
+.webpage-portal-dialog::backdrop { background:#0008; }
+.webpage-portal.expanded { height:100%; margin:0; border:0; }
+.webpage-portal.expanded iframe { flex:1 1 0; height:0; aspect-ratio:auto; }
+:is(.markdown-content,.canvas-reading-dialog) button.markdown-inline-action { display:inline-flex; align-items:center; justify-content:center; vertical-align:-3px; box-sizing:border-box; width:18px; height:18px; min-width:0; min-height:0; margin:0 1px; padding:0; border:0; border-radius:2px; background:transparent; box-shadow:none; color:var(--muted,#66736f); font-size:inherit; line-height:1; opacity:.7; cursor:pointer; }
+:is(.markdown-content,.canvas-reading-dialog) button.markdown-inline-action svg { display:block; flex:none; }
+:is(.markdown-content,.canvas-reading-dialog) button.markdown-inline-action:hover,:is(.markdown-content,.canvas-reading-dialog) button.markdown-inline-action:focus-visible { border:0; background:transparent; box-shadow:none; color:var(--teal,#0f7b67); opacity:1; }
+:is(.markdown-content,.canvas-reading-dialog) button.markdown-inline-action:focus-visible { outline:1px solid var(--teal,#0f7b67); outline-offset:2px; }

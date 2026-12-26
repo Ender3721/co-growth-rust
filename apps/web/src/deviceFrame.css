@@ -1,0 +1,18 @@
+:where(.vision-standalone.cg-promo,.promo-dialog,.linked-graph-diagram,.linked-graph-preview) {
+  --device-face:#fff;
+  --device-outline:#899591;
+  --device-rim:#eef0ef;
+  --device-radius:clamp(15px,2cqi,22px);
+  --device-frame-shadow:inset 0 0 0 3px var(--device-rim),0 3px 6px #2428270c;
+}
+html[data-web-skin] :is(.linked-graph-diagram,.linked-graph-preview) {
+  --device-face:var(--paper);
+  --device-outline:color-mix(in srgb,var(--ink) 48%,var(--paper));
+  --device-rim:var(--surface);
+}
+.cg-promo :is(.promo-reader-card,.promo-extension),.linked-flow-card,.linked-preview-node {
+  box-sizing:border-box;
+  border:1.5px solid var(--device-outline);
+  background:var(--device-face);
+  box-shadow:var(--device-frame-shadow);
+}

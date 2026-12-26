@@ -1,0 +1,102 @@
+{
+  "name": "@co-growth/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./graph": {
+      "types": "./dist/graph/index.d.ts",
+      "import": "./dist/graph/index.js",
+      "default": "./dist/graph/index.js"
+    },
+    "./trace-bundles": {
+      "types": "./dist/trace-bundles/index.d.ts",
+      "import": "./dist/trace-bundles/index.js",
+      "default": "./dist/trace-bundles/index.js"
+    },
+    "./learning-guide": {
+      "types": "./dist/learning-guide/index.d.ts",
+      "import": "./dist/learning-guide/index.js",
+      "default": "./dist/learning-guide/index.js"
+    },
+    "./study": {
+      "types": "./dist/study/index.d.ts",
+      "import": "./dist/study/index.js",
+      "default": "./dist/study/index.js"
+    },
+    "./card-editor": {
+      "types": "./dist/card-editor/index.d.ts",
+      "import": "./dist/card-editor/index.js",
+      "default": "./dist/card-editor/index.js"
+    },
+    "./question-sources": {
+      "types": "./dist/question-sources/index.d.ts",
+      "import": "./dist/question-sources/index.js",
+      "default": "./dist/question-sources/index.js"
+    },
+    "./share-import": {
+      "types": "./dist/share-import/index.d.ts",
+      "import": "./dist/share-import/index.js",
+      "default": "./dist/share-import/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "company": [
+        "dist/company/index.d.ts"
+      ],
+      "product-feedback": [
+        "dist/product-feedback/index.d.ts"
+      ],
+      "friends": [
+        "dist/friends/index.d.ts"
+      ],
+      "graph": [
+        "dist/graph/index.d.ts"
+      ],
+      "trace-review": [
+        "dist/trace-review/index.d.ts"
+      ],
+      "trace-bundles": [
+        "dist/trace-bundles/index.d.ts"
+      ],
+      "learning-guide": [
+        "dist/learning-guide/index.d.ts"
+      ],
+      "study": [
+        "dist/study/index.d.ts"
+      ],
+      "settings": [
+        "dist/settings/index.d.ts"
+      ],
+      "model-review": [
+        "dist/model-review/index.d.ts"
+      ],
+      "card-editor": [
+        "dist/card-editor/index.d.ts"
+      ],
+      "question-sources": [
+        "dist/question-sources/index.d.ts"
+      ],
+      "share-import": [
+        "dist/share-import/index.d.ts"
+      ],
+      "recycle-space": [
+        "dist/recycle-space/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

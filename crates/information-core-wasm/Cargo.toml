@@ -1,0 +1,14 @@
+[package]
+name = "information-core-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Browser and server adapter for the Co-Growth information core"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+information-core = { path = "../information-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

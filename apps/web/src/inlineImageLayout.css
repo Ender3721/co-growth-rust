@@ -1,0 +1,10 @@
+/* Contain image floats so card/reader height follows the actual image. */
+.markdown-content { display: flow-root; }
+.markdown-content .inline-image-frame[data-inline-image-layout="left"],
+.rich-markdown-input .rich-image-frame[data-inline-image-layout="left"] { float: left; margin: 4px 12px 8px 0; }
+.markdown-content .inline-image-frame[data-inline-image-layout="right"],
+.rich-markdown-input .rich-image-frame[data-inline-image-layout="right"] { float: right; margin: 4px 0 8px 12px; }
+.markdown-content .inline-image-frame[data-inline-image-layout="center"],
+.rich-markdown-input .rich-image-frame[data-inline-image-layout="center"] { display: block; float: none; margin: 8px auto; }
+.markdown-content .inline-image-frame:not([data-inline-image-layout="block"]) > .inline-attachment-image { width: 100%; margin: 0; }
+.markdown-content .inline-image-size-controls select { min-width: 0; max-width: 100%; border: 1px solid var(--line, #dbe4df); border-radius: 4px; padding: 3px; background: var(--panel, #fff); color: inherit; font: inherit; }

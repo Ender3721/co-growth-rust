@@ -1,0 +1,11 @@
+.canvas-project-action.canvas-team-copy-button { right: 50px; }
+.canvas-team-copy-button:hover { color: var(--teal); border-color: currentColor; }
+.canvas-project-card.has-team-copy .canvas-open-hint { margin-right: 94px; }
+.canvas-team-copy-backdrop { z-index: 1300; }
+.canvas-team-copy-dialog > strong { overflow-wrap: anywhere; }
+.canvas-team-copy-dialog label { display: grid; gap: 7px; text-align: left; }
+.canvas-team-copy-dialog select { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
+.canvas-team-copy-dialog [role="alert"] { color: #b4473e; }
+
+.linked-graph-workspace-actions .canvas-team-copy-button { position: static; width: 36px; height: 36px; flex: 0 0 auto; }
+.card-action-buttons .workspace-card-copy { width: 34px; height: 34px; padding: 0; justify-content: center; }

@@ -1,0 +1,57 @@
+.canvas-node-gems .canvas-agent-gem,.canvas-agent-portrait { display:inline-flex; align-items:center; justify-content:center; border:1px solid #52686455; border-radius:50%; color:#203833; font:700 10px/1 system-ui; font-variant-numeric:tabular-nums; }
+.canvas-node-gems .canvas-agent-gem { width:29px; height:29px; padding:0; flex:none; }
+.canvas-agent-portrait { width:76px; height:76px; font-size:19px; }
+.canvas-agent-addressee { display:inline-block; width:fit-content; max-width:100%; margin:0 0 .18rem; padding:1px 6px; border-inline-start:3px solid var(--teal,#286759); color:var(--teal,#286759); background:color-mix(in srgb, var(--teal) 10%, transparent); font:650 .8rem/1.45 system-ui; overflow-wrap:anywhere; }
+.personal-gem-panel { padding:18px 22px; border:1px solid var(--line); border-radius:12px; background:var(--paper); margin-bottom:18px; color:var(--ink); }
+.personal-gem-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.personal-gem-heading h2 { display:flex; align-items:center; gap:8px; font-size:var(--ui-heading); }
+.personal-gem-content { display:flex; align-items:center; gap:24px; }
+.personal-gem-art { display:inline-flex; flex:none; vertical-align:middle; line-height:0; }
+.personal-gem-art svg { display:block; max-width:100%; height:auto; }
+.personal-gem-large { flex:none; }
+.personal-gem-description { display:grid; gap:8px; min-width:0; }
+.personal-gem-description > strong { font-size:var(--ui-body); }
+.personal-gem-portrait { font-size:var(--ui-body); line-height:1.85; text-align:left; }
+.personal-gem-description > .personal-gem-portrait { margin:0; }
+.personal-gem-description small,.personal-gem-empty p,.personal-gem-source small { color:var(--muted); line-height:1.6; }
+.personal-gem-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.personal-gem-actions { margin-top:12px; }
+.personal-gem-actions > span { font-size:var(--ui-caption); }
+.personal-gem-library-link { display:inline-block; margin-top:14px; }
+.team-card-gem { display:inline-flex; flex:none; align-items:center; justify-content:center; width:38px; height:38px; padding:0; border:0; border-radius:8px; background:transparent; cursor:pointer; }
+.team-card-gem:hover { background:var(--surface); }
+.knowledge-card-head > .team-card-gem { margin-left:auto; }
+.canvas-node-card header .team-card-gem { width:30px; height:30px; margin:-4px 0; }
+.canvas-node-card header .team-card-gem svg { width:30px; height:30px; }
+.personal-gem-source { position:relative; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center; }
+.personal-gem-close { position:absolute; top:10px; right:10px; }
+.personal-gem-source > h2,.personal-gem-source > p { max-width:100%; overflow-wrap:anywhere; }
+.personal-gem-source > .personal-gem-art { align-self:center; margin-inline:auto; }
+.personal-gem-source .secondary-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+.gem-collection-count { font-size:var(--ui-caption); font-weight:400; color:var(--muted); padding:2px 7px; border:1px solid var(--line); border-radius:12px; }
+.gem-collection-intro { color:var(--muted); font-size:var(--ui-caption); line-height:1.6; margin-bottom:16px; }
+.gem-collection-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:12px; }
+.gem-collection-item { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; padding:14px 8px 12px; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink); cursor:pointer; }
+.gem-collection-item:hover { background:var(--surface); }
+.gem-collection-item:focus-visible,.team-card-gem:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.gem-collection-item > strong { font-size:var(--ui-caption); font-weight:500; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.gem-collection-empty { display:flex; flex-direction:column; align-items:center; gap:10px; padding:22px 8px; text-align:center; color:var(--muted); }
+.gem-collection-empty p { font-size:var(--ui-body); }
+.gem-collection-empty small { font-size:var(--ui-caption); line-height:1.6; }
+@media(max-width:560px) { .personal-gem-panel { padding:16px; } .personal-gem-content { flex-direction:column; gap:6px; align-items:flex-start; } .personal-gem-large { align-self:center; } .personal-gem-description > strong { font-size:var(--ui-body); } .team-card-gem { min-width:38px; } }
+
+.canvas-node-card header .node-header-leading{display:flex;align-items:center;gap:4px;min-width:0}
+.canvas-node-card header .node-header-leading .node-kind{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canvas-node-card header .canvas-node-gems{display:inline-flex;flex:none;align-items:center;gap:2px}
+.canvas-node-card header .canvas-node-gems .team-card-gem{width:22px;min-width:22px;height:24px;margin:0;border:0;background:transparent;padding:0}
+.canvas-node-card header .canvas-node-gems .canvas-agent-gem{width:24px;height:24px;min-width:24px;border-radius:50%}
+.canvas-node-card header .canvas-node-gems .team-card-gem svg{width:22px;height:22px}
+.canvas-node-card header .node-header-actions{margin-left:auto}
+.gem-placeholder{color:var(--muted);flex:none}
+.team-card-gem:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.confirm-backdrop:has(>.personal-gem-source){z-index:1300}
+
+.gem-privacy-preference{display:grid;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.settings-section .gem-privacy-preference label,.gem-privacy-preference label{display:flex;align-items:center;gap:8px;font-size:var(--ui-body)}
+.gem-privacy-preference input[type=checkbox]{width:auto;accent-color:var(--accent)}
+.gem-privacy-preference small{color:var(--muted);line-height:1.6}

@@ -1,0 +1,46 @@
+.rich-markdown-editor { min-width: 0; }
+.rich-markdown-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; min-width: 0; overflow-x: auto; margin-bottom: 5px; font-size: 12px; scrollbar-width: thin; }
+.rich-markdown-toolbar button, .rich-markdown-toolbar input { box-sizing: border-box; flex: 0 0 auto; width: auto; min-width: 24px; min-height: 28px; padding: 3px 5px; border: 1px solid var(--line, #dbe4df); border-radius: 5px; background: var(--panel, #fff); color: var(--ink, #263e35); font: inherit; white-space: nowrap; }
+.rich-markdown-toolbar button[aria-pressed="true"] { background: var(--accent-soft, #d9eee7); border-color: var(--accent, #18846e); }
+.rich-markdown-toolbar input { width: 54px; }
+.node-main-content .rich-markdown-toolbar { gap: 2px; font-size: 11px; }
+.node-main-content .rich-markdown-toolbar button { min-width: 20px; padding: 3px; }
+.node-main-content .rich-markdown-toolbar input { width: 44px; padding: 3px; }
+.rich-markdown-input { min-height: 100px; padding: 10px; border: 1px solid var(--line, #dbe4df); border-radius: 6px; background: var(--panel, #fff); color: var(--ink, #263e35); white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; outline: none; cursor: text; }
+.rich-markdown-input:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--teal) 27%, transparent); }
+.rich-markdown-input img { max-width: 100%; height: auto; }
+.rich-markdown-input .rich-image-frame { position: relative; display: inline-block; max-width: 100%; line-height: 0; vertical-align: top; }
+.rich-markdown-input .rich-image-frame > img { display: block; width: 100%; height: auto; margin: 0; }
+.rich-markdown-input .rich-image-resize { display: none; position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; min-height: 0; padding: 0; border: 2px solid white; border-radius: 3px; background: var(--teal, #18846e); box-shadow: 0 0 0 1px var(--accent-border, #18846e); cursor: nwse-resize; touch-action: none; }
+.rich-markdown-input .ProseMirror-selectednode > .rich-image-resize:not(:disabled) { display: block; }
+.rich-markdown-input[contenteditable="false"] .rich-image-resize { display: none; }
+.rich-markdown-input .rich-image-frame[data-inline-image-layout="right"] > .rich-image-resize { right: auto; left: 0; cursor: nesw-resize; }
+.rich-markdown-input table { width: 100%; border-collapse: collapse; }
+.rich-markdown-input td, .rich-markdown-input th { border: 1px solid var(--line, #dbe4df); padding: 5px; min-width: 24px; }
+.rich-markdown-input .rich-task-item { list-style: none; position: relative; }
+.rich-markdown-input .rich-task-item::before { content: '☐'; position: absolute; left: -1.2em; }
+.rich-markdown-input .rich-task-item[data-checked="true"]::before { content: '☑'; }
+.rich-markdown-input .rich-raw-block, .rich-markdown-input .rich-raw-inline { opacity: .7; }
+.node-main-content .rich-markdown-input { max-height: var(--canvas-body-height, 320px); min-height: 100px; overflow: auto; }
+.rich-markdown-input p:first-child { margin-top: 0; }
+.rich-markdown-input p:last-child { margin-bottom: 0; }
+.image-markdown-editor.visual-mode { min-width: 0; }
+.canvas-reading-content-editor.rich-markdown-input { height: auto; max-height: none; overflow: visible; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+
+.contextual-editor-toolbar { position:fixed; z-index:145; left:0; top:0; visibility:hidden; width:max-content; max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); box-sizing:border-box; margin:0; padding:5px; gap:3px; border:1px solid var(--line,#dbe4df); border-radius:9px; background:var(--panel,#fff); color:var(--ink,#263e35); box-shadow:0 4px 18px #0002; overflow-x:auto; overscroll-behavior:contain; }
+.contextual-editor-toolbar button,.contextual-editor-toolbar input { min-height:28px; }
+.contextual-editor-toolbar button[aria-pressed=true] { background:var(--teal-soft,#d9eee7); border-color:var(--teal,#18846e); }
+.contextual-editor-toolbar button:focus-visible,.contextual-editor-toolbar input:focus-visible { outline:2px solid var(--teal,#18846e); outline-offset:-2px; }
+.rich-markdown-toolbar select { box-sizing:border-box; width:auto; min-height:28px; padding:3px 5px; border:1px solid var(--line,#dbe4df); border-radius:5px; background:var(--panel,#fff); color:var(--ink,#263e35); font:inherit; }
+.rich-markdown-toolbar input[type="color"] { width:28px; min-width:28px; padding:2px; cursor:pointer; }
+
+.rich-toolbar-layout {display:flex;flex-direction:column;gap:4px;min-width:0;}
+.rich-toolbar-row {display:flex;align-items:center;gap:3px;min-width:0;}
+.contextual-editor-toolbar {align-items:flex-start;}
+.contextual-toolbar-body {min-width:0;flex:0 0 auto;}
+.contextual-editor-toolbar.is-collapsed {padding:3px;overflow:hidden;}
+.contextual-editor-toolbar .contextual-toolbar-toggle {display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:3px;flex-shrink:0;}
+.rich-markdown-toolbar .rich-color-trigger {width:28px;padding:3px;}
+.rich-color-trigger > span {display:block;width:18px;height:16px;border:1px solid #8886;box-sizing:border-box;}
+.rich-color-settings {display:flex;align-items:center;gap:5px;padding-top:5px;border-top:1px solid var(--line,#dbe4df);}
+.rich-color-settings label {display:flex;flex-direction:row;align-items:center;gap:5px;margin:0;font:inherit;}

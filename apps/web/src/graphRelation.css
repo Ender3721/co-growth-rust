@@ -1,0 +1,16 @@
+.graph-relation-label,
+.graph-relation-label :is(text, rect) { pointer-events: all; cursor: text; }
+.graph-relation-label:is(:hover, :focus-visible) .react-flow__edge-textbg { stroke: var(--teal); }
+.graph-relation-input {
+  position: absolute;
+  pointer-events: all;
+  width: 15rem;
+  padding: 5px 8px;
+  border: 1px solid var(--teal);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+.graph-relation-menu { display: grid; }

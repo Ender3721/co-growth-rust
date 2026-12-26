@@ -1,0 +1,13 @@
+node_modules/
+target/
+dist/
+.env
+.env.*
+.tmp/
+.local/
+*.tsbuildinfo
+*.sqlite*
+*.db
+*.db-*
+*.log
+.DS_Store

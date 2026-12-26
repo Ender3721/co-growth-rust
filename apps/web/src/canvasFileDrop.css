@@ -1,0 +1,7 @@
+.canvas-file-drop-outline{position:absolute;inset:8px;z-index:60;pointer-events:none;border:2px dashed var(--teal,#176c59);border-radius:10px;background:color-mix(in srgb,var(--teal,#176c59) 7%,transparent);box-sizing:border-box}
+.canvas-file-drop-outline.is-card{inset:auto;border-style:solid;box-shadow:0 0 0 4px color-mix(in srgb,var(--teal,#176c59) 18%,transparent)}
+.canvas-file-drop-outline.is-blocked{border-color:var(--muted,#66756f);background:transparent}
+.canvas-file-drop-hint{position:absolute;top:76px;left:50%;transform:translateX(-50%);z-index:61;pointer-events:none;display:grid;gap:4px;max-width:calc(100% - 36px);width:max-content;box-sizing:border-box;padding:10px 16px;border:1px solid var(--line,#d9e2dd);border-radius:8px;background:var(--panel,#fff);color:var(--ink,#20352c);box-shadow:0 4px 18px #0002;text-align:center;font-size:13px;overflow-wrap:anywhere}
+.canvas-file-drop-hint span{font-size:12px;color:var(--muted,#66756f)}
+/* Let the canvas receive file drags even over an embedded PDF viewer. */
+.canvas-file-dragging iframe,.canvas-file-dragging .canvas-draw-surface,.canvas-file-dragging .canvas-eraser-surface{pointer-events:none}

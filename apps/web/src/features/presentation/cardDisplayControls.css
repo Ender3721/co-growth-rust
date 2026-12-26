@@ -1,0 +1,18 @@
+.card-display-controls,
+.card-display-button,
+.card-column-picker { display: flex; align-items: center; }
+.card-display-controls { gap: 4px; }
+.card-display-button, .card-column-picker {
+  position: relative; justify-content: center; gap: 4px; min-width: 28px; height: 26px;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--paper); padding: 0 5px;
+  color: var(--muted); font: inherit; font-size: 11px; cursor: pointer;
+}
+.card-display-button:enabled:hover, .card-column-picker:hover { color: var(--teal); border-color: currentColor; }
+.card-display-button:focus-visible, .card-column-picker:focus-within { outline: 2px solid var(--teal); outline-offset: 2px; }
+.card-display-button:disabled { opacity: .5; cursor: default; }
+.card-display-controls .card-column-picker select {
+  position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer;
+}
+@media (max-width: 600px) {
+  .card-display-button, .card-column-picker { min-width: 32px; height: 30px; }
+}

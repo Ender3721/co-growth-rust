@@ -1,0 +1,43 @@
+/* Shared menu rhythm across canvas, workspace, library and navigation. */
+.context-menu-surface.canvas-context-menu,
+.context-menu-surface.workspace-action-menu,
+.context-menu-surface.card-library-menu,
+.context-menu-surface.sidebar-dial-menu {
+  width: 232px; min-width: 0; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--paper); color: var(--ink); outline: none;
+  box-shadow: 0 12px 32px #143d2926;
+}
+.context-menu-surface.workspace-action-menu { width: 216px; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) :is(button, details > summary) {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px;
+  padding: 7px 9px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--ink); font: inherit; font-size: 13px; font-weight: 500;
+  line-height: 1.4; text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) :is(button, summary) > svg { flex-shrink: 0; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) :is(button, summary) > kbd { margin-left: auto; color: var(--muted); font: inherit; font-size: 11px; white-space: nowrap; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) :is(button, summary):hover { background: var(--teal-soft); color: var(--teal); }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) :is(button, summary):focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) button:disabled { opacity: .45; cursor: not-allowed; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) > span,
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) .canvas-group-menu-actions > span,
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) .workspace-menu-title { padding: 7px 9px 4px; color: var(--muted); font-size: 11px; line-height: 1.4; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) details { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 4px; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) details > summary { list-style: none; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) details > summary::-webkit-details-marker { display: none; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) details > summary::after { content: "›"; margin-left: auto; font-size: 18px; line-height: 1; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) details[open] > summary::after { transform: rotate(90deg); }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) .canvas-group-menu-actions { padding-bottom: 0; border: 0; }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) .canvas-object-menu-actions { grid-template-columns: minmax(0, 1fr); }
+.context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) button:is(.danger,.workspace-menu-danger) { color: #ac392f; }
+html[data-skin-tone="dark"] .context-menu-surface:is(.canvas-context-menu, .workspace-action-menu, .card-library-menu, .sidebar-dial-menu) button:is(.danger,.workspace-menu-danger) { color: #ffb4ab; }
+
+.context-menu-surface.card-library-menu { position:fixed; z-index:1200; width:216px; }
+.context-menu-surface.sidebar-dial-menu { width:176px; }
+.context-menu-divider { height:1px; margin:5px 3px; background:var(--line); }
+.context-menu-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.canvas-context-menu .canvas-highlight-action { display:flex; align-items:center; gap:8px; padding-right:9px; }
+.context-menu-surface.canvas-context-menu .canvas-highlight-action > button { flex:1; width:auto; min-width:0; }
+.canvas-context-menu .canvas-highlight-action > input[type=color] { flex:none; width:28px; height:24px; padding:2px; border:1px solid var(--line); border-radius:4px; background:var(--paper); cursor:pointer; }

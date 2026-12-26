@@ -1,0 +1,25 @@
+.canvas-layer-toolbar { position:absolute; z-index:20; display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:3px; width:max-content; max-width:calc(100% - 16px); padding:4px; border:1px solid var(--line, #d8dfdc); border-radius:12px; background:var(--paper, #fff); color:var(--ink, #203b33); box-shadow:0 3px 12px #0002; pointer-events:auto; }
+.canvas-layer-main-row { display:flex; gap:2px; }
+.canvas-layer-toolbar button { width:30px; height:28px; display:grid; place-items:center; padding:0; border:0; border-radius:7px; background:transparent; color:inherit; cursor:pointer; }
+.canvas-layer-toolbar button:hover:not(:disabled), .canvas-layer-toolbar button:focus-visible { background:var(--surface, #e7f0ec); outline:2px solid var(--teal, #377b66); outline-offset:-2px; }
+.canvas-layer-toolbar button:disabled { opacity:.35; cursor:default; }
+.canvas-arrangement-actions { flex-basis:100%; display:grid; grid-template-columns:repeat(3, 54px); gap:2px; border-top:1px solid var(--line, #d8dfdc); padding-top:4px; }
+.canvas-arrangement-actions button { width:54px; height:42px; display:flex; flex-direction:column; justify-content:center; gap:2px; font-size:10px; white-space:nowrap; }
+.canvas-arrangement-actions button:nth-last-child(-n+2) { font-size:9px; }
+.canvas-arrangement-actions button span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+
+.canvas-layer-main-row { align-items: center; }
+/* Independent, separated semicircles with softly rounded cut corners. */
+.canvas-selection-orb { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 6px; width: 64px; pointer-events: auto; }
+.canvas-selection-orb button { display: grid; place-items: center; width: 64px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 32px 32px 5px 5px; background: var(--teal-soft); color: var(--teal); box-shadow: 0 3px 10px #0002; cursor: pointer; }
+.canvas-selection-orb button + button { border-radius: 5px 5px 32px 32px; }
+.canvas-selection-orb button:first-child svg { transform: translateY(3px); }
+.canvas-selection-orb button:last-child svg { transform: translateY(-3px); }
+.canvas-selection-orb button:hover:not(:disabled), .canvas-selection-orb button:focus-visible { background: var(--paper); outline: 2px solid var(--teal); outline-offset: 2px; }
+.canvas-selection-orb button:disabled { opacity: .35; cursor: default; }
+
+.canvas-right-dock > .canvas-context-basket { position: static; width: 100%; max-height: min(220px, 30vh); flex-shrink: 0; margin: 0; }
+
+.canvas-layer-toolbar.is-compact { max-width:78px; flex-direction:column; }
+.canvas-layer-toolbar.is-compact .canvas-layer-main-row,.canvas-layer-toolbar.is-compact .canvas-object-style-actions { flex-wrap:wrap; width:64px; }
+.canvas-layer-toolbar.is-compact .canvas-object-style-controls { border-left:0; padding-left:0; border-top:1px solid var(--line); padding-top:3px; }

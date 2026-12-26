@@ -1,0 +1,64 @@
+import { useState, useRef, useEffect, useMemo, type ReactNode } from "react";
+import { t } from "./i18n";
+import { MarkdownContent } from "./MarkdownContent";
+import { RichMarkdownEditor } from "./RichMarkdownEditor";
+import { parseRichMarkdown, richMarkdownSchema, serializeRichMarkdown } from "./richMarkdown";
+import { presentationOf, withPresentation } from "./canvasPresentation";
+import type { CanvasNode } from "./types";
+
+export function formattedTitle(node: CanvasNode) {
+  const saved = presentationOf(node)?.formattedTitle;
+  return saved?.text === node.title && typeof saved.markdown === "string" ? saved.markdown : undefined;
+}
+
+function plainTitleMarkdown(title: string) {
+  const paragraph = richMarkdownSchema.node("paragraph", null, title ? richMarkdownSchema.text(title) : undefined);
+  return serializeRichMarkdown(richMarkdownSchema.node("doc", null, paragraph));
+}
+
+/** Keep the searchable title plain. Formatting lives in the existing presentation attachment. */
+export function CanvasFormattedTitle({node, onUpdate, children, active, onBegin, onEnd, headingId}: {
+  node: CanvasNode; onUpdate?: (patch: Partial<CanvasNode>) => void; children: ReactNode;
+  active?: boolean; onBegin?: () => void; onEnd?: () => void; headingId?: string;
+}) {
+  const [localEditing, setEditing] = useState(false), root = useRef<HTMLDivElement>(null);
+  const editing = Boolean(onUpdate && (active ?? localEditing)), markdown = formattedTitle(node);
+  const title = node.title;
+  // Existing cards can store Markdown even when the user entered only plain text.
+  const displayMarkdown = useMemo(() => markdown && title.trim() && markdown !== plainTitleMarkdown(title) ? markdown : undefined, [markdown, title]);
+  const owner = `title-${node.id}`;
+  const finish = () => { setEditing(false); onEnd?.(); };
+  useEffect(() => {
+    if (!editing || active !== undefined) return;
+    const outside = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Element && !root.current?.contains(target) && target.closest("[data-rich-toolbar-owner]")?.getAttribute("data-rich-toolbar-owner") !== owner) setEditing(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("focusin", outside, true); };
+  }, [editing, active, owner]);
+  const begin = () => {
+    if (!onUpdate || editing) return;
+    if (onBegin) onBegin(); else setEditing(true);
+  };
+  if (!onUpdate && !displayMarkdown) return <>{children}</>;
+  return <div ref={root} className="canvas-title-format nodrag nopan"
+    onFocusCapture={event => { if (event.target instanceof HTMLInputElement && active === undefined) begin(); }}
+    onKeyDownCapture={event => {
+      if (!editing || event.nativeEvent.isComposing || !["Enter","Escape"].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation(); finish();
+    }}>
+    {editing && onUpdate ? <RichMarkdownEditor autoFocus rows={1} label={t("卡片标题")} className={headingId ? "canvas-reading-title-editor" : "node-title-input"} value={markdown ?? plainTitleMarkdown(title)} media={[]} maxLength={4000}
+      floatingToolbarOwner={owner} onPasteImages={()=>false} onChange={value=>{
+        const doc = parseRichMarkdown(value), text = doc.textBetween(0, doc.content.size, " ").trim();
+        onUpdate({title:text, media:withPresentation(node, {formattedTitle:{text,markdown:value}}).media});
+      }}/> : displayMarkdown ? <div id={headingId} className="canvas-formatted-title" data-annotation-title="" role={onUpdate ? "button" : undefined}
+        tabIndex={onUpdate ? 0 : undefined} onClick={event => {
+          const selection = window.getSelection();
+          if (!selection || selection.isCollapsed || !event.currentTarget.contains(selection.anchorNode)) begin();
+        }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); begin(); } }}>
+        <MarkdownContent content={displayMarkdown}/>
+      </div> : children}
+  </div>;
+}

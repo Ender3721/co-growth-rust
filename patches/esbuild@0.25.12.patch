@@ -1,0 +1,14 @@
+diff --git a/lib/main.js b/lib/main.js
+index 87aa87b00cf9eb27dcad88b11b2570298cc8c422..859f999d3a352c6acc083a2a1dccb7d98a3363d3 100644
+--- a/lib/main.js
++++ b/lib/main.js
+@@ -771,7 +771,8 @@ function createChannel(streamIn) {
+         });
+       }
+     };
+-    if ((typeof input === "string" || input instanceof Uint8Array) && input.length > 1024 * 1024) {
++    // Windows scanners can hold new files open while the native service tries to unlink them.
++    if (process.platform !== "win32" && (typeof input === "string" || input instanceof Uint8Array) && input.length > 1024 * 1024) {
+       let next = start;
+       start = () => fs3.writeFile(input, next);
+     }

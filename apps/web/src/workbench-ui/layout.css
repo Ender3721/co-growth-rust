@@ -1,0 +1,24 @@
+/* UI surfaces share a scale. Auth, promotional pages and authored documents
+   outside the workbench keep their own typography. */
+html[data-workbench-type] body {
+  font-family: var(--ui-font);
+  font-size: var(--ui-body);
+}
+html[data-workbench-type] :where(button, input, textarea, select) {
+  font-family: inherit;
+}
+html[data-workbench-type] :is(.primary-button, .secondary-button, .nav-button, .settings-category-tabs button) {
+  font-size: var(--ui-control);
+  line-height: 1.45;
+}
+html[data-workbench-type] :is(.setting-help, .form-help, .form-error, .nav-button i) {
+  font-size: var(--ui-caption);
+}
+html[data-workbench-type] :is(.section-title h2, .settings-section h2) {
+  font-size: var(--ui-heading);
+  line-height: 1.45;
+}
+html[data-workbench-type] :is(.settings-section, .study-surface, .friends-page, .confirm-dialog)
+  :is(input:not([type=checkbox]):not([type=radio]), textarea, select) {
+  font-size: var(--ui-body);
+}

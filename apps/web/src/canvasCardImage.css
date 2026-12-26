@@ -1,0 +1,19 @@
+.canvas-card-image-host { position:fixed; left:-100000px; top:0; pointer-events:none; user-select:none; }
+.canvas-card-image-sheet { --compact-image-outline:#777; display:flex; flex-direction:column; align-items:flex-start; gap:20px; width:max-content; max-width:none; padding:12px; background:var(--paper,#fff); color:var(--ink,#18211e); }
+.canvas-card-image-card.canvas-node-card { display:block; flex:none; height:auto; overflow:visible; border:1px solid var(--line); border-top:4px solid var(--node-color); border-radius:6px; background:var(--paper,#fff); }
+.canvas-card-image-sheet .canvas-card-image-card.reading-compact:not(.is-collapsed) { border:1px solid var(--compact-image-outline); }
+.canvas-card-image-card .node-card-body { height:auto; min-height:0; overflow:visible; }
+.canvas-card-image-card h3 { overflow-wrap:anywhere; }
+.canvas-card-image-card .node-content.locked { flex:none; height:auto; min-height:0; max-height:none; overflow:visible; }
+.canvas-card-image-card .markdown-table-wrap { overflow:visible; max-width:none; }
+.canvas-card-image-card .markdown-content table { min-width:0; width:100%; table-layout:fixed; }
+.canvas-card-image-card .markdown-content th,.canvas-card-image-card .markdown-content td { overflow-wrap:anywhere; }
+.canvas-card-image-card .markdown-code-block,.canvas-card-image-card .markdown-code-block pre { max-height:none; overflow:visible; white-space:pre-wrap; overflow-wrap:anywhere; }
+.canvas-card-image-card .markdown-content img,.canvas-card-image-card figure img { display:block; max-width:100%; height:auto; }
+.canvas-card-image-card figure { margin:12px 0 0; }
+.canvas-card-image-card figcaption,.canvas-card-image-attachment { margin-top:5px; font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
+.canvas-card-image-comment { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; font-size:12px; line-height:1.7; }
+.canvas-context-menu .canvas-copy-image-item { display:flex; gap:8px; align-items:center; }
+.canvas-copy-image-item kbd { margin-left:auto; color:var(--muted); font-size:10px; line-height:1.4; font-family:inherit; }
+.canvas-card-image-card .node-main-content { display: block; height: auto; overflow: visible; }
+.canvas-card-image-annotation { border:1px solid var(--compact-image-outline); border-radius:6px; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; }

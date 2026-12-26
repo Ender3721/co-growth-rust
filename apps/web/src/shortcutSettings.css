@@ -1,0 +1,31 @@
+.shortcut-settings { min-width: 0; color: inherit; }
+.shortcut-settings-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+.shortcut-settings-heading input { flex: 1; min-width: 0; }
+.shortcut-settings .shortcut-settings-heading > input, .shortcut-settings .shortcut-settings-heading > button { height: 30px; min-height: 30px; box-sizing: border-box; padding: 4px 7px; margin: 0; font-size: 12px; border: 1px solid var(--line, #dce3e0); border-radius: 5px; background: var(--paper, #fff); color: var(--ink, #18211e); }
+.shortcut-settings-heading button { flex-shrink: 0; white-space: nowrap; }
+.shortcut-settings-columns, .shortcut-setting-row { display: grid; grid-template-columns: minmax(64px, .85fr) repeat(2, minmax(0, 1fr)); align-items: center; gap: 5px; }
+.shortcut-settings-columns { font-size: 10px; opacity: .65; padding: 0 0 5px; text-align: center; }
+.shortcut-settings-columns > :first-child { text-align: left; }
+.shortcut-settings-list { display: grid; }
+.shortcut-setting-row { border-bottom: 1px solid var(--line, #dce3e0); min-height: 40px; padding: 4px 0; }
+.shortcut-setting-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.35; }
+.shortcut-setting-name strong { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.shortcut-setting-name small { font-size: 10px; opacity: .6; }
+.shortcut-settings .shortcut-trigger-input { width: 100%; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 4px; border: 1px solid var(--line, #dce3e0); border-radius: 5px; background: var(--paper, #fff); color: var(--ink, #18211e); font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; }
+.shortcut-trigger-text { display: block; max-width: 100%; white-space: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; line-height: 25px; text-align: center; overscroll-behavior-x: contain; }
+.shortcut-settings .shortcut-trigger-input[aria-pressed=true] { outline: 2px solid var(--teal, #16816e); outline-offset: 1px; }
+.shortcut-settings-error { color: #be3e35; font-size: 12px; line-height: 1.4; }
+.shortcut-settings-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.shortcut-settings-notes { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
+.shortcut-settings-notes summary { cursor: pointer; font-weight: 600; }
+.shortcut-settings .shortcut-settings-notes p { margin: 5px 0; }
+.canvas-right-dock .canvas-view-tools .canvas-keyboard-help:has(.shortcut-settings) { width: 100%; max-width: 100%; box-sizing: border-box; max-height: min(75vh, 760px); overflow: auto; overscroll-behavior: contain; }
+.canvas-keyboard-help .shortcut-settings-error { position: sticky; top: 0; z-index: 2; padding: 6px; background: var(--paper, #fff); border: 1px solid currentColor; border-radius: 5px; }
+.react-flow[data-middle-pan=true], .react-flow[data-middle-pan=true] * { cursor: grabbing !important; }
+.canvas-custom-selection { position: absolute; pointer-events: none; z-index: 100; border: 1px solid var(--teal, #16816e); background: rgba(22,129,110,.12); box-sizing: border-box; }
+
+.canvas-keyboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--ink); }
+.canvas-keyboard-heading strong { font-size: 13px; font-weight: 600; }
+.canvas-view-tools .canvas-keyboard-heading button { padding: 4px; flex-shrink: 0; }
+.shortcut-settings-scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 8px; }
+.shortcut-settings-scope select { min-width: 0; width: 130px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); color: var(--ink); font: inherit; }

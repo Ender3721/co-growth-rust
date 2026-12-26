@@ -1,0 +1,16 @@
+.canvas-node-overview { position:relative; box-sizing:border-box; overflow:hidden; border-radius:inherit; box-shadow:inset 0 4px var(--node-color,var(--teal)); padding:14px; color:var(--ink); background:var(--paper); user-select:none; }
+.canvas-node-overview > strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:24px; line-height:1.3; overflow-wrap:anywhere; }
+.canvas-node-overview > p { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6; overflow:hidden; margin:12px 0 0; white-space:pre-wrap; font-size:16px; color:var(--muted); }
+.canvas-node-overview.is-collapsed { padding:7px 12px; }
+.canvas-node-overview.is-collapsed > strong { display:block; white-space:nowrap; text-overflow:ellipsis; font-size:17px; }
+.react-flow[data-render-detail="overview"] .flow-node { box-shadow:none!important; }
+.react-flow[data-render-detail="overview"] .react-flow__edge.animated path { animation:none!important; }
+.react-flow[data-render-detail="overview"] .react-flow__edge:not(.selected):not(:hover) .react-flow__edge-textwrapper,
+.react-flow[data-render-detail="overview"] .canvas-edge-concise-button { display:none; }
+
+.flow-node-source > .canvas-node-overview { --node-color:var(--accent, #0f7b67); }
+.flow-node-explanation > .canvas-node-overview { --node-color:#1769aa; }
+.flow-node-note > .canvas-node-overview { --node-color:#d0613c; }
+.flow-node-qa > .canvas-node-overview { --node-color:#b48218; }
+.flow-node-folder > .canvas-node-overview { --node-color:#a66b18; }
+.flow-node-file > .canvas-node-overview { --node-color:#426a82; }

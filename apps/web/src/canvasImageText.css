@@ -1,0 +1,25 @@
+.canvas-ocr-image { display:block; min-width:0; }
+.image-ocr-tools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:3px 0; color:var(--muted); font-size:11px; user-select:none; }
+.image-ocr-tools button { display:inline-flex; align-items:center; gap:4px; padding:3px 6px; border:1px solid var(--line); border-radius:5px; background:var(--paper); color:var(--teal); font:inherit; cursor:pointer; }
+.image-ocr-tools button:disabled { cursor:wait; opacity:.65; }
+.image-ocr-stage { display:block; position:relative; width:100%; max-width:100%; margin:8px 0; }
+.markdown-content .image-ocr-stage > .inline-attachment-image { width:100%; margin:0; user-select:none; }
+.image-ocr-text { position:absolute; inset:0; display:block; font-size:0; line-height:0; white-space:pre; color:transparent; cursor:text; user-select:text; -webkit-user-select:text; touch-action:pan-y; }
+.image-ocr-text [data-image-char] { position:absolute; display:inline-block; line-height:1; color:transparent !important; -webkit-text-fill-color:transparent; font-weight:400; font-family:Arial,sans-serif; }
+/* The mask paints the selected image characters in image coordinates. */
+:root [data-canvas-selection-card] .image-ocr-text[data-canvas-image-text]::selection,
+:root [data-canvas-selection-card] .image-ocr-text[data-canvas-image-text] ::selection {
+  background-color: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+.canvas-edge-concise-button { display:inline-flex; align-items:center; gap:4px; }
+
+.image-ocr-tools > [role="status"] { display:inline-flex; align-items:center; gap:4px; }
+
+.image-ocr-selection-mask { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; pointer-events:none; user-select:none; }
+.image-ocr-selection-mask path { fill:rgb(51 166 139); fill-opacity:.28; stroke:none; }
+
+.canvas-spacing-surface:is([data-viewport-moving], [data-middle-pan]) :is(.image-ocr-text, .image-ocr-selection-mask),
+.react-flow__node.dragging :is(.image-ocr-text, .image-ocr-selection-mask) { display:none; }

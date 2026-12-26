@@ -1,0 +1,12 @@
+{
+  "name": "co-growth-local",
+  "private": true,
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "build:core": "pnpm --filter @co-growth/contracts --filter @co-growth/information-core build",
+    "typecheck": "pnpm build:core && pnpm --filter @co-growth/web typecheck",
+    "test": "pnpm build:core && pnpm --filter @co-growth/information-core test && cargo test --locked",
+    "wasm": "node tools/build-information-core.mjs && cargo build -p canvas-layout-wasm --release --target wasm32-unknown-unknown --locked && node apps/web/tools/r04-build.mjs"
+  }
+}

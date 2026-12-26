@@ -1,0 +1,12 @@
+.reference-feedback { position: relative; }
+.reference-feedback-actions { display: inline-flex; vertical-align: middle; gap: 2px; padding-left: 4px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.reference-feedback:hover > .reference-feedback-actions,
+.reference-feedback:focus-within > .reference-feedback-actions { opacity: 1; pointer-events: auto; }
+.reference-feedback-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; min-height: 26px; padding: 4px; border: 1px solid transparent; border-radius: 5px; color: inherit; background: transparent; cursor: pointer; }
+.reference-feedback-actions button:hover, .reference-feedback-actions button:focus-visible { background: var(--surface-hover, #e8edf4); }
+.reference-feedback-actions button[aria-pressed="true"] { color: var(--accent, #2563eb); background: var(--accent-soft, #e8efff); border-color: currentColor; }
+.reference-feedback-actions button:disabled { cursor: wait; opacity: .5; }
+.reference-feedback-status { position: absolute; z-index: 20; top: 100%; right: 0; white-space: nowrap; padding: 4px 8px; border-radius: 5px; background: var(--surface, #fff); color: var(--text, #263244); box-shadow: 0 2px 8px #0002; font-size: 12px; }
+.reference-feedback:not(:hover):not(:focus-within) > .reference-feedback-status { clip-path: inset(50%); }
+@media (hover: none) { .reference-feedback-actions { opacity: 1; pointer-events: auto; } .reference-feedback-actions button { min-width: 32px; min-height: 32px; } }
+@media print { .reference-feedback-actions, .reference-feedback-status { display: none; } }
