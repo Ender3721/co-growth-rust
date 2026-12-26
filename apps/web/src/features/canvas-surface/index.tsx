@@ -111,3 +111,5 @@ export function CanvasEnvelope({title,members,folded,className="",onSelect,onPre
 
 export {layoutDiagramPorts,canvasEdgePorts,canvasTextEdgePorts,type Pin,type PortPair} from "./edgePorts";
 export {useCanvasArrangement,type Group} from "./arrangement";
+
+export {edgeGestures,openEdgeWithKey} from "./edgeGestures";

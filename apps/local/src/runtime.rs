@@ -1,7 +1,7 @@
-//! Local assembly is device-wide. Feature switches are owned by individual
-//! spaces. Recovery remains available without an editor or object storage.
+//! One device configuration across all libraries. Project permissions never
+//! grant module authority. Recovery works even if object editing is stopped.
 use crate::{db::Store, link::digest, model::*};
-use capability_runtime::{Authority, Catalog, Change, Config, Module, Resolution, Slot, Space};
+use capability_runtime::{Authority, Catalog, Change, Config, Module, Resolution, Slot};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -24,9 +24,7 @@ pub fn catalog() -> &'static Catalog {
         for s in manifest.slots {
             graph.require(s).expect("invalid input")
         }
-        let report = graph
-            .resolve(&graph.defaults(), &Space::default())
-            .expect("invalid defaults");
+        let report = graph.resolve(&graph.defaults()).expect("invalid defaults");
         assert!(report.gaps.iter().all(|g| !g.required));
         graph
     })
@@ -37,10 +35,41 @@ struct Revision<T> {
     current: T,
     previous: Option<T>,
 }
+/// The shared database contains only installation state, never account content.
+/// Preserve legacy rows in their original library. Only the device row is
+/// copied on first use. A removed module must stay removed after sign-in.
+pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
+    let file = folder.join("modules.sqlite3");
+    db.execute(
+        "ATTACH DATABASE ?1 AS module_host",
+        [file.to_str().ok_or(Error::Storage)?],
+    )?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS module_host.runtime_settings(
+      scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
+    );
+    INSERT OR IGNORE INTO module_host.runtime_settings(scope,revision,current,previous)
+      SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
+    Ok(())
+}
+fn table(db: &Connection) -> Result<&'static str> {
+    let attached: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_database_list WHERE name='module_host')",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(if attached {
+        "module_host.runtime_settings"
+    } else {
+        "main.runtime_settings"
+    })
+}
 fn read<T: DeserializeOwned>(db: &Connection, key: &str, initial: T) -> Result<Revision<T>> {
     let data: Option<(u64, String, Option<String>)> = db
         .query_row(
-            "SELECT revision,current,previous FROM runtime_settings WHERE scope=?1",
+            &format!(
+                "SELECT revision,current,previous FROM {} WHERE scope=?1",
+                table(db)?
+            ),
             [key],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
@@ -87,9 +116,7 @@ pub(crate) fn upgrade_operations(db: &Connection, version: u32) -> Result<()> {
                     .or_insert_with(|| providers.clone());
             }
         }
-        catalog()
-            .resolve(c, &Space::default())
-            .map_err(Error::Rule)?;
+        catalog().resolve(c).map_err(Error::Rule)?;
     }
     db.execute(
         "UPDATE runtime_settings SET revision=revision+1, current=?1, previous=?2 WHERE scope=?3",
@@ -111,9 +138,16 @@ fn write(
     previous: &impl Serialize,
 ) -> Result<()> {
     db.execute(
-        "INSERT INTO runtime_settings(scope,revision,current,previous) VALUES (?1,1,?2,?3) ON CONFLICT(scope)
+        &format!(
+            "INSERT INTO {}(scope,revision,current,previous) VALUES (?1,1,?2,?3) ON CONFLICT(scope)
         DO UPDATE SET revision=revision+1,previous=current,current=excluded.current",
-        params![key, serde_json::to_string(value)?,serde_json::to_string(previous)?],
+            table(db)?
+        ),
+        params![
+            key,
+            serde_json::to_string(value)?,
+            serde_json::to_string(previous)?
+        ],
     )?;
     Ok(())
 }
@@ -143,16 +177,12 @@ fn ready(r: &Resolution, module: &str) -> bool {
     })
 }
 impl Store<'_> {
-    fn config(&self) -> Result<(Revision<Config>, Revision<Space>)> {
-        Ok((
-            read(self.db, DEVICE, catalog().defaults())?,
-            read(self.db, self.space, Space::default())?,
-        ))
+    fn config(&self) -> Result<Revision<Config>> {
+        read(self.db, DEVICE, catalog().defaults())
     }
     pub fn resolution(&self) -> Result<Resolution> {
-        let (device, space) = self.config()?;
         catalog()
-            .resolve(&device.current, &space.current)
+            .resolve(&self.config()?.current)
             .map_err(Error::Rule)
     }
     pub fn require(&self, module: &str) -> Result<Self> {
@@ -162,10 +192,8 @@ impl Store<'_> {
         Ok(*self)
     }
     pub fn runtime(&self) -> Result<Value> {
-        let (device, scope) = self.config()?;
-        let report = catalog()
-            .resolve(&device.current, &scope.current)
-            .map_err(Error::Rule)?;
+        let device = self.config()?;
+        let report = catalog().resolve(&device.current).map_err(Error::Rule)?;
         let enabled: Vec<_> = report
             .active
             .iter()
@@ -180,8 +208,8 @@ impl Store<'_> {
             evidence,
         );
         Ok(
-            json!({"diagram":diagram,"catalog":catalog(),"device":device.current,"space":scope.current,"revision":[device.version,scope.version],
-            "undo":device.previous.is_some(),"undoSpace":scope.previous.is_some(),"report":report,"enabled":enabled}),
+            json!({"diagram":diagram,"catalog":catalog(),"device":device.current,"revision":device.version,
+            "undo":device.previous.is_some(),"report":report,"enabled":enabled}),
         )
     }
 }
@@ -201,93 +229,45 @@ struct Undo {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     operation: Operation,
-    revision: [u64; 2],
+    revision: u64,
     confirm: Option<String>,
     #[serde(default)]
     stop_io: bool,
     #[serde(default)]
     outbound: bool,
 }
-pub fn control(db: &mut Connection, space: &str, input: Request) -> Result<Value> {
+pub fn control(db: &mut Connection, input: Request) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let here = Store::authorized(&tx, space)?;
-    let (machine, local) = here.config()?;
-    if input.revision != [machine.version, local.version] {
+    let here = Store::authorized(&tx, "personal")?;
+    let machine = here.config()?;
+    if input.revision != machine.version {
         return Err(Error::Conflict);
     }
     let g = catalog();
-    // The process credential authenticates the device owner. A space role
-    // alone would grant administrator, never device authority.
-    let auth = Authority {
-        administrator: true,
-        device: true,
-    };
-    let (dev, new, scope) = match input.operation {
-        Operation::Change(op) => {
-            let (c, s) = g
-                .edit(&machine.current, &local.current, auth, &op)
-                .map_err(Error::Rule)?;
-            (op.local(), c, s)
+    let next = match input.operation {
+        Operation::Change(op) => g
+            .edit(&machine.current, Authority { device: true }, &op)
+            .map_err(Error::Rule)?,
+        Operation::Undo(Undo { undo }) if undo == "device" => {
+            machine.previous.ok_or(Error::Missing)?
         }
-        Operation::Undo(Undo { undo }) => match undo.as_str() {
-            "device" if auth.device => (
-                true,
-                machine.previous.ok_or(Error::Missing)?,
-                local.current.clone(),
-            ),
-            "space" if auth.administrator => (
-                false,
-                machine.current.clone(),
-                local.previous.ok_or(Error::Missing)?,
-            ),
-            _ => return Err(Error::Forbidden),
-        },
+        Operation::Undo(_) => return Err(Error::Forbidden),
     };
-    let mut impact = vec![];
-    let mut stop = false;
-    let mut outbound = false;
-    {
-        let mut q = tx.prepare(
-            "SELECT id,title FROM spaces WHERE owner='device' AND (?1=1 OR id=?2) ORDER BY id",
-        )?;
-        let mut spaces = q.query(params![dev, space])?;
-        while let Some(row) = spaces.next()? {
-            let key: String = row.get(0)?;
-            let title: String = row.get(1)?;
-            let current = read(&tx, &key, Space::default())?;
-            let after = if dev { &current.current } else { &scope };
-            let start = g
-                .resolve(&machine.current, &current.current)
-                .map_err(Error::Rule)?;
-            let end = g.resolve(&new, after).map_err(Error::Rule)?;
-            let diff = start.delta(&end);
-            stop |= ready(&start, "object.operations") && !ready(&end, "object.operations");
-            outbound |= start.provider("model") != Some("ai.hosted")
-                && end.provider("model") == Some("ai.hosted");
-            if !diff.changed.is_empty()
-                || !diff.stopped.is_empty()
-                || !diff.resumed.is_empty()
-                || key == space
-            {
-                impact.push(json!({"space":key,"name":title,"revision":current.version,"changes":diff,
-                    "gaps":end.gaps.iter().filter(|gap|diff.stopped.contains(&gap.consumer)).collect::<Vec<_>>()}));
-            }
-        }
-    }
-    let token = digest(&json!([
-        space,
-        input.revision,
-        dev,
-        new,
-        scope,
-        impact,
-        stop,
-        outbound
-    ]));
+    let before = g.resolve(&machine.current).map_err(Error::Rule)?;
+    let after = g.resolve(&next).map_err(Error::Rule)?;
+    let diff = before.delta(&after);
+    let stop = ready(&before, "object.operations") && !ready(&after, "object.operations");
+    let outbound = before.provider("model") != Some("ai.hosted")
+        && after.provider("model") == Some("ai.hosted");
+    let gaps = after
+        .gaps
+        .iter()
+        .filter(|gap| diff.stopped.contains(&gap.consumer))
+        .collect::<Vec<_>>();
+    let impact = json!({"changes":diff,"gaps":gaps});
+    let token = digest(&json!([input.revision, next, impact, stop, outbound]));
     let Some(confirm) = input.confirm else {
-        return Ok(
-            json!({"device":dev,"impact":impact,"token":token,"stopIO":stop,"outbound":outbound}),
-        );
+        return Ok(json!({"impact":impact,"token":token,"stopIO":stop,"outbound":outbound}));
     };
     if token != confirm {
         return Err(Error::Conflict);
@@ -298,11 +278,8 @@ pub fn control(db: &mut Connection, space: &str, input: Request) -> Result<Value
     if outbound && !input.outbound {
         return Err(Error::Rule("请先确认云端解词的外发范围。"));
     }
-    if dev && machine.current != new {
-        write(&tx, DEVICE, &new, &machine.current)?;
-    }
-    if !dev && local.current != scope {
-        write(&tx, space, &scope, &local.current)?;
+    if machine.current != next {
+        write(&tx, DEVICE, &next, &machine.current)?;
     }
     let result = here.runtime()?;
     tx.commit()?;

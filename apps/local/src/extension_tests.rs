@@ -1,7 +1,7 @@
 //! Exercise the shipped manifest, not just the small runtime fixture.
 use super::*;
 use crate::runtime::catalog;
-use capability_runtime::{Authority, Change, Layer, Space};
+use capability_runtime::{Authority, Change, Layer};
 
 #[test]
 fn base_workflow_survives_every_extension_being_removed_and_reinstalled() {
@@ -89,20 +89,16 @@ fn base_workflow_survives_every_extension_being_removed_and_reinstalled() {
 fn a_disconnected_required_port_stops_only_its_dependency_chain() {
     let catalog = catalog();
     let base = catalog.defaults();
-    let scope = Space::default();
-    let owner = Authority {
-        administrator: true,
-        device: true,
-    };
-    let before = catalog.resolve(&base, &scope).unwrap();
+    let owner = Authority { device: true };
+    let before = catalog.resolve(&base).unwrap();
     for slot in catalog.slots.values() {
         for provider in &slot.defaults {
             let change = Change::Disconnect {
                 slot: slot.id.clone(),
                 id: provider.clone(),
             };
-            let (next, _) = catalog.edit(&base, &scope, owner, &change).unwrap();
-            let after = catalog.resolve(&next, &scope).unwrap();
+            let next = catalog.edit(&base, owner, &change).unwrap();
+            let after = catalog.resolve(&next).unwrap();
             let mut must_stop = std::collections::BTreeSet::new();
             if slot.min >= slot.defaults.len() {
                 must_stop.insert(slot.consumer.clone());
@@ -132,10 +128,9 @@ fn a_disconnected_required_port_stops_only_its_dependency_chain() {
                     m
                 );
             }
-            let (reconnected, _) = catalog
+            let reconnected = catalog
                 .edit(
                     &next,
-                    &scope,
                     owner,
                     &Change::Connect {
                         slot: slot.id.clone(),
@@ -143,10 +138,7 @@ fn a_disconnected_required_port_stops_only_its_dependency_chain() {
                     },
                 )
                 .unwrap();
-            assert_eq!(
-                catalog.resolve(&reconnected, &scope).unwrap().bound,
-                before.bound
-            );
+            assert_eq!(catalog.resolve(&reconnected).unwrap().bound, before.bound);
         }
     }
 }

@@ -71,7 +71,6 @@ pub struct Module {
     pub location: String,
     pub outbound: Vec<String>,
     pub areas: Vec<String>,
-    pub space_option: bool,
     pub start: bool,
     pub offers: Vec<Protocol>,
 }
@@ -87,15 +86,9 @@ pub struct Config {
     pub installed: Map<bool>,
     pub links: Map<Vec<Id>>,
 }
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct Space {
-    pub disabled: Set,
-}
 #[derive(Clone, Copy, Default)]
 pub struct Authority {
     pub device: bool,
-    pub administrator: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -107,13 +100,7 @@ pub enum Change {
     Disable { id: Id },
     Connect { slot: Id, id: Id },
     Disconnect { slot: Id, id: Id },
-    Feature { id: Id, enabled: bool },
     Defaults,
-}
-impl Change {
-    pub fn local(&self) -> bool {
-        !matches!(self, Self::Feature { .. })
-    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -159,7 +146,7 @@ impl Catalog {
         if module.id.is_empty() || self.modules.contains_key(&module.id) {
             return Err("模块标识为空或重复");
         }
-        if module.layer == Layer::Core && (!module.start || module.space_option) {
+        if module.layer == Layer::Core && !module.start {
             return Err("常驻规则不能停用");
         }
         if module.offers.iter().any(|p| !p.valid()) {
@@ -206,15 +193,10 @@ impl Catalog {
                 .get(id)
                 .is_some_and(|m| m.offers.contains(&slot.protocol))
     }
-    pub fn validate(&self, config: &Config, scope: &Space) -> Result<()> {
+    pub fn validate(&self, config: &Config) -> Result<()> {
         for id in config.installed.keys() {
             if !self.modules.contains_key(id) {
                 return Err("实现未登记");
-            }
-        }
-        for id in &scope.disabled {
-            if !self.modules.get(id).is_some_and(|m| m.space_option) {
-                return Err("该能力不允许按空间调整");
             }
         }
         for m in self.modules.values().filter(|m| m.layer == Layer::Core) {
@@ -267,12 +249,12 @@ impl Catalog {
         }
         Ok(())
     }
-    pub fn resolve(&self, c: &Config, s: &Space) -> Result<Resolution> {
-        self.validate(c, s)?;
+    pub fn resolve(&self, c: &Config) -> Result<Resolution> {
+        self.validate(c)?;
         let mut active: Set = c
             .installed
             .iter()
-            .filter(|(id, on)| **on && !s.disabled.contains(*id))
+            .filter(|(_, on)| **on)
             .map(|(k, _)| k.clone())
             .collect();
         loop {
@@ -316,7 +298,7 @@ impl Catalog {
                     let links = candidate.links.entry(slot.id.clone()).or_default();
                     links.retain(|k| result.active.contains(k));
                     links.push(id.clone());
-                    if self.validate(&candidate, s).is_ok() {
+                    if self.validate(&candidate).is_ok() {
                         alternatives.push(id.clone())
                     }
                 }
@@ -332,17 +314,10 @@ impl Catalog {
         }
         Ok(result)
     }
-    pub fn edit(
-        &self,
-        c: &Config,
-        s: &Space,
-        auth: Authority,
-        op: &Change,
-    ) -> Result<(Config, Space)> {
-        self.validate(c, s)?;
+    pub fn edit(&self, c: &Config, auth: Authority, op: &Change) -> Result<Config> {
+        self.validate(c)?;
         let mut c = c.clone();
-        let mut s = s.clone();
-        if op.local() && !auth.device {
+        if !auth.device {
             return Err("需要本机维护权限");
         }
         let changeable = |id: &str| -> Result<()> {
@@ -353,19 +328,6 @@ impl Catalog {
         };
         match op {
             Change::Defaults => c = self.defaults(),
-            Change::Feature { id, enabled } => {
-                if !auth.administrator {
-                    return Err("需要当前空间管理权限");
-                }
-                if !self.modules.get(id).is_some_and(|m| m.space_option) {
-                    return Err("该能力不允许按空间调整");
-                }
-                if *enabled {
-                    s.disabled.remove(id);
-                } else {
-                    s.disabled.insert(id.clone());
-                }
-            }
             Change::Install { id } => {
                 changeable(id)?;
                 if c.installed.insert(id.clone(), true).is_some() {
@@ -417,8 +379,8 @@ impl Catalog {
                 }
             }
         }
-        self.validate(&c, &s)?;
-        Ok((c, s))
+        self.validate(&c)?;
+        Ok(c)
     }
 }
 

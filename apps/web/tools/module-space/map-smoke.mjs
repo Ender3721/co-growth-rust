@@ -32,6 +32,10 @@ export async function checkMap(page,objects){
  assert.equal(await board.locator(".mm-tile").count(),total);
  for(const role of ["信息对象","交互","界面"])assert(await board.locator('[data-role="'+role+'"]').count()>0,role);
  assert.equal(await frame.locator(".canvas-group-resize").count(),4);
+ const byTier=layer=>board.locator('.mm-tile[data-layer="'+layer+'"]').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().y));
+ const core=await byTier("core"),base=await byTier("base"),ext=await byTier("extension");
+ assert(Math.min(...ext)<Math.min(...base)&&Math.min(...base)<Math.min(...core));
+ assert(Math.max(...ext)>Math.max(...base)&&Math.max(...base)>Math.max(...core));
  const before=await read();
  assert(before.every(b=>Math.abs(b.y-before[0].y)<1));
  const paths=()=>board.locator(".react-flow__edge-path").evaluateAll(lines=>lines.map(p=>p.getAttribute("d")));
@@ -70,6 +74,71 @@ export async function checkMap(page,objects){
  await root.getByRole("button",{name:"全部依赖",exact:true}).click();await settle();
  const edges=await paths();assert(edges.length>=initial.length);
  assert(edges.every(d=>d&&!d.includes("NaN")));
+ await btn("适应全图").click();await settle();
+ await checkWires(page,board,settle);
  await root.getByRole("button",{name:"全部依赖",exact:true}).click();
  console.log("PASS layers, objects, live ports, move, resize, Escape, undo, redo, fold and group",total,edges.length);
+}
+
+async function checkWires(page,board,settle){
+ const links=board.locator(".react-flow__edge[data-id]"),panel=board.locator(".mm-edge");
+ const keys=()=>links.evaluateAll(rows=>rows.map(r=>r.dataset.id));
+ const before=await keys(),fixed=before.findIndex(k=>JSON.parse(k)[2]===null);
+ assert(fixed>=0);
+ await links.nth(fixed).dispatchEvent("contextmenu");await panel.waitFor();
+ assert.equal(await panel.locator(".mm-options").count(),0);
+ await page.keyboard.press("Delete");
+ const review=page.locator(".run-review[open],.wire-confirm[open]");
+ assert.equal(await review.count(),0);
+ await page.keyboard.press("Escape");await panel.waitFor({state:"hidden"});
+ const choice=await links.evaluateAll(rows=>{
+   for(const [i,g] of rows.entries()){
+     if(!JSON.parse(g.dataset.id)[2])continue;
+     const path=g.querySelector(".react-flow__edge-path");
+     for(const t of [.45,.6,.3,.8]){
+       const p=path.getPointAtLength(path.getTotalLength()*t).matrixTransform(path.getScreenCTM());
+       if(document.elementFromPoint(p.x,p.y)?.closest(".react-flow__edge")===g)return {i,x:p.x,y:p.y};
+     }
+   }
+ });
+ assert(choice,"No adjustable wire is reachable");
+ const {i,x,y}=choice;
+ const cancel=async()=>{
+   await review.waitFor({timeout:5500});
+   const action=await review.locator("h2").textContent();assert.match(action,/断开/);
+   await review.getByRole("button",{name:"取消",exact:true}).click();
+   await review.waitFor({state:"hidden"});await settle();
+   assert.deepEqual(await keys(),before);
+   return action;
+ };
+ await page.mouse.click(x,y,{button:"right"});await panel.waitFor();
+ await panel.locator('[aria-keyshortcuts="Delete"]').click();
+ const viaMenu=await cancel();
+ await links.nth(i).press("Enter");await panel.waitFor();
+ await page.keyboard.press("Delete");assert.equal(await cancel(),viaMenu);
+ await links.nth(i).dispatchEvent("click");await panel.waitFor();
+ const anchor=links.nth(i).locator(".react-flow__edgeupdater-source");
+ await anchor.waitFor({timeout:2000});
+ const start=await anchor.evaluate(el=>{
+   const b=el.getBoundingClientRect();
+   for(const x of [0,1,-1,2,-2,3,-3,4,-4])for(const y of [0,1,-1,2,-2,3,-3,4,-4]){
+      const p=[Math.round(b.left+b.width/2+x),Math.round(b.top+b.height/2+y)];
+      if(document.elementFromPoint(...p)===el)return p;
+   }
+ });
+ assert(start,"Output drag handle covered");
+ const end=await board.locator(".react-flow__pane").evaluate(el=>{
+   const b=el.getBoundingClientRect();
+   const pins=[...el.querySelectorAll(".mm-pin")].map(n=>n.getBoundingClientRect());
+   for(let x=64;x<b.width*.65;x+=13)for(let y=84;y<b.height-78;y+=13){
+     const p=[Math.round(b.left+x),Math.round(b.top+y)];
+     if(document.elementFromPoint(...p)===el&&pins.every(pin=>Math.hypot(p[0]-pin.left,p[1]-pin.top)>45))return p;
+   }
+ });
+ assert(end);
+ await page.mouse.move(...start);await page.mouse.down();await page.mouse.move(...end,{steps:14});
+ assert(await board.locator(".react-flow__connection-path").count(),"Cable did not enter drag mode");
+ await page.mouse.up();
+ assert.equal(await cancel(),viaMenu);
+ console.log("PASS same change via menu, keyboard and drag, fixed evidence read-only and cancellation");
 }

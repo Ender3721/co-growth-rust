@@ -2,13 +2,15 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {MarkerType,ReactFlowProvider,ViewportPortal,useReactFlow,useViewport,type Edge} from "@xyflow/react";
 import {Boxes,ChevronRight,Group as GroupIcon,Layers,Maximize2,Minus,MousePointer2,Plus,Redo2,RotateCcw,
   Scan,Undo2,Ungroup,X} from "lucide-react";
-import {CanvasSurface,CanvasEnvelope,layoutDiagramPorts,useCanvasArrangement,readView} from "../canvas-surface";
+import {CanvasSurface,CanvasEnvelope,edgeGestures,openEdgeWithKey,layoutDiagramPorts,useCanvasArrangement,readView} from "../canvas-surface";
 import {useCanvasSelection} from "../canvas-selection";
 import {Capability,type Tile} from "./Tile";
 import {layers,descriptions,description,range,dimensions,isUI,isObjects,primary,keyOf,
-  type BoardProps,type Route,type Layer} from "./model";
+  type BoardProps,type Route,type Layer,type Command} from "./model";
+import {wireActions,wireError} from "./wiring";
 import "./map.css";
 
+type Wire=Edge<{route:Route}>;
 const nodeTypes={capability:Capability};
 const layerIds=Object.keys(layers) as Layer[];
 function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,status}:BoardProps){
@@ -41,7 +43,16 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   const folded=new Set(layout.groups.filter(g=>g.folded).flatMap(g=>g.members));
   const boxes=new Map([...layout.boxes].filter(([id])=>!folded.has(id)&&filter(id)));
   const {pins,paths}=layoutDiagramPorts(d.ports,boxes,links);
-  const current=d.links.find(r=>keyOf(r)===inspected);
+  const current=paths.find(p=>p.key===inspected)?.route;
+  const actions=current?wireActions(d,current):[];
+  const details=useRef<HTMLDivElement>(null);
+  const kernel=d.nodes.filter(n=>n.layer==="core");
+  const middle=kernel.length?kernel[0].y:0;
+  const bands=layerIds.flatMap(layer=>[true,false].flatMap(above=>{
+    const rows=d.nodes.filter(n=>n.layer===layer&&filter(n.id)&&(n.y<middle)===above);
+    return rows.length?[{layer,y:Math.min(...rows.map(n=>n.y))}]:[];
+  }));
+  useEffect(()=>{if(inspected)details.current?.focus({preventScroll:true});},[inspected]);
   const activeGroup=layout.groups.find(g=>g.members.length===selection.ids.length&&g.members.every(id=>selection.ids.includes(id)));
   const viewKey="cg.module-map.view."+storage;
   const [initial]=useState(()=>readView(viewKey));
@@ -55,7 +66,10 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
     const x=Math.min(...subset.map(n=>n.x))-32,y=Math.min(...subset.map(n=>n.y))-66;
     const w=Math.max(...subset.map(n=>n.x+n.width))+32-x,h=Math.max(...subset.map(n=>n.y+n.height))+40-y;
     const z=Math.max(.16,Math.min(ids?.length===1?1.08:1,(rect.width-32)/w,full?(rect.height-56)/h:1));
-    void flow.setViewport({x:(rect.width-w*z)/2-x*z,y:full?(rect.height-h*z)/2-y*z:20-y*z,zoom:z});
+    const centered=!full&&(!ids||ids.length===d.nodes.length)&&kernel.length&&h*z>rect.height;
+    const center=(layout.boxes.get(kernel[0]?.id)?.y??middle)+dimensions.height/2;
+    const start=centered?Math.min(20-y*z,Math.max(rect.height-48-(y+h)*z,rect.height*.56-center*z)):20-y*z;
+    void flow.setViewport({x:(rect.width-w*z)/2-x*z,y:full?(rect.height-h*z)/2-y*z:start,zoom:z});
   }
   useEffect(()=>{
     const direct=lastLocate.current!==undefined;
@@ -92,19 +106,39 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
       const target=e.target instanceof Element?e.target:null;
       if(e.defaultPrevented||target?.closest(modal)!==host||host?.querySelector(modal)||
         (!host&&document.querySelector(modal))||target?.closest("input,textarea,select,[contenteditable=true]"))return;
-      if(e.key==="Escape"){examine(undefined);picking(undefined);notice("");return;}
+      if(e.key==="Escape"){
+        if(current||pick){e.preventDefault();e.stopPropagation();board.current?.focus({preventScroll:true});}
+        examine(undefined);picking(undefined);notice("");return;
+      }
+      if(current&&target&&board.current?.contains(target)&&
+        (target===board.current||details.current?.contains(target))&&
+        !e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&["Delete","Backspace"].includes(e.key)){
+        e.preventDefault();
+        if(current.port)disconnect(current);else notice("固定关系由源码决定。");
+        return;
+      }
       if(!e.ctrlKey&&!e.metaKey)return;
       if(e.key.toLowerCase()==="g"&&selection.ids.length>1){e.preventDefault();arrange();}
       if(e.key.toLowerCase()==="z"){e.preventDefault();if(e.shiftKey)layout.redo();else layout.undo();}
     }
     window.addEventListener("keydown",key,true);return ()=>window.removeEventListener("keydown",key,true);
   });
+  function issue(command:Command){
+    const error=wireError(d,command);
+    if(error){notice(error);return;}
+    picking(undefined);notice("");examine(undefined);
+    board.current?.focus({preventScroll:true});edit(command);
+  }
+  function inspectWire(id:string){picking(undefined);notice("");examine(id);}
+  function disconnect(r:Route){
+    if(r.port)issue({op:"disconnect",slot:r.port,id:r.provider});
+  }
   function connect(id:string|undefined,slot:string){
-    const port=d.ports.find(p=>p.id===slot);
-    if(!id){if(port?.connected[0])select(port.connected[0]);else notice("先选一个模块的输出，再点这个输入。");return;}
-    if(!port||!port.providers.includes(id)||!index.get(id)?.enabled){notice("这个输入不接受该实现，原接线已保留。");return;}
-    if(port.connected.includes(id)){notice("已接入，无需重复连接。");return;}
-    picking(undefined);notice("");edit({op:"connect",id,slot});
+    if(id){issue({op:"connect",id,slot});return;}
+    const wire=d.links.find(r=>r.port===slot);
+    if(wire&&paths.some(p=>p.key===keyOf(wire)))inspectWire(keyOf(wire));
+    else if(wire)select(wire.provider);
+    else notice("先选一个模块的输出，再点这个输入。");
   }
   function choose(id:string){examine(undefined);notice("");select(id);}
   const nodes:Tile[]=[...boxes.values()].map(b=>{
@@ -114,15 +148,16 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
       selected:selection.ids.includes(b.id),
       data:{item,status:status?.(item)??fixed,pins:pins.get(b.id)??[],ports:d.ports.filter(p=>p.consumer===b.id),
         chosen:b.id===focus,neighbors:!focus||around.has(b.id),choose:()=>choose(b.id),output:pick,
-        pick:id=>{picking(p=>p===id?undefined:id);notice("");},attach:slot=>connect(pick,slot),
+        pick:id=>{examine(undefined);picking(p=>p===id?undefined:id);notice("");},attach:slot=>connect(pick,slot),
         inspect:()=>{choose(b.id);inspect?.(item);}}};
   });
-  const edges:Edge[]=paths.map(({key,route:r,from,to})=>{
+  const edges:Wire[]=paths.map(({key,route:r,from,to})=>{
     const on=related(r)||key===inspected,object=isObjects(r);
     const color=object?"#126a78":r.port?!r.active?"#85959b":!r.required?"#7754bd":"#098779":
       r.evidence[0]?.kind==="build"?"#a36d36":"#627f9c";
     return {id:key,source:r.provider,target:r.consumer,type:"smoothstep",sourceHandle:from.id,targetHandle:to.id,
-      selectable:false,reconnectable:false,focusable:false,interactionWidth:12,
+      selectable:false,focusable:true,interactionWidth:16,domAttributes:openEdgeWithKey(key,inspectWire),
+      reconnectable:key===inspected&&d.ports.some(p=>p.id===r.port&&p.max===1)?"source":false,
       ariaLabel:index.get(r.provider)?.name+" → "+index.get(r.consumer)?.name+" · "+r.label,
       style:{stroke:color,strokeWidth:on?2.8:object?2.2:1.65,opacity:on?1:focus ? .13 : object ? .95 : r.port ? .78 : .45,
         strokeDasharray:object?undefined:r.port&&!r.active?"7 4":!r.port?"4 5":undefined},
@@ -152,9 +187,9 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
         {focusOnly?"显示全部":"只看关联"}</button>}
     </div>
     <div className="mm-board" tabIndex={-1} ref={board} data-compact={zoom<.56} data-map={storage}>
-      <CanvasSurface<Tile> grid={{gap:22,size:1.2,color:"#cadeda"}} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+      <CanvasSurface<Tile,Wire> grid={{gap:22,size:1.2,color:"#cadeda"}} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
         defaultViewport={initial??{x:10,y:8,zoom:.85}} viewKey={viewKey} minZoom={.12} maxZoom={2.1}
-        selectionOnDrag={marquee} panOnDrag={marquee?[1]:[0,1]} nodesFocusable={false}
+        reconnectRadius={Math.max(9,8/zoom)} selectionOnDrag={marquee} panOnDrag={marquee?[1]:[0,1]} nodesFocusable={false}
         onNodesChange={changes=>{
           selection.applyChanges(changes);
           const moved=changes.flatMap(c=>c.type==="position"&&c.position?[[c.id,c.position]]:[]);
@@ -163,16 +198,14 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
         onNodeClick={(e,n)=>{if(!e.shiftKey&&!e.ctrlKey&&!e.metaKey)choose(n.id);}}
         onNodeDoubleClick={(_,n)=>frame([n.id],true)}
         onPaneClick={()=>{examine(undefined);picking(undefined);notice("");selection.clear();select(undefined);toggleFocus(false);}}
-        onEdgeClick={(_,edge)=>examine(edge.id)}
+        {...edgeGestures<Wire>({inspect:inspectWire,detach:e=>disconnect(e.data!.route),
+          replace:(e,source)=>{const port=e.data!.route.port;if(port)connect(source,port);}})}
         onConnect={c=>{if(c.targetHandle?.startsWith("in-"))connect(c.source,c.targetHandle.slice(3));}}>
         <ViewportPortal>
-          {layerIds.map(l=>{
-            const rows=d.nodes.filter(n=>n.layer===l&&filter(n.id));
-            if(!rows.length)return null;
-            return <div className="mm-band" key={l} data-tier={l} style={{top:Math.min(...rows.map(n=>n.y))-62,left:26}}>
+          {bands.map(({layer:l,y})=>
+            <div className="mm-band" key={l+y} data-tier={l} style={{top:y-72,left:26}}>
               <i/><b>{layers[l]}</b><span>{descriptions[l]}</span>
-            </div>;
-          })}
+            </div>)}
         </ViewportPortal>
         {layout.groups.map(g=>{
           const members=g.members.filter(filter).map(id=>layout.boxes.get(id)!).filter(Boolean);
@@ -182,13 +215,17 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
             onMove={layout.move} onFold={value=>{layout.fold(g.id,value);selection.clear();}}/>;
         })}
       </CanvasSurface>
-      {current&&<div className="mm-edge" role="dialog" aria-label="连线详情">
+      {current&&<div className="mm-edge" ref={details} tabIndex={-1} role="dialog" aria-label="连线详情">
         <button className="mm-close" title="关闭连线详情" onClick={()=>examine(undefined)}><X/></button>
         <strong>{current.label}</strong><small>{description(current)}</small>
         <div><button onClick={()=>choose(current.provider)}>{index.get(current.provider)?.name}</button>
           <ChevronRight/><button onClick={()=>choose(current.consumer)}>{index.get(current.consumer)?.name}</button></div>
+        {!!actions.length&&<div className="mm-options">{actions.map(a=>
+          <button key={a.command.id} aria-keyshortcuts={a.shortcut} onClick={()=>issue(a.command)}>{a.title}
+            {a.shortcut&&<kbd>{a.shortcut}</kbd>}</button>)}</div>}
+        {current.port&&d.ports.some(p=>p.id===current.port&&p.max===1)&&
+          <small>拖动输出端可换线，拖到空白处可预览断开。</small>}
         {current.evidence.map((r,i)=><code key={i}>{r.file}{r.line?":"+r.line:""}</code>)}
-        {current.port&&<button onClick={()=>{edit({op:"disconnect",slot:current.port!,id:current.provider});examine(undefined);}}>预览断开</button>}
       </div>}
       <div className="mm-controls">
         <button title={marquee?"改为平移":"框选模块"} aria-pressed={marquee} onClick={()=>setTool(!marquee)}>{marquee?<Scan/>:<MousePointer2/>}</button>
@@ -200,11 +237,11 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
         <button title="按宽度显示" onClick={()=>frame()}>{Math.round(zoom*100)}%</button>
         <button title="放大" onClick={()=>void flow.zoomIn()}><Plus/></button>
         <button title="适应全图" onClick={()=>frame(undefined,true)}><Maximize2/></button>
-        <button title="重置排版" onClick={()=>{layout.reset();selection.clear();void flow.setViewport({x:16,y:16,zoom:Math.min(1,((board.current?.clientWidth??1100)-32)/1420)});}}><RotateCcw/></button>
+        <button title="重置排版" onClick={()=>{layout.reset();selection.clear();show(undefined);requestAnimationFrame(()=>frame(undefined,true));}}><RotateCcw/></button>
       </div>
     </div>
     <footer className="mm-footer" role="status">
-      <span>{message||(pick?"已选 "+index.get(pick)?.name+" 的输出，点击接收模块的输入":"拖空白平移，Shift 框选，Ctrl + G 编组。拖边线移动整组，拉角点缩放。")}</span>
+      <span>{message||(pick?"已选 "+index.get(pick)?.name+" 的输出，点击接收模块的输入":"右击连线查看操作。Shift 框选，Ctrl + G 编组。拖边线移动整组，拉角点缩放。")}</span>
       <div><Layers/>提供方 → 使用方　<i/>必需　<i className="may"/>可选　<i className="static"/>固定引用</div>
     </footer>
   </div>;

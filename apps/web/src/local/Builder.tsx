@@ -6,8 +6,8 @@ import {layers,phase,runtimeRepo,type Impact,type Runtime,type Change} from "./r
 import {failure} from "./repository";
 import "./runtime.css";
 
-type Props={data:Runtime;scope:string;space:string;initial:string;apply:(data:Runtime)=>void;back:(module?:string)=>void};
-export function Builder({data:r,scope,space,initial,apply,back}:Props){
+type Props={data:Runtime;initial:string;apply:(data:Runtime)=>void;back:(module?:string)=>void};
+export function Builder({data:r,initial,apply,back}:Props){
   const [chosen,set]=useState<string|undefined>(initial||undefined);
   const [query,search]=useState("");
   const [listing,showList]=useState(false);
@@ -28,7 +28,7 @@ export function Builder({data:r,scope,space,initial,apply,back}:Props){
   function edit(change:Change){
     if(pending)return;
     void run(async()=>{
-      const plan=await runtimeRepo(space).preview(r.revision,change);
+      const plan=await runtimeRepo().preview(r.revision,change);
       prompt({change,plan});
     });
   }
@@ -36,7 +36,7 @@ export function Builder({data:r,scope,space,initial,apply,back}:Props){
     if(!pending)return;
     void run(async()=>{
       try{
-        const next=await runtimeRepo(space).apply(r.revision,pending.change,pending.plan.token,stop,outbound);
+        const next=await runtimeRepo().apply(r.revision,pending.change,pending.plan.token,stop,outbound);
         apply(next);
       }finally{prompt(undefined);}
     });
@@ -53,15 +53,14 @@ export function Builder({data:r,scope,space,initial,apply,back}:Props){
         <option value="">全部模块</option>
         {r.diagram.nodes.map(n=><option key={n.id} value={n.id}>{n.name} · {n.id}</option>)}
       </select>}
-      <span>{scope} · 仅本机</span>
+      <span>本机 · 所有空间共用</span>
       <div className="run-actions">
         <button disabled={!r.undo} onClick={()=>edit({undo:"device"})}><History/>恢复上次接线</button>
-        <button disabled={!r.undoSpace} onClick={()=>edit({undo:"space"})}>撤回空间开关</button>
         <button onClick={()=>edit({op:"defaults"})}><RotateCcw/>恢复默认</button>
       </div>
     </header>
     {!canDraw&&<p className="run-recovery" role="status">基础设置 · 模块恢复　画布交互不可用，可从列表恢复，或撤回上次接线。</p>}
-    {error&&<p className="run-alert" role="alert">{error}<button onClick={()=>void run(async()=>{apply(await runtimeRepo(space).read());})}>重新载入配置</button></p>}
+    {error&&<p className="run-alert" role="alert">{error}<button onClick={()=>void run(async()=>{apply(await runtimeRepo().read());})}>重新载入配置</button></p>}
     <div className={"run-columns"+(list?" is-list":"")+(chosen?" inspecting":"")}>
       {list?<nav><label className="run-search"><Search/><input type="search" value={query} onChange={e=>search(e.target.value)} aria-label="搜索模块" placeholder="搜索模块"/></label>
         {items.map(m=><button data-id={m.id} className="run-item" key={m.id} aria-current={chosen===m.id}
@@ -72,7 +71,7 @@ export function Builder({data:r,scope,space,initial,apply,back}:Props){
       {chosen&&modules[chosen]&&<aside key={chosen}>
         <button className="run-close" title="关闭详情" onClick={()=>set(undefined)}><X/></button>
         <EvidencePanel diagram={r.diagram} focus={chosen} select={choose}/>
-        <Inspector data={r} focus={chosen} choose={choose} edit={edit} open={back} scope={scope}/>
+        <Inspector data={r} focus={chosen} choose={choose} edit={edit} open={back}/>
       </aside>}
     </div>
     {pending&&<Review data={r} operation={pending.change} preview={pending.plan} busy={busy} confirm={confirm} back={()=>prompt(undefined)}/>}

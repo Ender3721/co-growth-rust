@@ -221,17 +221,15 @@ async fn mutate(
     a.run(move |db| service::execute(db, &space, &key, body))
         .await
 }
-async fn runtime(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.runtime())
+async fn runtime(Extension(a): Extension<Active>) -> Reply {
+    a.run(move |db| Store::authorized(db, "personal")?.runtime())
         .await
 }
 async fn change(
     Extension(a): Extension<Active>,
-    Path(space): Path<Id>,
     Json(input): Json<crate::runtime::Request>,
 ) -> Reply {
-    a.run(move |db| crate::runtime::control(db, &space, input))
-        .await
+    a.run(move |db| crate::runtime::control(db, input)).await
 }
 async fn guide(Extension(a): Extension<Active>, Path((space, id)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| Store::authorized(db, &space)?.progress(&id))
@@ -274,7 +272,7 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/guide/{id}", get(guide).put(save_guide))
         .route("/api/spaces/{space}/study", get(study).post(answer))
         .route("/api/spaces/{space}/explain", post(explain))
-        .route("/api/spaces/{space}/runtime", get(runtime).post(change))
+        .route("/api/runtime", get(runtime).post(change))
         .route("/api/spaces/{space}/views/{view}", get(detail))
         .route("/api/spaces/{space}/commands/{key}", post(mutate))
         .route("/api/spaces/{space}/objects", get(list))

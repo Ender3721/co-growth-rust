@@ -22,6 +22,7 @@
 ## 查找缺少的能力
 
 - 选中模块可查看它直接引用的入口。固定引用只读。[扫描脚本](../apps/web/tools/local-references.mjs)识别登记入口间的直接导入。动态调用、间接依赖和未登记的文件需要结合源码检查。
-- 在同一张图上，可调接线从提供方指向输入端。[Rust 运行时](../crates/capability-runtime/src/lib.rs)校验版本、输入输出、数量和必需依赖。[本机配置](../apps/local/src/runtime.rs)保存设备接线和空间开关，应用前再次核对预览和版本。
+- 在同一张图上，可调接线从提供方指向输入端。[Rust 运行时](../crates/capability-runtime/src/lib.rs)校验版本、输入输出、数量和必需依赖。[本机配置](../apps/local/src/runtime.rs)在 `modules.sqlite3` 统一保存本机接线和启停状态，应用前再次核对预览和版本。
+- [画布](../apps/web/src/features/canvas-surface)提供连线端点、拖动、选择和包络。[接线操作](../apps/web/src/features/module-map/wiring.ts)提供可调模块的操作清单。拖动、菜单和快捷键调用同一个预览与确认入口。
 - 画布无法使用时，从「设置 → 基础设置 → 进入构建空间」的列表中选择缺少能力的模块，接入可用实现。刚改错时可用「恢复上次接线」。无需删除个人库。
-- 设备上的装卸和接线可能影响多个空间。空间开关只影响当前空间。关闭收藏等扩展会保留记录。[装卸测试](../apps/local/src/extension_tests.rs)按清单逐个断开和恢复，检查受影响的操作和基本读写。
+- 本机不同账号和空间使用同一套模块。切换空间只切换可访问的内容。关闭收藏等扩展会保留记录。[装卸测试](../apps/local/src/extension_tests.rs)按清单逐个断开和恢复，检查受影响的操作和基本读写。

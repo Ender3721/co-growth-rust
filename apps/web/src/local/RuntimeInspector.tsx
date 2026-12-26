@@ -1,13 +1,12 @@
 import {ArrowLeftRight,Check,ChevronRight,Plus,Power,RotateCcw,Trash2,Unplug} from "lucide-react";
 import {compatible,layers,phase,type Apply,type Change,type Impact,type Runtime} from "./runtime";
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 
-type Props={data:Runtime;focus:string;choose:(id:string)=>void;edit:Apply;scope:string;open:(id:string)=>void};
-export function Inspector({data:r,focus:id,choose,edit,scope,open}:Props){
+type Props={data:Runtime;focus:string;choose:(id:string)=>void;edit:Apply;open:(id:string)=>void};
+export function Inspector({data:r,focus:id,choose,edit,open}:Props){
   const {modules,slots}=r.catalog;
   const mod=modules[id];
   const on=r.device.installed[id];
-  const hidden=r.space.disabled.includes(id);
   const inputs=Object.values(slots).filter(s=>s.consumer===id);
   const outputs=Object.values(slots).filter(s=>r.device.links[s.id]?.includes(id));
   const candidates=Object.values(slots).filter(s=>compatible(mod,s)&&!r.device.links[s.id]?.includes(id)&&s.consumer in r.device.installed);
@@ -22,8 +21,6 @@ export function Inspector({data:r,focus:id,choose,edit,scope,open}:Props){
         <button onClick={()=>edit({op:"uninstall",id})}><Trash2/>卸载</button>
       </>}
     </div>}
-    {mod.spaceOption&&<button className="run-feature" role="switch" aria-checked={!hidden} onClick={()=>edit({op:"feature",id,enabled:hidden})}>
-      <span>{scope} · {hidden?"未启用":"已启用"}</span><i/></button>}
     <h3>提供能力</h3>
     {mod.offers.map(p=><p key={p.capability}>{p.capability} v{p.version}<br/><code>{p.input} → {p.output}</code></p>)}
     {inputs.length>0&&<h3>所需能力</h3>}
@@ -58,14 +55,17 @@ export function Inspector({data:r,focus:id,choose,edit,scope,open}:Props){
 
 export function Review({data,preview,operation,back,confirm,busy}:{data:Runtime;preview:Impact;operation:Change;
  back:()=>void;confirm:(stop:boolean,consent:boolean)=>void;busy:boolean}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const el=dialog.current!;el.showModal();return ()=>el.close();},[]);
   const [stop,halt]=useState(false),[consent,allow]=useState(false);
   const names=(ids:string[])=>ids.map(id=>data.catalog.modules[id]?.name||id).join("、");
-  const mode="op" in operation?({enable:"启用",disable:"关闭",uninstall:"卸载",install:"加入",connect:"接入",disconnect:"断开",defaults:"恢复默认",feature:("enabled" in operation&&operation.enabled)?"开启空间功能":"关闭空间功能"})[operation.op]:"恢复上次配置";
-  return <div className="run-shade"><section className="run-review" role="alertdialog" aria-label="确认影响范围">
+  const p=preview.impact;
+  const mode="op" in operation?({enable:"启用",disable:"关闭",uninstall:"卸载",install:"加入",connect:"接入",disconnect:"断开",defaults:"恢复默认"})[operation.op]:"恢复上次配置";
+  return <dialog ref={dialog} className="run-review" onCancel={e=>{e.preventDefault();if(!busy)back();}} role="alertdialog" aria-label="确认影响范围">
     <h2>{mode}{"id" in operation&&" · "+names([operation.id])}</h2>
-    <p>{preview.device?"本机配置，影响使用它的空间。":"仅对当前空间生效。"} 已有对象和历史记录会保留。</p>
-    {preview.impact.map(p=><article key={p.space}>
-      <strong>{p.name}</strong>
+    <p>本机所有空间共用这套功能。已有对象、进度和历史记录会保留。</p>
+    <article>
+      <strong>影响范围</strong>
       {!!p.changes.stopped.length&&<p>将暂停　{names(p.changes.stopped)}</p>}
       {!!p.changes.resumed.length&&<p>将启用　{names(p.changes.resumed)}</p>}
       {p.changes.changed.map(key=>{
@@ -73,10 +73,10 @@ export function Review({data,preview,operation,back,confirm,busy}:{data:Runtime;
         return <p key={key}>{names([s.consumer])} · {s.name}（{s.min?"必需":"可选"}）接线改变</p>;
       })}
       {p.gaps.map(g=>g.alternatives.length>0&&<p key={g.slot}>可替换为 {names(g.alternatives)}</p>)}
-    </article>)}
+    </article>
     {preview.stopIO&&<label><input type="checkbox" checked={stop} onChange={e=>halt(e.target.checked)}/>确认停止对象读写，仍可恢复接线。</label>}
     {preview.outbound&&<label><input type="checkbox" checked={consent} onChange={e=>allow(e.target.checked)}/>选择 Co-Growth 云端解词。提交解词时会发送词句和主动勾选的上下文、提示。</label>}
     <div className="run-actions"><button onClick={back} disabled={busy}>取消</button>
       <button className="run-primary" disabled={busy||preview.stopIO&&!stop||preview.outbound&&!consent} onClick={()=>confirm(stop,consent)}><Check/>确认应用</button></div>
-  </section></div>;
+  </dialog>;
 }

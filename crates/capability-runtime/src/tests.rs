@@ -16,7 +16,6 @@ fn fixture() -> Catalog {
                 "recommend" => Layer::Extension,
                 _ => Layer::Base,
             },
-            space_option: matches!(id, "practice" | "recommend"),
             start: true,
             owns: String::new(),
             verify: String::new(),
@@ -48,21 +47,17 @@ fn fixture() -> Catalog {
     g
 }
 fn owner() -> Authority {
-    Authority {
-        device: true,
-        administrator: true,
-    }
+    Authority { device: true }
 }
 #[test]
 fn lifecycle_only_stops_required_consumers() {
     let g = fixture();
     let c = g.defaults();
-    let s = Space::default();
-    let before = g.resolve(&c, &s).unwrap();
-    let (off, _) = g
-        .edit(&c, &s, owner(), &Change::Disable { id: "local".into() })
+    let before = g.resolve(&c).unwrap();
+    let off = g
+        .edit(&c, owner(), &Change::Disable { id: "local".into() })
         .unwrap();
-    let after = g.resolve(&off, &s).unwrap();
+    let after = g.resolve(&off).unwrap();
     assert_eq!(
         before.delta(&after).stopped,
         Set::from(["practice".into(), "recommend".into(), "local".into()])
@@ -73,10 +68,9 @@ fn lifecycle_only_stops_required_consumers() {
         .gaps
         .iter()
         .any(|g| g.slot == "practice" && g.alternatives.contains(&"hosted".into())));
-    let (other, _) = g
+    let other = g
         .edit(
             &off,
-            &s,
             owner(),
             &Change::Connect {
                 slot: "practice".into(),
@@ -84,26 +78,16 @@ fn lifecycle_only_stops_required_consumers() {
             },
         )
         .unwrap();
-    assert!(g.resolve(&other, &s).unwrap().active.contains("recommend"));
-    let (removed, _) = g
-        .edit(
-            &other,
-            &s,
-            owner(),
-            &Change::Uninstall { id: "local".into() },
-        )
+    assert!(g.resolve(&other).unwrap().active.contains("recommend"));
+    let removed = g
+        .edit(&other, owner(), &Change::Uninstall { id: "local".into() })
         .unwrap();
-    let (readded, _) = g
-        .edit(
-            &removed,
-            &s,
-            owner(),
-            &Change::Install { id: "local".into() },
-        )
+    let readded = g
+        .edit(&removed, owner(), &Change::Install { id: "local".into() })
         .unwrap();
     assert!(!readded.links.contains_key("local"));
     assert_eq!(
-        g.resolve(&readded, &s).unwrap().provider("practice"),
+        g.resolve(&readded).unwrap().provider("practice"),
         Some("hosted")
     );
 }
@@ -111,62 +95,25 @@ fn lifecycle_only_stops_required_consumers() {
 fn rejects_invalid_contracts_cycles_permission_and_counts() {
     let mut g = fixture();
     let c = g.defaults();
-    let s = Space::default();
     let connect = |slot: &str, id: &str| Change::Connect {
         slot: slot.into(),
         id: id.into(),
     };
-    let admin = Authority {
-        device: false,
-        administrator: true,
-    };
-    assert!(g.edit(&c, &s, admin, &connect("list", "hosted")).is_err());
+    let visitor = Authority { device: false };
+    assert!(g.edit(&c, visitor, &connect("list", "hosted")).is_err());
+    assert!(g.edit(&c, owner(), &connect("local", "recommend")).is_err());
     assert!(g
-        .edit(&c, &s, owner(), &connect("local", "recommend"))
+        .edit(&c, owner(), &Change::Uninstall { id: "root".into() })
         .is_err());
-    assert!(g
-        .edit(&c, &s, owner(), &Change::Uninstall { id: "root".into() })
-        .is_err());
-    assert!(g
-        .edit(
-            &c,
-            &s,
-            admin,
-            &Change::Feature {
-                id: "list".into(),
-                enabled: false
-            }
-        )
-        .is_err());
-    let (_, blocked) = g
-        .edit(
-            &c,
-            &s,
-            admin,
-            &Change::Feature {
-                id: "practice".into(),
-                enabled: false,
-            },
-        )
-        .unwrap();
-    assert!(!g
-        .resolve(&c, &blocked)
-        .unwrap()
-        .active
-        .contains("recommend"));
-    assert!(g.resolve(&c, &s).unwrap().active.contains("recommend"));
-    let (double, _) = g.edit(&c, &s, owner(), &connect("list", "hosted")).unwrap();
-    assert!(g
-        .edit(&double, &s, owner(), &connect("list", "root"))
-        .is_err());
+    assert!(g.resolve(&c).unwrap().active.contains("recommend"));
+    let double = g.edit(&c, owner(), &connect("list", "hosted")).unwrap();
+    assert!(g.edit(&double, owner(), &connect("list", "root")).is_err());
     for invalid in [
         Protocol::new("action", 2, "Selection", "Draft"),
         Protocol::new("action", 1, "Card", "Draft"),
         Protocol::new("action", 1, "Selection", "Saved"),
     ] {
         g.modules.get_mut("hosted").unwrap().offers = vec![invalid];
-        assert!(g
-            .edit(&c, &s, owner(), &connect("practice", "hosted"))
-            .is_err());
+        assert!(g.edit(&c, owner(), &connect("practice", "hosted")).is_err());
     }
 }

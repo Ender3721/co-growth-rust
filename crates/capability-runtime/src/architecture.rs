@@ -64,6 +64,8 @@ pub struct Port {
     pub consumer: String,
     pub required: bool,
     pub providers: Vec<String>,
+    pub max: usize,
+    pub installed: bool,
     pub connected: Vec<String>,
 }
 #[derive(Serialize)]
@@ -148,6 +150,52 @@ fn order(i: &Item) -> (u8, usize, &str) {
     (band, pos, &d.id)
 }
 
+// Mirror each tier above and below the kernel. Keep one task row together
+// (including the card, graph and canvas) and leave room for its group header.
+// The canvas owns subsequent movement, grouping, zoom and saved positions.
+fn arrange(nodes: &mut [Item]) {
+    const COLUMNS: usize = 5;
+    let mut top = 0;
+    let mut bottom = 0;
+    for layer in [Layer::Core, Layer::Base, Layer::Extension] {
+        let rows = nodes
+            .iter_mut()
+            .filter(|n| n.detail.layer == layer)
+            .collect::<Vec<_>>();
+        if rows.is_empty() {
+            continue;
+        }
+        let count = rows.len();
+        let core = layer == Layer::Core;
+        let row_count = count.div_ceil(COLUMNS);
+        let mut y = 0;
+        for (i, n) in rows.into_iter().enumerate() {
+            let row = i / COLUMNS;
+            if i % COLUMNS == 0 {
+                // Balance the final partial tier without shifting the kernel.
+                let above = row % 2 == 0 && (row + 1 < row_count || -top <= bottom);
+                let step = if row < 2 { 224 } else { 184 };
+                y = if core {
+                    bottom = (row as i32) * 184;
+                    bottom
+                } else if above {
+                    top -= step;
+                    top
+                } else {
+                    bottom += step;
+                    bottom
+                };
+            }
+            let size = (count - row * COLUMNS).min(COLUMNS);
+            n.x = 26 + ((i % COLUMNS) * 286 + (COLUMNS - size) * 143) as i32;
+            n.y = y;
+        }
+    }
+    for node in nodes {
+        node.y += 76 - top;
+    }
+}
+
 /// Fold coincident relationships into one visual link. Parallel input
 /// sockets are intentionally independent even when the provider is shared.
 pub fn project(
@@ -198,27 +246,7 @@ pub fn project(
         })
         .collect::<Vec<_>>();
     nodes.sort_by(|a, b| order(a).cmp(&order(b)));
-    // The initial composition follows the same lanes as the runtime and keeps
-    // all three information objects adjacent. User arrangements live in the host.
-    let mut y = 76;
-    for layer in [Layer::Core, Layer::Base, Layer::Extension] {
-        let rows = nodes
-            .iter_mut()
-            .filter(|i| i.detail.layer == layer)
-            .collect::<Vec<_>>();
-        let count = rows.len();
-        for (index, node) in rows.into_iter().enumerate() {
-            node.x = 26
-                + (index % 5) as i32 * 286
-                + if count < 5 {
-                    (5 - count as i32) * 143
-                } else {
-                    0
-                };
-            node.y = y + (index / 5) as i32 * 184;
-        }
-        y += count.div_ceil(5) as i32 * 184 + 48;
-    }
+    arrange(&mut nodes);
     let mut extra = Map::<Map<Vec<Reference>>>::new();
     let mut unmatched = 0;
     for r in evidence.references {
@@ -270,6 +298,8 @@ pub fn project(
             consumer: s.consumer.clone(),
             required,
             providers,
+            max: s.max,
+            installed: state.installed.contains_key(&s.consumer),
             connected,
         });
     }

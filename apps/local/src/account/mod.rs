@@ -68,6 +68,7 @@ impl Active {
             }
             db
         };
+        crate::runtime::attach(&db, dir)?;
         Ok(Self {
             db: Arc::new(Mutex::new(db)),
             device,

@@ -11,7 +11,7 @@ fn store(db: &Connection) -> Store<'_> {
     Store::authorized(db, "personal").unwrap()
 }
 fn runtime_change(db: &mut Connection, req: Value) -> Result<Value> {
-    crate::runtime::control(db, "personal", serde_json::from_value(req)?)
+    crate::runtime::control(db, serde_json::from_value(req)?)
 }
 fn change(db: &mut Connection, op: Value) -> Value {
     let mut req = json!({"operation":op,"revision":store(db).runtime().unwrap()["revision"]});
@@ -24,7 +24,7 @@ fn first_change_is_reversible_and_old_preview_cannot_modify_new_config() {
     let mut db = db::open(":memory:".as_ref()).unwrap();
     let start = store(&db).runtime().unwrap();
     let mut cloud =
-        json!({"revision":[0,0],"operation":{"op":"connect","id":"ai.hosted","slot":"model"}});
+        json!({"revision":0,"operation":{"op":"connect","id":"ai.hosted","slot":"model"}});
     let plan = runtime_change(&mut db, cloud.clone()).unwrap();
     assert_eq!(plan["outbound"], true);
     cloud["confirm"] = plan["token"].clone();
@@ -47,28 +47,21 @@ fn first_change_is_reversible_and_old_preview_cannot_modify_new_config() {
         change(&mut db, json!({"undo":"device"}))["device"],
         start["device"]
     );
-    assert_eq!(
-        change(
-            &mut db,
-            json!({"op":"feature","id":"guide.tasks","enabled":false})
-        )["undoSpace"],
-        true
-    );
-    assert!(matches!(
-        store(&db).require("guide.tasks"),
-        Err(Error::Stopped)
-    ));
-    assert_eq!(
-        change(&mut db, json!({"undo":"space"}))["space"],
-        start["space"]
-    );
+    let revision = store(&db).runtime().unwrap()["revision"].clone();
+    for op in [
+        json!({"op":"feature","id":"guide.tasks","enabled":false}),
+        json!({"undo":"space"}),
+    ] {
+        assert!(runtime_change(&mut db, json!({"operation":op,"revision":revision})).is_err());
+    }
+    assert!(store(&db).require("guide.tasks").is_ok());
 }
 #[test]
 fn confirmed_storage_shutdown_blocks_object_io_preserving_the_library() {
     let mut db = db::open(":memory:".as_ref()).unwrap();
     let v = new(&mut db, "before");
     let saved = initial(&mut db, &v);
-    let mut input = json!({"revision":[0,0],"operation":{"op":"disable","id":"storage.sqlite"}});
+    let mut input = json!({"revision":0,"operation":{"op":"disable","id":"storage.sqlite"}});
     let plan = runtime_change(&mut db, input.clone()).unwrap();
     assert_eq!(plan["stopIO"], true);
     input["confirm"] = plan["token"].clone();
@@ -399,7 +392,8 @@ fn library_operations_switch_independently_and_keep_saved_content() {
     let v = new(&mut db, "最小画布");
     let mut d = initial(&mut db, &v);
     let k = card(&d, "a").to_owned();
-    let feature = |name: &str, enabled: bool| json!({"op":"feature","id":name,"enabled":enabled});
+    let feature =
+        |name: &str, enabled: bool| json!({"op":if enabled{"enable"}else{"disable"},"id":name});
     change(&mut db, feature("object.history", false));
     assert!(store(&db).require("object.reuse").is_ok());
     for op in [
@@ -467,7 +461,7 @@ fn upgrade_keeps_device_choices_and_does_not_reinstall_removed_modules() {
     let mut db = db::open(&path).unwrap();
     assert!(store(&db).require("favorites").is_err());
     assert!(store(&db).require("linking").is_ok());
-    assert_eq!(store(&db).runtime().unwrap()["revision"], json!([7, 0]));
+    assert_eq!(store(&db).runtime().unwrap()["revision"], json!(7));
     change(&mut db, json!({"undo":"device"}));
     assert!(store(&db).require("favorites").is_ok() && store(&db).require("linking").is_ok());
     change(&mut db, json!({"op":"uninstall","id":"object.history"}));
@@ -500,5 +494,46 @@ fn opening_a_linked_canvas_keeps_children_independent_when_sharing_is_off() {
     assert_eq!(
         get(&read(&db, &v), "a")["content"],
         get(&here, "a")["content"]
+    );
+}
+
+#[test]
+fn device_assembly_outlives_space_preferences_and_profile_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let mut guest = db::open(&home.join("old.sqlite3")).unwrap();
+    let board = new(&mut guest, "旧画布");
+    let original = initial(&mut guest, &board);
+    change(&mut guest, json!({"op":"disable","id":"study.practice"}));
+    let old = r#"{"disabled":["guide.tasks"]}"#;
+    guest
+        .execute(
+            "INSERT INTO runtime_settings VALUES('personal',5,?1,NULL)",
+            [old],
+        )
+        .unwrap();
+    crate::runtime::attach(&guest, home).unwrap();
+    assert!(store(&guest).require("guide.tasks").is_ok());
+    assert!(store(&guest).require("study.practice").is_err());
+    let mut account = db::open(&home.join("separate.sqlite3")).unwrap();
+    crate::runtime::attach(&account, home).unwrap();
+    assert_eq!(
+        store(&guest).runtime().unwrap(),
+        store(&account).runtime().unwrap()
+    );
+    assert!(store(&account).view(&board).is_err());
+    change(&mut account, json!({"op":"disable","id":"guide.tasks"}));
+    assert!(store(&guest).require("guide.tasks").is_err());
+    assert!(store(&guest).require("study.practice").is_err());
+    assert_eq!(read(&guest, &board), original);
+    assert_eq!(
+        guest
+            .query_row(
+                "SELECT current FROM main.runtime_settings WHERE scope='personal'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+        old
     );
 }

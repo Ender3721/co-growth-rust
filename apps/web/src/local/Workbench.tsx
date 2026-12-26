@@ -106,7 +106,7 @@ export function Workbench({account}:{account:AccountControls}){
   const load=useCallback(async(target:string,view?:string,node?:string,open?:string)=>{
     const token=++serial.current;
     const source=localLibrary(target);
-    const [data,config]=await Promise.all([source.catalog(),runtimeRepo(target).read()]);
+    const [data,config]=await Promise.all([source.catalog(),runtimeRepo().read()]);
     const last=view||localStorage.getItem(remember(target));
     const found=data.views.find(v=>v.id===last)??data.views[0];
     const next=found&&config.enabled.includes("canvas.library")?await source.read(found.id):undefined;
@@ -192,7 +192,7 @@ export function Workbench({account}:{account:AccountControls}){
   }
   function enterBuilder(key:string){
     void perform(async()=>{
-      configure(await runtimeRepo(space).read());construct(key);
+      configure(await runtimeRepo().read());construct(key);
     });
   }
   function leaveBuilder(key?:string){
@@ -314,7 +314,7 @@ export function Workbench({account}:{account:AccountControls}){
         <AccountSettings available={enabled} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
         <h3><Blocks size={18}/> 工作界面</h3>
         <button className="lc-primary" onClick={()=>enterBuilder("canvas.workspace")}>进入构建空间</button>
-        <p className="lc-muted">查看模块关系、调整接线或为「{spaceName}」选择功能。</p>
+        <p className="lc-muted">查看模块关系，调整本机功能和接线。切换空间会保留这些设置。</p>
         <h3><Database size={18}/> 本机存储</h3><p>卡片、联图和画布保存在本机 SQLite 库。当前空间为「{spaceName}」。</p>
         {enabled("ui.custom")&&<><h4>文字大小</h4>
         <nav className="lc-switch">{(["normal","large"] as const).map((size,i)=><button key={size} aria-pressed={layout.size===size}
@@ -323,6 +323,6 @@ export function Workbench({account}:{account:AccountControls}){
         <div className="lc-row"><Box size={16}/>本地工作台 · Rust</div>
       </>}
     </Drawer>}
-    {build&&<Construction data={runtime} space={space} scope={spaceName} initial={build} apply={configure} back={leaveBuilder}/>}
+    {build&&<Construction data={runtime} initial={build} apply={configure} back={leaveBuilder}/>}
   </WorkbenchFrame>;
 }
