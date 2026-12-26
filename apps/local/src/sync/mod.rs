@@ -2,6 +2,7 @@
 //! SQLite transactions. A dropped acknowledgement is replayed with the same
 //! operation id and body. No local or cloud deletions are inferred.
 mod import;
+mod placements;
 mod queue;
 use crate::{
     account::{cloud, Active, Device},
@@ -104,7 +105,41 @@ async fn transfer(a: &Active, d: &Device, client: &Client) -> Result<Summary> {
         {
             Ok(data) => {
                 let ack: Entry = serde_json::from_value(data)?;
-                local(a, move |db| queue::complete(db, &delivery, &ack)).await?;
+                let key = delivery.local.clone();
+                let shared = ack.kind == "canvas"
+                    && local(a, move |db| placements::shared(db, &key)).await?;
+                let assignments = if shared {
+                    // Keep the receipt replayable if the network drops before
+                    // the object assignment response reaches this computer.
+                    let resource = json!({"kind":ack.kind,"id":ack.id});
+                    let data = cloud::request(
+                        client,
+                        Some(d),
+                        Method::POST,
+                        "/sync/read",
+                        Some(&resource),
+                    )
+                    .await?;
+                    if data["id"] != resource["id"] || data["kind"] != "canvas" {
+                        return Err(Error::Invalid);
+                    }
+                    Some(serde_json::from_value(data)?)
+                } else {
+                    None
+                };
+                local(a, move |db| {
+                    queue::complete(db, &delivery, &ack)?;
+                    if let Some(incoming) = assignments {
+                        if matches!(
+                            import::apply(db, incoming, false)?,
+                            import::Imported::Deferred
+                        ) {
+                            return Err(Error::Conflict);
+                        }
+                    }
+                    Ok(())
+                })
+                .await?;
                 result.uploaded += 1;
             }
             Err(Error::Conflict | Error::Missing | Error::Rule(_)) => {

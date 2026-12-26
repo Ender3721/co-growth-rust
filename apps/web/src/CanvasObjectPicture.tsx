@@ -16,6 +16,10 @@ export function ObjectPicture({ object }: { object: CanvasObject }) {
       {kind === "ellipse" && <ellipse cx={w/2} cy={h/2} rx={Math.max(1,w/2-2)} ry={Math.max(1,h/2-2)} />}
       {kind === "diamond" && <polygon points={`${w/2},2 ${w-2},${h/2} ${w/2},${h-2} 2,${h/2}`} />}
       {kind === "triangle" && <polygon points={`${w/2},2 ${w-2},${h-2} 2,${h-2}`} />}
+      {kind === "envelope" && <>
+        <polygon fill="none" points={line} />
+        <polygon className="canvas-envelope-hit" fill="none" stroke="transparent" strokeWidth={Math.max(12, object.strokeWidth)} strokeDasharray="none" points={line} />
+      </>}
       {["pen","line","arrow"].includes(kind) && <polyline fill="none" points={line} />}
       {kind === "pen" && points.length === 1 && <circle cx={first[0]} cy={first[1]} r={object.strokeWidth/2} stroke="none" fill="currentColor" fillOpacity={style.colorOpacity} />}
       {kind === "arrow" && style.arrowHead !== "none" && (style.arrowHead === "filled"

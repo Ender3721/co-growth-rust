@@ -1,11 +1,12 @@
-import type { CanvasMedia, CanvasNode } from "./types";
+import { CANVAS_NODE_LIMIT, type CanvasMedia, type CanvasNode } from "./types";
 import type { ChatImage } from "./chatImages";
 
-export type ObjectKind = "pen" | "line" | "arrow" | "rectangle" | "ellipse" | "diamond" | "triangle" | "text";
+export type ObjectKind = "pen" | "line" | "arrow" | "rectangle" | "ellipse" | "diamond" | "triangle" | "text" | "envelope";
 export type ObjectStyle = { color: string; fill: string; strokeWidth: number; fontSize: number; bold: boolean; italic: boolean; underline: boolean; align: "left" | "center" | "right"; colorOpacity?: number; fillOpacity?: number; verticalAlign?: "top" | "middle" | "bottom"; lineStyle?: "solid" | "dashed" | "dotted"; arrowHead?: "open" | "filled" | "double" | "none" };
 export type ObjectStyleKey = keyof ObjectStyle;
 export type ObjectStyleSnapshot = { kind: ObjectKind; style: Required<ObjectStyle> };
-export type CanvasObject = ObjectStyle & { version: 1; groupId?: string; rotation?: number; kind: ObjectKind; structure?: import('./canvasStructures').StructureKind; points: [number, number][]; viewWidth: number; viewHeight: number; layer: number; annotation?: { sourceNodeId: string; annotationId: string; ai?: boolean } };
+export type CardEnvelopeBinding = { shape: "rectangle" | "contour"; memberIds: string[] };
+export type CanvasObject = ObjectStyle & { version: 1; groupId?: string; rotation?: number; kind: ObjectKind; envelope?: CardEnvelopeBinding; structure?: import('./canvasStructures').StructureKind; points: [number, number][]; viewWidth: number; viewHeight: number; layer: number; annotation?: { sourceNodeId: string; annotationId: string; ai?: boolean } };
 export type TextAnnotation = { field?: "title" | "body"; ai?: boolean; occurrence?: number; id: string; text: string; start: number; end: number; color: string; note: string };
 export type ContextItem = { id: string; nodeId: string; title: string; text: string; images?:ChatImage[] } & ({ kind: "card" } | { kind: "text"; sourceContent: string });
 export const defaultObjectStyle: Required<ObjectStyle> = { color: "#256b5b", fill: "transparent", strokeWidth: 3, fontSize: 24, bold: false, italic: false, underline: false, align: "left", colorOpacity: 1, fillOpacity: 1, verticalAlign: "top", lineStyle: "solid", arrowHead: "open" };
@@ -14,11 +15,24 @@ export const objectOf = (node?: Pick<CanvasNode, "media">) => {
   return validDrawing(object);
 };
 export const validDrawing = (object?: CanvasObject) => {
-  return object && ["pen","line","arrow","rectangle","ellipse","diamond","triangle","text"].includes(object.kind)
-    && Array.isArray(object.points) && object.points.length>0 && object.points.length<=2000
+  return object && ["pen","line","arrow","rectangle","ellipse","diamond","triangle","text","envelope"].includes(object.kind)
+    && Array.isArray(object.points) && object.points.length>0 && object.points.length<=(object.kind === "envelope" ? 4 * CANVAS_NODE_LIMIT : 2000)
     && object.points.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))
     && Number.isFinite(object.viewWidth) && object.viewWidth>0 && Number.isFinite(object.viewHeight) && object.viewHeight>0 ? object : undefined;
 };
+export function envelopeBinding(object?: CanvasObject) {
+  const binding = object?.envelope;
+  return object?.kind === "envelope" && binding && (binding.shape === "rectangle" || binding.shape === "contour")
+    && Array.isArray(binding.memberIds) && binding.memberIds.length > 0 && binding.memberIds.length <= CANVAS_NODE_LIMIT
+    && binding.memberIds.every(id => typeof id === "string")
+    ? binding : undefined;
+}
+export function remapEnvelopeMembers(node: CanvasNode, ids: ReadonlyMap<string, string>): CanvasNode {
+  const object = objectOf(node), binding = envelopeBinding(object);
+  if (!object || !binding) return node;
+  const memberIds = binding.memberIds.map(id => ids.get(id)).filter((id): id is string => id !== undefined);
+  return { ...node, media: objectMedia(node, { ...object, envelope: memberIds.length ? { ...binding, memberIds } : undefined }) };
+}
 export const annotationsOf = (node: CanvasNode): TextAnnotation[] => {
   const values=node.media?.find(item=>item.canvasAnnotations)?.canvasAnnotations;
   return Array.isArray(values) ? values.filter(value=>value && typeof value.id==="string" && typeof value.text==="string" && value.text.length>0 && typeof value.note==="string" && Number.isFinite(value.start) && Number.isFinite(value.end)) : [];
@@ -40,7 +54,7 @@ export function applicableObjectStyleKeys(object: Pick<CanvasObject, "kind">): O
   const shared: ObjectStyleKey[] = ["color", "colorOpacity"];
   if (object.kind === "text") return [...shared, "fill", "fillOpacity", "fontSize", "bold", "italic", "underline", "align", "verticalAlign"];
   if (object.kind === "arrow") return [...shared, "strokeWidth", "lineStyle", "arrowHead"];
-  return ["pen", "line"].includes(object.kind) ? [...shared, "strokeWidth", "lineStyle"] : [...shared, "strokeWidth", "fill", "fillOpacity", "lineStyle"];
+  return ["pen", "line", "envelope"].includes(object.kind) ? [...shared, "strokeWidth", "lineStyle"] : [...shared, "strokeWidth", "fill", "fillOpacity", "lineStyle"];
 }
 export function commonObjectStyleKeys(objects: readonly Pick<CanvasObject, "kind">[]): ObjectStyleKey[] {
   if (!objects.length) return [];

@@ -12,9 +12,10 @@ const evidence=join(root,".tmp","local-ui");
 await mkdir(evidence,{recursive:true});
 const data=await mkdtemp(join(evidence,"sample-"));
 const binary=process.env.CG_DESKTOP_CLIENT||join(root,"target","debug",process.platform==="win32"?"co-growth-local.exe":"co-growth-local");
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_BIN||undefined});
+const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN}:
+  process.env.FEEDBACK_CANDIDATE_SITE&&process.platform==="win32"?{channel:"msedge"}:{})});
 const page=await browser.newPage({viewport:{width:1380,height:850},locale:"zh-CN"});
-page.setDefaultTimeout(5000);
+page.setDefaultTimeout(process.env.FEEDBACK_CANDIDATE_SITE?15000:5000);
 const errors=[],failed=[],external=[];
 page.on("pageerror",e=>errors.push(e.message.slice(0,160)));
 page.on("response",r=>{if(r.status()>=400)failed.push(r.status()+" "+new URL(r.url()).pathname);});

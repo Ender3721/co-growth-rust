@@ -15,3 +15,5 @@ CREATE TABLE IF NOT EXISTS sync_bindings(
 CREATE TABLE IF NOT EXISTS sync_copies(
  local TEXT PRIMARY KEY,source TEXT NOT NULL,reason TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS sync_local_bindings ON sync_bindings(local);

@@ -1,6 +1,6 @@
 import { CANVAS_EDGE_LIMIT, CANVAS_NODE_LIMIT, type CanvasEdge, type CanvasNode } from "./types";
 import { conciseOf } from "./canvasPresentation";
-import { objectOf } from "./canvasObjects";
+import { objectOf, remapEnvelopeMembers } from "./canvasObjects";
 import { validateCanvasFileDraft } from "./canvasFiles";
 
 export type CanvasClipboard = { format: "co-growth-cards"; version: 1; nodes: CanvasNode[]; edges: CanvasEdge[] };
@@ -102,7 +102,7 @@ export function duplicateCanvasClipboard(value: CanvasClipboard, offset: { x: nu
       if (binding) media.canvasObject!.annotation = ids.has(binding.sourceNodeId)
         ? { ...binding, sourceNodeId: ids.get(binding.sourceNodeId)! } : undefined;
     }
-    return copy;
+    return remapEnvelopeMembers(copy, ids);
   });
   const edges = value.edges.map(edge => ({ id: crypto.randomUUID(), source: ids.get(edge.source)!, target: ids.get(edge.target)!, label: edge.label, directed: edge.directed }));
   return { nodes, edges };

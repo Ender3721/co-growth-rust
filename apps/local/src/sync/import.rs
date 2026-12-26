@@ -11,6 +11,28 @@ struct PlacedGraph {
 struct Placement {
     sheet: Sheet,
     graphs: Vec<PlacedGraph>,
+    #[serde(default)]
+    settings: BTreeMap<String, Sharing>,
+}
+#[derive(Deserialize)]
+struct Sharing {
+    linked: bool,
+    parent: Option<String>,
+    reason: Option<String>,
+}
+impl Sharing {
+    fn apply(&self, db: &Connection, o: &mut Object) -> Result<()> {
+        o.linked = self.linked;
+        if let Some(parent) = &self.parent {
+            let origin = queue::local_for(db, parent, None)?;
+            if origin == o.id {
+                return Err(Error::Invalid);
+            }
+            o.split_from = Some(origin);
+            o.reason = self.reason.clone().unwrap_or_else(|| "variant".into());
+        }
+        Ok(())
+    }
 }
 #[derive(Deserialize)]
 pub struct Incoming {
@@ -20,18 +42,37 @@ pub struct Incoming {
     object: Option<String>,
     placement: Option<Placement>,
 }
-fn put(s: Store<'_>, key: &str, kind: &str, title: &str, body: Value) -> Result<Object> {
+fn put(
+    s: Store<'_>,
+    key: &str,
+    kind: &str,
+    title: &str,
+    body: Value,
+    settings: Option<&Sharing>,
+) -> Result<Object> {
     let mut obj = match s.get(key) {
         Ok(existing) if existing.kind == kind => existing,
         Err(Error::Missing) => {
             let mut obj = Object::new(kind, title, body);
             obj.id = key.to_string();
+            if let Some(option) = settings {
+                option.apply(s.db, &mut obj)?;
+            }
             s.put(&obj)?;
             return Ok(obj);
         }
         _ => return Err(Error::Conflict),
     };
-    if s.update(&mut obj, body, title)? && kind == "card" {
+    let prior = (obj.linked, obj.split_from.clone());
+    if let Some(option) = settings {
+        option.apply(s.db, &mut obj)?;
+    }
+    let changed = s.update(&mut obj, body, title)?;
+    if !changed && prior != (obj.linked, obj.split_from.clone()) {
+        obj.version += 1;
+        s.put(&obj)?;
+    }
+    if changed && kind == "card" {
         for v in s.related(key)? {
             let mut visible = s.view(&v)?;
             // Never silently mark a locally edited view as synchronized.
@@ -72,7 +113,7 @@ fn canvas(
         let key = queue::local_for(s.db, &pin.card, previous.map(|p| p.card.as_str()))?;
         let (local, content) = parse_node(raw.clone(), Some(pin), pin.added)?;
         let title = title(raw["title"].as_str().unwrap_or_default(), "未命名卡片");
-        put(s, &key, "card", &title, content)?;
+        put(s, &key, "card", &title, content, p.settings.get(&pin.card))?;
         cards.insert(pin.card.clone(), key.clone());
         *pin = local;
         pin.card = key;
@@ -87,10 +128,23 @@ fn canvas(
     }
     for mut g in p.graphs {
         for n in g.body.nodes.values_mut() {
-            n.card = cards.get(&n.card).ok_or(Error::Invalid)?.clone();
+            n.card = if let Some(local) = cards.get(&n.card) {
+                local.clone()
+            } else {
+                // The default can differ from the independent card used at
+                // this location. Keep its identity for later reuse.
+                queue::local_for(s.db, &n.card, None)?
+            };
         }
         let key = graphs.remove(&g.id).ok_or(Error::Invalid)?;
-        put(s, &key, "graph", &g.title, serde_json::to_value(g.body)?)?;
+        put(
+            s,
+            &key,
+            "graph",
+            &g.title,
+            serde_json::to_value(g.body)?,
+            p.settings.get(&g.id),
+        )?;
     }
     if !graphs.is_empty() {
         return Err(Error::Invalid);
@@ -105,6 +159,7 @@ fn canvas(
         "canvas",
         &draft.title,
         serde_json::to_value(&p.sheet)?,
+        p.settings.get(object),
     )?;
     let version = if old.is_some() {
         s.view(&view)?.version + 1
@@ -232,6 +287,16 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
             if !conflict || old.stamp == e.stamp {
                 return Ok(Imported::Deferred);
             }
+            if let ("canvas", Some(remote), Some(p)) =
+                (e.kind.as_str(), object.as_deref(), placement.as_ref())
+            {
+                if placements::reflected(store, &old.local, remote, &p.sheet, &draft)? {
+                    let version = queue::revision(store, &e.kind, &old.local)?;
+                    queue::note(db, &e, &old.local, version, false)?;
+                    queue::clear(db, &e.kind, &old.local)?;
+                    return Ok(Imported::Unchanged);
+                }
+            }
             backup = Some(queue::fork(store, &e.kind, &old.local)?);
         }
     }
@@ -253,7 +318,14 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
     let (key, version) = if e.kind == "card" {
         let raw = draft.nodes.into_iter().next().ok_or(Error::Invalid)?;
         let (_, content) = parse_node(raw, None, now())?;
-        let obj = put(store, local.unwrap_or(&e.id), "card", &draft.title, content)?;
+        let obj = put(
+            store,
+            local.unwrap_or(&e.id),
+            "card",
+            &draft.title,
+            content,
+            None,
+        )?;
         (obj.id, obj.version)
     } else {
         let old = local.map(|key| store.view(key)).transpose()?;

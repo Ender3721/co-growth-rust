@@ -79,13 +79,18 @@ pub fn dirty(db: &Connection) -> Result<Vec<(String, String)>> {
     // An anonymous library never opens this schema. Only personal account
     // views participate. Other local spaces and conflict copies are excluded.
     let mut q = db.prepare(
-        "SELECT kind,local FROM sync_writes UNION
+        "SELECT jobs.kind,jobs.local FROM (SELECT kind,local FROM sync_writes UNION
       SELECT COALESCE(i.kind,'canvas'),v.id FROM views v
       LEFT JOIN sync_items i ON i.kind IN ('canvas','graph') AND i.local=v.id
       WHERE v.space='personal' AND (i.local IS NULL OR v.revision<>i.clean)
         AND NOT EXISTS(SELECT 1 FROM sync_copies b WHERE b.local=v.id)
       UNION SELECT 'card',o.id FROM objects o JOIN sync_items i ON i.kind='card' AND i.local=o.id
-        WHERE o.space='personal' AND o.archived=0 AND o.redirect IS NULL AND o.revision<>i.clean",
+        WHERE o.space='personal' AND o.archived=0 AND o.redirect IS NULL AND o.revision<>i.clean) jobs
+      LEFT JOIN sync_writes retry ON retry.kind=jobs.kind AND retry.local=jobs.local
+      LEFT JOIN sync_items item ON item.kind=jobs.kind AND item.local=jobs.local
+      LEFT JOIN views v ON v.space='personal' AND v.id=jobs.local
+      LEFT JOIN objects o ON o.space=v.space AND o.id=v.object
+      ORDER BY retry.local IS NULL,item.remote IS NULL,o.parent IS NOT NULL,jobs.kind,jobs.local",
     )?;
     let rows = q
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -113,8 +118,19 @@ pub fn stage(db: &Connection, kind: String, local: String) -> Result<Delivery> {
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
             )
             .optional()?;
-        let body = json!({"operation":id(),"kind":kind,"id":current.as_ref().map(|v|&v.0),
+        let mut body = json!({"operation":id(),"kind":kind,"id":current.as_ref().map(|v|&v.0),
             "base":current.as_ref().map(|v|&v.1),"draft":draft(s,&kind,&local)?});
+        if kind == "canvas" {
+            if current.is_none() {
+                if let Some(source) = super::placements::source(db, &local)? {
+                    body["source"] = source;
+                }
+            }
+            let positions = super::placements::describe(s, &local)?;
+            if positions.as_array().is_some_and(|v| !v.is_empty()) {
+                body["placements"] = positions;
+            }
+        }
         db.execute(
             "INSERT INTO sync_writes(kind,local,revision,body) VALUES(?,?,?,?)",
             params![kind, local, revision, serde_json::to_string(&body)?],

@@ -14,6 +14,7 @@ import { useCanvasAutoTitle, newAutoTitle } from "./useCanvasAutoTitle";
 import { arrangementCount, type ArrangementAction } from "./canvasArrangement";
 import { CanvasObjectTransform } from "./CanvasObjectTransform";
 import { CanvasObjectStyleControls } from "./CanvasObjectStyleControls";
+import { applyCardEnvelope, projectCardEnvelopes, snapshotCardEnvelopes, type CardEnvelopeShape } from "./canvasCardEnvelope";
 import { CanvasLayerToolbar } from "./CanvasLayerToolbar";
 import { appendCanvasNodes, canvasLayer, type LayerAction } from "./canvasLayers";
 import { useCanvasDraftActivity, viewportNode } from "./CanvasViewportNode";
@@ -61,7 +62,7 @@ import { CanvasDrawingSurface, CanvasObjectNode, CanvasObjectProperties, CanvasO
 import { CanvasAnnotationLinks } from "./CanvasAnnotationLinks";
 import { directoryVisibleIds, isDirectoryNode } from "./canvasDirectory";
 import { createAnnotationObject, detachDeletedAnnotations, migrateAnnotationObjects, moveBoundAnnotations, syncAnnotationNote } from "./canvasAnnotationObjects";
-import { applyObjectStyle, pasteObjectStyle, objectStyleSnapshot, applicableObjectStyleKeys, objectOf, objectMedia, annotationsOf, annotationMedia, annotationMatchesSelection, defaultObjectStyle, mergeContext, refreshContext, type ObjectKind, type ObjectStyle, type ContextItem } from "./canvasObjects";
+import { applyObjectStyle, pasteObjectStyle, objectStyleSnapshot, applicableObjectStyleKeys, objectOf, objectMedia, envelopeBinding, annotationsOf, annotationMedia, annotationMatchesSelection, defaultObjectStyle, mergeContext, refreshContext, type ObjectKind, type ObjectStyle, type ContextItem } from "./canvasObjects";
 import { useCanvasAnnotations } from "./canvasAnnotations";
 import { ChatImageInput, useChatImages } from "./ChatImageInput";
 import type { ChatImage } from "./chatImages";
@@ -402,6 +403,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   objectVersion.current=detail.canvas.version;
   const canvasScopeEpochRef = useRef(0);
   useEffect(() => () => { canvasScopeEpochRef.current++; }, [detail.canvas.id]);
+  const snapshotNodes = useCallback((items: CanvasNode[]) => snapshotCardEnvelopes(items, id => flowInstanceRef.current?.getNode(id)), []);
   const latestCanvasStateRef = useRef({ title: canvasTitle, nodes: canvasNodes, edges: canvasEdges });
   const allowAddition = useLatestCanvasCallback((count: number) => !guest || guest.allowNodes(latestCanvasStateRef.current.nodes.length + count));
   useEffect(() => {
@@ -488,7 +490,9 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         if (reason === "undo" || reason === "redo") updateCompactRestore(value.compactRestore);
       },
       flush: flushSync, endEditing: () => { editingTextSessionRef.current = null; setEditingTextSession(null); },
-      collections: nodes => canvasCollection.replaceFromNodes(nodes), save: onSave, backgroundSave: onBackgroundSave,
+      collections: nodes => canvasCollection.replaceFromNodes(nodes),
+      save: onSave && (draft => onSave({ ...draft, nodes: snapshotNodes(draft.nodes) })),
+      backgroundSave: onBackgroundSave && (draft => onBackgroundSave({ ...draft, nodes: snapshotNodes(draft.nodes) })),
       saved: canvasId => reportGuideAction({ type: "saved", canvasId }), notice: setNotice, error: setError
     }
   });
@@ -920,6 +924,31 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const changeLayers = (action: LayerAction, ids = selectedNodeIds) => canvasLayout.layers(action, ids);
 
   const selectedStyleNodes = selectedNodeIds.map(id => canvasNodes.find(node => node.id === id)).filter((node): node is CanvasNode => Boolean(node));
+  const envelopeCards = selectedStyleNodes.filter(node => !objectOf(node));
+  const oldEnvelope = selectedStyleNodes.length === envelopeCards.length + 1
+    ? selectedStyleNodes.find(node => { const object = objectOf(node); return object?.kind === "envelope" && !envelopeBinding(object); }) : undefined;
+  const encloseCards = (shape: CardEnvelopeShape) => {
+    const flow = flowInstanceRef.current;
+    if (!canEdit || !flow || envelopeCards.length < 2) return;
+    try {
+      flushSync(flushPendingEditors); commitPendingHistory();
+      const latest = latestCanvasStateRef.current;
+      const members = envelopeCards.map(node => ({ id: node.id, bounds: flow.getNodesBounds([node.id]) }));
+      const next = applyCardEnvelope(latest, shape, members, oldEnvelope?.id);
+      if (next.nodes === latest.nodes) { canvasSelection.replace([next.envelopeId]); return; }
+      if (next.nodes.length > latest.nodes.length) {
+        if (!allowAddition(1)) return;
+        if (next.nodes.length > CANVAS_NODE_LIMIT) { setError("画布节点已达到上限"); return; }
+      }
+      flushSync(() => {
+        setCanvasNodes(next.nodes); setCanvasEdges(next.edges);
+        canvasSelection.replace([next.envelopeId]); markEditingActivity(); setDirty(true);
+      });
+      commitPendingHistory();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t("未能创建包络"));
+    }
+  };
   const styleSelectionValid = selectedStyleNodes.length === selectedNodeIds.length && selectedStyleNodes.length > 0
     && selectedStyleNodes.every(node => objectOf(node) && !node.locked && !node.generation && !pendingExplanationIds.has(node.id));
   const currentStyleClipboard = styleClipboard?.scope === styleScope ? styleClipboard.value : null;
@@ -957,11 +986,11 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       if (!allowAddition(chosen.length)) return;
       if (canvasNodes.length + chosen.length > CANVAS_NODE_LIMIT) { setError("画布节点已达到上限"); return; }
       const groups = new Map<string,string>();
-      const copies = chosen.map(node=>{
+      const copies = snapshotNodes(chosen).map(node=>{
         const copy={...structuredClone(node),id:crypto.randomUUID(),x:node.x+35,y:node.y+35,locked:false,parentNodeId:undefined};
         const oldGroup=objectOf(copy)?.groupId;
         if(oldGroup && !groups.has(oldGroup))groups.set(oldGroup,crypto.randomUUID());
-        copy.media=objectMedia(copy,{...objectOf(copy)!,annotation:undefined,groupId:oldGroup?groups.get(oldGroup):undefined});
+        copy.media=objectMedia(copy,{...objectOf(copy)!,annotation:undefined,envelope:undefined,groupId:oldGroup?groups.get(oldGroup):undefined});
         return copy;
       });
       setCanvasNodes(items=>appendCanvasNodes(items,copies)); canvasSelection.replace(copies.map(node=>node.id));
@@ -1792,7 +1821,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       connectable: !growth.active && !foldedGroup,
       focusable: true,
       zIndex: canvasLayer(item),
-      draggable: !growth.active && canEdit && interactionMode === "select" && !(objectOf(item) && item.locked) && editingTextSession?.nodeId !== item.id,
+      draggable: !growth.active && canEdit && interactionMode === "select" && !(objectOf(item) && item.locked) && !envelopeBinding(objectOf(item)) && editingTextSession?.nodeId !== item.id,
       deletable: !growth.active && canEdit && !(objectOf(item) && item.locked),
       position: resizing ? { x: resizing.bounds.x, y: resizing.bounds.y } : !canEdit && readOnlyGroupPositions[item.id] || { x: Number(shown.x), y: Number(shown.y) },
       data: {
@@ -1954,6 +1983,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   }), [cutPreview, growth.active, growth.frame, edgeSelection, canEdit, canUseAi, conciseBusy, conciseBusyIds, conciseCandidates, simplifyChildren, canvasEdges, textHandlesByEdge, visibleNodeIds, readingMode, canvasNodesById, readOnlyRestored, reversedPaths, childToParentArrows, editingEdgeId, startRelationLabel, finishRelationLabel, registerEditorCommit]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasFlowNode>(flowNodes);
+  const displayedFlowNodes = useMemo(() => projectCardEnvelopes(nodes), [nodes]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(flowEdges);
 
   const canvasDrag = useCanvasDrag<CanvasFlowNode>(styleScope, canEdit && !growth.active, {
@@ -2068,7 +2098,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     if (!entries.length) return;
     const canvasId=activeCanvasIdRef.current;
     const latest = latestCanvasStateRef.current;
-    const value = selectCanvasClipboard(latest.nodes, latest.edges, ids, foldedByRepresentative);
+    const value = selectCanvasClipboard(snapshotNodes(latest.nodes), latest.edges, ids, foldedByRepresentative);
     if (!imageOnly && value.nodes.some(node => pendingExplanationIds.has(node.id))) { setNotice(t("请等待卡片生成完成后再复制。")); return; }
     copyingImageRef.current=true;setNotice(t("正在生成卡片图片…"));
     void (imageOnly ? writeCanvasCardImage(entries).then(() => true) : writeCanvasCards(entries, value)).then((withImage)=>{
@@ -2306,7 +2336,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       if (!event.ctrlKey && !event.metaKey && !event.altKey && interactionMode === "select" && ["arrowleft","arrowright","arrowup","arrowdown"].includes(key) && selectedNodeIds.length) {
         event.preventDefault(); const step = event.shiftKey ? 10 : 1;
         const dx = key === "arrowleft" ? -step : key === "arrowright" ? step : 0, dy = key === "arrowup" ? -step : key === "arrowdown" ? step : 0;
-        setCanvasNodes(items => moveBoundAnnotations(items, items.map(node => selectedNodeIds.includes(node.id) && !(objectOf(node) && node.locked) ? {...node, x: node.x + dx, y: node.y + dy} : node))); setDirty(true);
+        setCanvasNodes(items => moveBoundAnnotations(items, items.map(node => selectedNodeIds.includes(node.id) && !(objectOf(node) && node.locked) && !envelopeBinding(objectOf(node)) ? {...node, x: node.x + dx, y: node.y + dy} : node))); setDirty(true);
       }
     };
     window.addEventListener("keydown", shortcut);
@@ -2511,7 +2541,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       const saved = await saveCanvas("manual");
       if (!saved) return;
       const latest = persistence.checkpoint();
-      const result = await onTransferToDiscovery(targetId, { title: latest.title, nodes: latest.nodes, edges: latest.edges });
+      const result = await onTransferToDiscovery(targetId, { title: latest.title, nodes: snapshotNodes(latest.nodes), edges: latest.edges });
       if (!result) return;
       if (transferMenuRef.current) transferMenuRef.current.open = false;
       const reused = result.reusedNodeCount ? t("，复用 {0} 张已存在卡片", result.reusedNodeCount) : "";
@@ -2644,7 +2674,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
                   try {
                     flushPendingEditors();
                     const latest = latestCanvasStateRef.current;
-                    downloadCanvasGraph({ ...detail, canvas: { ...detail.canvas, title: latest.title }, nodes: latest.nodes, edges: latest.edges }, format);
+                    downloadCanvasGraph({ ...detail, canvas: { ...detail.canvas, title: latest.title }, nodes: snapshotNodes(latest.nodes), edges: latest.edges }, format);
                     setNotice(t("图文件已导出，可在安卓画布页导入离线阅读。导出不等于保存到服务器。"));
                   } catch (error) { setError(error instanceof Error ? error.message : t("导出失败")); }
                 }}><strong>{format === "json" ? t("Co-Growth JSON（推荐）") : t("GraphML（通用图格式）")}</strong><small>{format === "json" ? t("完整应用字段，适合安卓离线读取") : t("图拓扑、属性和应用数据")}</small></button>)}
@@ -2706,7 +2736,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         }}
         onPointerMove={event => { pastePositionRef.current = { x: event.clientX, y: event.clientY }; }}
         onPointerLeave={() => { pastePositionRef.current = null; }}
-        nodes={nodes}
+        nodes={displayedFlowNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={canvasEdgeTypes}
@@ -2766,6 +2796,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         {canEdit && interactionMode === "select" && !editingTextSession && !editingObjectId && <CanvasObjectTransform key={styleScope+":"+editingGroup} nodes={selectedStyleNodes} onCommit={commitObjectTransform}/> }
         {canEdit && interactionMode === "select" && !editingBodyNodeId && !editingObjectId && !canvasContextMenu && selectedNodeIds.length > 0 && !selectedNodeIds.some(id => foldedByRepresentative.has(id)) && <CanvasLayerToolbar ids={selectedNodeIds}
           disabled={selectedNodeIds.some(id => { const node = canvasNodesById.get(id); return !node || Boolean(node.generation || pendingExplanationIds.has(id) || objectOf(node) && node.locked); })}
+          onCreateEnvelope={envelopeCards.length >= 2 ? encloseCards : undefined}
+          linkExistingEnvelope={Boolean(oldEnvelope)}
           onAction={changeLayers} arrangementCount={arrangementCount(canvasNodes, selectedNodeIds)} onArrange={arrangeObjects}
           objectStyleControls={selectedStyleNodes.some(node => objectOf(node)) ? <CanvasObjectStyleControls key={`${styleScope}:${selectedNodeIds.join("|")}`}
             nodes={selectedStyleNodes} disabled={!styleSelectionValid} canPaste={canPasteObjectStyle} editSessionKey={editingTextSession?.key}

@@ -1,4 +1,5 @@
 import { detachDeletedAnnotations } from "./canvasAnnotationObjects";
+import { envelopeBinding, objectMedia, objectOf } from "./canvasObjects";
 import type { CanvasEdge, CanvasNode } from "./types";
 
 /** Remove exactly the selected nodes. Surviving children become roots. */
@@ -7,7 +8,12 @@ export function deleteCanvasNodes(nodes: CanvasNode[], edges: CanvasEdge[], node
   const deletedIds = new Set([...nodeIds].filter(id => existingIds.has(id)));
   if (!deletedIds.size) return { nodes, edges, deletedIds };
 
-  const remaining = detachDeletedAnnotations(nodes, [...deletedIds]);
+  const remaining = detachDeletedAnnotations(nodes, [...deletedIds]).flatMap(node => {
+    const object = objectOf(node), binding = envelopeBinding(object);
+    if (!binding || !object || !binding.memberIds.some(id => deletedIds.has(id))) return [node];
+    const memberIds = binding.memberIds.filter(id => !deletedIds.has(id));
+    return memberIds.length ? [{ ...node, media: objectMedia(node, { ...object, envelope: { ...binding, memberIds } }) }] : [];
+  });
   const kept = new Set(remaining.map(node => node.id));
   for (const node of nodes) if (!kept.has(node.id)) deletedIds.add(node.id);
 

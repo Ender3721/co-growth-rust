@@ -203,6 +203,7 @@ pub fn is_drawing(raw: &Value) -> bool {
                             | "triangle"
                             | "diamond"
                             | "rectangle"
+                            | "envelope"
                     )
                 )
         })

@@ -53,7 +53,7 @@ impl<'a> Store<'a> {
         let n=self.db.execute("INSERT INTO objects(space,id,kind,title,revision,created,parent,reason,snapshot)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
          ON CONFLICT(space,id) DO UPDATE SET title=excluded.title,revision=excluded.revision,
-         snapshot=excluded.snapshot WHERE objects.revision=excluded.revision-1 AND objects.archived=0 AND
+         snapshot=excluded.snapshot,parent=excluded.parent,reason=excluded.reason WHERE objects.revision=excluded.revision-1 AND objects.archived=0 AND
          objects.redirect IS NULL AND objects.kind=excluded.kind",
          params![self.space,obj.id,obj.kind,obj.title,obj.version,obj.created,obj.split_from,obj.reason,s])?;
         if n != 1 {

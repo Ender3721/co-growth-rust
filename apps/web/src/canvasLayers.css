@@ -3,10 +3,13 @@
 .canvas-layer-toolbar button { width:30px; height:28px; display:grid; place-items:center; padding:0; border:0; border-radius:7px; background:transparent; color:inherit; cursor:pointer; }
 .canvas-layer-toolbar button:hover:not(:disabled), .canvas-layer-toolbar button:focus-visible { background:var(--surface, #e7f0ec); outline:2px solid var(--teal, #377b66); outline-offset:-2px; }
 .canvas-layer-toolbar button:disabled { opacity:.35; cursor:default; }
+.canvas-layer-main-row button[aria-expanded="true"] { color:var(--teal); background:var(--teal-soft); }
 .canvas-arrangement-actions { flex-basis:100%; display:grid; grid-template-columns:repeat(3, 54px); gap:2px; border-top:1px solid var(--line, #d8dfdc); padding-top:4px; }
 .canvas-arrangement-actions button { width:54px; height:42px; display:flex; flex-direction:column; justify-content:center; gap:2px; font-size:10px; white-space:nowrap; }
 .canvas-arrangement-actions button:nth-last-child(-n+2) { font-size:9px; }
 .canvas-arrangement-actions button span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.canvas-envelope-actions { display:flex; flex:1 0 100%; flex-wrap:wrap; gap:2px; border-top:1px solid var(--line); padding-top:4px; }
+.canvas-envelope-actions button { flex:auto; width:auto; height:auto; min-height:28px; padding:3px 6px; font-size:12px; }
 
 .canvas-layer-main-row { align-items: center; }
 /* Independent, separated semicircles with softly rounded cut corners. */

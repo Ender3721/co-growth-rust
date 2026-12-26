@@ -6,7 +6,7 @@ import { Circle, Diamond, Eraser, Minus, MousePointer2, MoveUpRight, Pencil, Red
 import { CanvasEraserSurface } from "./CanvasEraserSurface";
 import { CanvasInlineTextEditor } from "./CanvasInlineTextEditor";
 import type { CanvasNode } from "./types";
-import { createObject, objectOf, objectMedia, normalizedObjectStyle, applicableObjectStyleKeys, type ObjectKind, type ObjectStyle } from "./canvasObjects";
+import { createObject, objectOf, objectMedia, envelopeBinding, normalizedObjectStyle, applicableObjectStyleKeys, type ObjectKind, type ObjectStyle } from "./canvasObjects";
 import "./canvasObjects.css";
 import { CanvasDrawingSettings } from './CanvasDrawingSettings';
 import { createPenDrawing } from './canvasDrawing';
@@ -33,7 +33,7 @@ export function CanvasObjectNode({ data, selected }: NodeProps<Node<ObjectData>>
   const style: CSSProperties = { color: annotation && object.color === "#256b5b" ? "inherit" : object.color, fontSize: annotation && object.fontSize === 18 ? "inherit" : object.fontSize, fontWeight: object.bold ? 700 : 400, fontStyle: object.italic ? "italic" : "normal", textDecoration: object.underline ? "underline" : "none", textAlign: object.align };
   return <div style={{transform:`rotate(${Number.isFinite(object.rotation) ? object.rotation : 0}deg)`}} className={`free-object${annotation ? " canvas-text-annotation" : ""}${node.locked ? " is-locked" : ""}${data.objectTextEditKey ? " is-text-editing" : ""}`} data-object-kind={object.kind} onDoubleClick={event=>{event.stopPropagation();if(editable && !data.objectTextEditKey)data.onObjectEdit?.(node.id);}}>
     {annotation && <span className="canvas-concise-drag" title="拖动标注">⋮⋮</span>}
-    <NodeResizer isVisible={Boolean(selected && editable && !data.objectGroupActive && !data.objectTextEditKey)} minWidth={24} minHeight={24} maxWidth={5000} maxHeight={5000} onResizeEnd={(_,p)=>onUpdate(node.id,{x:p.x,y:p.y,width:p.width,height:p.height})} />
+    <NodeResizer isVisible={Boolean(selected && editable && !envelopeBinding(object) && !data.objectGroupActive && !data.objectTextEditKey)} minWidth={24} minHeight={24} maxWidth={5000} maxHeight={5000} onResizeEnd={(_,p)=>onUpdate(node.id,{x:p.x,y:p.y,width:p.width,height:p.height})} />
     {object.kind === "text" ? <><div className="free-text-background" aria-hidden="true" style={{background:object.fill,opacity:appearance.fillOpacity}}/><div className="free-text" style={style}><div className="free-text-content" style={{marginTop:appearance.verticalAlign === "top" ? 0 : "auto",marginBottom:appearance.verticalAlign === "middle" ? "auto" : 0}}>
       {structure ? <div style={{opacity:appearance.colorOpacity}}><CanvasStructureContent key={data.objectTextEditKey || 'view'} nodeId={node.id} sessionKey={data.objectTextEditKey} onRegisterCommit={data.onRegisterEditorCommit} kind={structure} content={node.content} editing={Boolean(data.objectTextEditKey)} editable={editable}
         onActivity={data.onEditingActivity} onChange={content => { if (data.objectTextEditKey) data.onCommitObjectText(node.id, data.objectTextEditKey, content); else if (editable) onUpdate(node.id, { content }); }}
@@ -47,7 +47,7 @@ export function CanvasObjectNode({ data, selected }: NodeProps<Node<ObjectData>>
   </div>;
 }
 
-export type CanvasDrawingTool = ObjectKind | "eraser";
+export type CanvasDrawingTool = Exclude<ObjectKind, "envelope"> | "eraser";
 const tools = [{kind:"pen",Icon:Pencil,label:"画笔"},{kind:"eraser",Icon:Eraser,label:"橡皮"},{kind:"line",Icon:Minus,label:"直线"},{kind:"arrow",Icon:MoveUpRight,label:"箭头"},{kind:"rectangle",Icon:Square,label:"矩形"},{kind:"ellipse",Icon:Circle,label:"椭圆"},{kind:"diamond",Icon:Diamond,label:"菱形"},{kind:"triangle",Icon:Triangle,label:"三角形"},{kind:"text",Icon:Type,label:"文本"}] as const;
 export function CanvasObjectTools({ tool, setTool, onUndo, onRedo, style, onStyle, autoShape, onAutoShape, onCreate }: {
   tool: CanvasDrawingTool | null; setTool: (value: CanvasDrawingTool | null)=>void;

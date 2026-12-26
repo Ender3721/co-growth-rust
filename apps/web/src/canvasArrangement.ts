@@ -1,5 +1,5 @@
 import type { CanvasNode } from "./types";
-import { objectOf } from "./canvasObjects";
+import { envelopeBinding, objectOf } from "./canvasObjects";
 import { displayedNode, moveCanvasSelection, objectGroupSelection } from "./canvasPresentation";
 
 export type ArrangementAction = "left" | "center" | "right" | "top" | "middle" | "bottom" | "horizontal" | "vertical";
@@ -9,7 +9,7 @@ const unitKey = (node: CanvasNode) => objectOf(node)?.groupId ? `group:${objectO
 
 export function arrangementCount(nodes: CanvasNode[], ids: readonly string[]): number {
   const selected = new Set(ids);
-  return new Set(nodes.filter(node => selected.has(node.id)).map(unitKey)).size;
+  return new Set(nodes.filter(node => selected.has(node.id) && !envelopeBinding(objectOf(node))).map(unitKey)).size;
 }
 
 /** A drawing group is one layout unit; its members retain their offsets. */
@@ -17,7 +17,7 @@ export function arrangementUnits(nodes: CanvasNode[], ids: readonly string[], si
   const selected = new Set(objectGroupSelection(nodes, ids));
   const groups = new Map<string, CanvasNode[]>();
   for (const node of nodes) {
-    if (!selected.has(node.id)) continue;
+    if (!selected.has(node.id) || envelopeBinding(objectOf(node))) continue;
     const key = unitKey(node), members = groups.get(key);
     if (members) members.push(node); else groups.set(key, [node]);
   }
