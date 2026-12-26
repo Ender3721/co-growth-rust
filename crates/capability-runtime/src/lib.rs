@@ -1,6 +1,7 @@
 //! Capability contracts have no UI, storage or transport dependencies.
 //! Each consumer decides which inputs are essential to its own minimum task.
 //! Resolution is pure. Hosts authorize requests, persist revisions and own undo.
+pub mod architecture;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

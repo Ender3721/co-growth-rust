@@ -10,6 +10,7 @@ export type Implementation={
 export type Slot={id:string;name:string;consumer:string;protocol:Protocol;min:number;max:number;defaults:string[]};
 export type Missing={slot:string;required:boolean;consumer:string;alternatives:string[]};
 export type Runtime={
+  diagram:import("../features/module-map").Diagram;
   catalog:{modules:Record<string,Implementation>;slots:Record<string,Slot>};
   revision:[number,number];device:{installed:Record<string,boolean>;links:Record<string,string[]>};
   space:{disabled:string[]};undo:boolean;undoSpace:boolean;
@@ -43,7 +44,7 @@ export function compatible(m:Implementation,slot:Slot) {
   const s=slot.protocol;
   return m.id!==slot.consumer&&m.offers.some(p=>p.capability===s.capability&&p.input===s.input&&p.output===s.output&&p.version===s.version);
 }
-export const layers={core:"常驻",base:"基础",extension:"扩展"};
+export const layers={core:"常驻内核",base:"基础模块",extension:"进阶模块"};
 export function phase(r:Runtime,id:string) {
   if(!(id in r.device.installed))return "未加入";
   if(!r.device.installed[id])return "本机已关闭";

@@ -165,8 +165,10 @@ impl Store<'_> {
             .iter()
             .filter(|id| ready(&report, id))
             .collect();
+        let evidence=serde_json::from_str(include_str!("../architecture.generated.json")).map_err(|_| Error::Invalid)?;
+        let diagram=capability_runtime::architecture::project(catalog(),&device.current,&report,evidence);
         Ok(
-            json!({"catalog":catalog(),"device":device.current,"space":scope.current,"revision":[device.version,scope.version],
+            json!({"diagram":diagram,"catalog":catalog(),"device":device.current,"space":scope.current,"revision":[device.version,scope.version],
             "undo":device.previous.is_some(),"undoSpace":scope.previous.is_some(),"report":report,"enabled":enabled}),
         )
     }

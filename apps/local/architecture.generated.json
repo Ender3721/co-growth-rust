@@ -1,0 +1,717 @@
+{
+  "declarations": [
+    {
+      "id": "identity",
+      "name": "设备身份",
+      "scope": "内核",
+      "task": "识别当前本机会话",
+      "entry": "apps/local/src/http.rs",
+      "layer": "core",
+      "actions": [],
+      "role": "内核"
+    },
+    {
+      "id": "space.access",
+      "name": "空间权限",
+      "scope": "内核",
+      "task": "校验所属空间和访问权限",
+      "entry": "apps/local/src/db.rs",
+      "layer": "core",
+      "actions": [],
+      "role": "内核"
+    },
+    {
+      "id": "runtime",
+      "name": "模块管理",
+      "scope": "内核",
+      "task": "查看、验证和恢复接线",
+      "entry": "crates/capability-runtime/src/lib.rs",
+      "layer": "core",
+      "actions": [],
+      "role": "内核"
+    },
+    {
+      "id": "storage.sqlite",
+      "name": "本地库",
+      "scope": "数据",
+      "task": "在本机读写对象和版本",
+      "entry": "apps/local/src/schema.sql",
+      "layer": "base",
+      "actions": [],
+      "role": "存储"
+    },
+    {
+      "id": "object.operations",
+      "name": "对象操作",
+      "scope": "数据",
+      "task": "授权后一次提交所有修改",
+      "entry": "apps/local/src/service.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "card.content",
+      "name": "卡片",
+      "scope": "信息对象",
+      "task": "编写、保存、重新打开卡片",
+      "entry": "apps/local/src/model.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "信息对象"
+    },
+    {
+      "id": "graph.structure",
+      "name": "联图",
+      "scope": "信息对象",
+      "task": "按结构线保存分合与锚点",
+      "entry": "apps/local/src/structure.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "信息对象"
+    },
+    {
+      "id": "canvas.library",
+      "name": "画布",
+      "scope": "信息对象",
+      "task": "放置卡片、联图，保存组织关系",
+      "entry": "apps/local/src/editor.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "信息对象"
+    },
+    {
+      "id": "favorites",
+      "name": "空间收藏",
+      "scope": "数据",
+      "task": "按空间标记和查询收藏",
+      "entry": "apps/local/src/library.rs",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "object.reuse",
+      "name": "对象复用",
+      "scope": "数据",
+      "task": "将库中对象放入画布或派生独立副本",
+      "entry": "apps/local/src/reuse.rs",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "object.history",
+      "name": "版本记录",
+      "scope": "数据",
+      "task": "查看历史并从所选版本另存副本",
+      "entry": "apps/local/src/history.rs",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "linking",
+      "name": "联动编辑",
+      "scope": "数据",
+      "task": "预览差异和调整联动范围",
+      "entry": "apps/local/src/link.rs",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "ui.basic",
+      "name": "标准工作栏",
+      "scope": "界面",
+      "task": "展示内容和可用操作",
+      "entry": "apps/web/src/local/Header.tsx",
+      "layer": "base",
+      "actions": [
+        "apps/web/src/local/Header.tsx:6",
+        "apps/web/src/local/Header.tsx:9"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "ui.custom",
+      "name": "排版方案",
+      "scope": "界面",
+      "task": "设置跨空间共用的字号",
+      "entry": "apps/web/src/workbench-ui/index.tsx",
+      "layer": "extension",
+      "actions": [],
+      "role": "界面"
+    },
+    {
+      "id": "canvas.interaction",
+      "name": "画布基础交互",
+      "scope": "交互",
+      "task": "平移、缩放、框选和定位",
+      "entry": "apps/web/src/features/canvas-surface/index.tsx",
+      "layer": "base",
+      "actions": [
+        "apps/web/src/features/canvas-surface/index.tsx:98",
+        "apps/web/src/features/canvas-surface/index.tsx:102",
+        "apps/web/src/features/canvas-surface/index.tsx:106"
+      ],
+      "role": "交互"
+    },
+    {
+      "id": "canvas.selection",
+      "name": "选择",
+      "scope": "交互",
+      "task": "选择和清空节点",
+      "entry": "apps/web/src/features/canvas-selection/index.ts",
+      "layer": "base",
+      "actions": [],
+      "role": "交互"
+    },
+    {
+      "id": "canvas.workspace",
+      "name": "画布编辑",
+      "scope": "交互",
+      "task": "手动编辑、组织和保存画布",
+      "entry": "apps/web/src/KnowledgeCanvas.tsx",
+      "layer": "base",
+      "actions": [
+        "apps/web/src/KnowledgeCanvas.tsx:2589",
+        "apps/web/src/KnowledgeCanvas.tsx:2624",
+        "apps/web/src/KnowledgeCanvas.tsx:2630",
+        "apps/web/src/KnowledgeCanvas.tsx:2641",
+        "apps/web/src/KnowledgeCanvas.tsx:2643",
+        "apps/web/src/KnowledgeCanvas.tsx:2657",
+        "apps/web/src/KnowledgeCanvas.tsx:2663",
+        "apps/web/src/KnowledgeCanvas.tsx:2666",
+        "apps/web/src/KnowledgeCanvas.tsx:2673",
+        "apps/web/src/KnowledgeCanvas.tsx:2793",
+        "apps/web/src/KnowledgeCanvas.tsx:2794",
+        "自由绘写 · apps/web/src/KnowledgeCanvas.tsx:2795",
+        "apps/web/src/KnowledgeCanvas.tsx:2797",
+        "停止简洁标注 · apps/web/src/KnowledgeCanvas.tsx:2810",
+        "清空 · apps/web/src/KnowledgeCanvas.tsx:2812",
+        "× · apps/web/src/KnowledgeCanvas.tsx:2812",
+        "取已选上文对话 · apps/web/src/KnowledgeCanvas.tsx:2812",
+        "apps/web/src/KnowledgeCanvas.tsx:2823",
+        "引领 · apps/web/src/KnowledgeCanvas.tsx:2824",
+        "工程 · apps/web/src/KnowledgeCanvas.tsx:2826",
+        "apps/web/src/KnowledgeCanvas.tsx:2831",
+        "× · apps/web/src/KnowledgeCanvas.tsx:3319",
+        "apps/web/src/KnowledgeCanvas.tsx:3322",
+        "apps/web/src/KnowledgeCanvas.tsx:3338",
+        "apps/web/src/KnowledgeCanvas.tsx:3339",
+        "apps/web/src/KnowledgeCanvas.tsx:3395",
+        "apps/web/src/KnowledgeCanvas.tsx:3397",
+        "apps/web/src/KnowledgeCanvas.tsx:3398",
+        "apps/web/src/KnowledgeCanvas.tsx:3401",
+        "apps/web/src/KnowledgeCanvas.tsx:3404",
+        "apps/web/src/KnowledgeCanvas.tsx:3405",
+        "apps/web/src/KnowledgeCanvas.tsx:3433",
+        "apps/web/src/KnowledgeCanvas.tsx:3434",
+        "apps/web/src/KnowledgeCanvas.tsx:3435",
+        "apps/web/src/KnowledgeCanvas.tsx:3443",
+        "apps/web/src/KnowledgeCanvas.tsx:3444",
+        "✎ · apps/web/src/KnowledgeCanvas.tsx:3445",
+        "apps/web/src/KnowledgeCanvas.tsx:3446",
+        "apps/web/src/KnowledgeCanvas.tsx:3447",
+        "apps/web/src/KnowledgeCanvas.tsx:3451",
+        "apps/web/src/KnowledgeCanvas.tsx:3452",
+        "apps/web/src/KnowledgeCanvas.tsx:3454",
+        "apps/web/src/KnowledgeCanvas.tsx:3455",
+        "apps/web/src/KnowledgeCanvas.tsx:3459",
+        "apps/web/src/KnowledgeCanvas.tsx:3460",
+        "apps/web/src/KnowledgeCanvas.tsx:3528",
+        "apps/web/src/KnowledgeCanvas.tsx:3529",
+        "apps/web/src/KnowledgeCanvas.tsx:3530",
+        "apps/web/src/KnowledgeCanvas.tsx:3535"
+      ],
+      "role": "交互"
+    },
+    {
+      "id": "canvas.layout",
+      "name": "紧凑排列",
+      "scope": "画布扩展",
+      "task": "按结构整理节点并可还原",
+      "entry": "apps/web/src/features/canvas-layout/index.ts",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "guide.tasks",
+      "name": "引领模式",
+      "scope": "画布扩展",
+      "task": "关联已有卡片并标记下一步",
+      "entry": "apps/web/src/features/guide-tasks/index.tsx",
+      "layer": "extension",
+      "actions": [
+        "apps/web/src/features/guide-tasks/index.tsx:48",
+        "apps/web/src/features/guide-tasks/index.tsx:57",
+        "apps/web/src/features/guide-tasks/index.tsx:58",
+        "apps/web/src/features/guide-tasks/index.tsx:62",
+        "apps/web/src/features/guide-tasks/index.tsx:66",
+        "apps/web/src/features/guide-tasks/index.tsx:67",
+        "apps/web/src/features/guide-tasks/index.tsx:71",
+        "apps/web/src/features/guide-tasks/index.tsx:76"
+      ],
+      "role": "交互"
+    },
+    {
+      "id": "canvas.drawing",
+      "name": "标注与绘图",
+      "scope": "画布扩展",
+      "task": "创建图形、手绘与标注",
+      "entry": "apps/web/src/canvasObjects.ts",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "canvas.engineering",
+      "name": "工程文件",
+      "scope": "画布扩展",
+      "task": "导入本机文件和目录",
+      "entry": "apps/web/src/CanvasEngineeringPanel.tsx",
+      "layer": "extension",
+      "actions": [
+        "apps/web/src/CanvasEngineeringPanel.tsx:26",
+        "添加文件卡片 · apps/web/src/CanvasEngineeringPanel.tsx:28",
+        "apps/web/src/CanvasEngineeringPanel.tsx:33",
+        "apps/web/src/CanvasEngineeringPanel.tsx:39"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "graph.generate",
+      "name": "联图生成",
+      "scope": "内容扩展",
+      "task": "分切文本，预览后生成联图",
+      "entry": "apps/web/src/local/Generate.tsx",
+      "layer": "extension",
+      "actions": [
+        "更换方式 · apps/web/src/local/Generate.tsx:29",
+        "更换方式 · apps/web/src/local/Generate.tsx:38",
+        "确认放入画布 · apps/web/src/local/Generate.tsx:42",
+        "修改材料 · apps/web/src/local/Generate.tsx:43",
+        "预览结果 · apps/web/src/local/Generate.tsx:54"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "text.paragraph",
+      "name": "按段落分切",
+      "scope": "内容扩展",
+      "task": "按空行提取段落",
+      "entry": "apps/web/src/local/segment.ts",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "text.turn",
+      "name": "按对话分切",
+      "scope": "内容扩展",
+      "task": "按发言人提取对话轮次",
+      "entry": "apps/web/src/local/turns.ts",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "ai.explain",
+      "name": "AI 解词",
+      "scope": "解词",
+      "task": "解释所选词句，生成卡片草稿",
+      "entry": "apps/web/src/local/Explain.tsx",
+      "layer": "extension",
+      "actions": [
+        "切换实现 · apps/web/src/local/Explain.tsx:41",
+        "保存到当前画布 · apps/web/src/local/Explain.tsx:48",
+        "修改输入 · apps/web/src/local/Explain.tsx:49",
+        "apps/web/src/local/Explain.tsx:60",
+        "停止等待 · apps/web/src/local/Explain.tsx:61"
+      ],
+      "role": "服务"
+    },
+    {
+      "id": "ai.local",
+      "name": "本机模型",
+      "scope": "解词",
+      "task": "使用本机可用模型",
+      "entry": "apps/local/src/explain/local.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "服务"
+    },
+    {
+      "id": "ai.hosted",
+      "name": "Co-Growth 云端",
+      "scope": "解词",
+      "task": "授权后经托管服务解词，默认 DeepSeek",
+      "entry": "apps/local/src/explain/cloud.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "服务"
+    },
+    {
+      "id": "study.session",
+      "name": "交互学习",
+      "scope": "学习",
+      "task": "查看卡片、作答并记录结果",
+      "entry": "apps/web/src/local/Study.tsx",
+      "layer": "extension",
+      "actions": [
+        "学习设置 · apps/web/src/local/Study.tsx:45",
+        "查看原卡片 · apps/web/src/local/Study.tsx:51",
+        "还需复习 · apps/web/src/local/Study.tsx:56",
+        "已掌握 · apps/web/src/local/Study.tsx:57",
+        "重新开始 · apps/web/src/local/Study.tsx:60"
+      ],
+      "role": "界面"
+    },
+    {
+      "id": "study.records",
+      "name": "学习记录",
+      "scope": "学习",
+      "task": "记录每次答题与自评",
+      "entry": "apps/local/src/progress.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "study.practice",
+      "name": "自动加练",
+      "scope": "学习",
+      "task": "根据自评优先复习薄弱内容",
+      "entry": "apps/web/src/local/practice.ts",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "source.manual",
+      "name": "文字输入",
+      "scope": "内容扩展",
+      "task": "粘贴资料或输入对话",
+      "entry": "apps/web/src/local/Source.tsx",
+      "layer": "base",
+      "actions": [],
+      "role": "界面"
+    },
+    {
+      "id": "source.file",
+      "name": "本机文档",
+      "scope": "内容扩展",
+      "task": "在设备上读取纯文本或 Markdown 文件",
+      "entry": "apps/web/src/local/readFile.ts",
+      "layer": "extension",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "graph.chain",
+      "name": "依次连接",
+      "scope": "内容扩展",
+      "task": "把每段连接到下一段",
+      "entry": "apps/web/src/local/chain.ts",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "graph.star",
+      "name": "首段发散",
+      "scope": "内容扩展",
+      "task": "把其余段落连接到首段",
+      "entry": "apps/web/src/local/star.ts",
+      "layer": "base",
+      "actions": [],
+      "role": "行为"
+    },
+    {
+      "id": "ui.focus",
+      "name": "精简工作栏",
+      "scope": "界面",
+      "task": "用图标展示操作，为画布留出空间",
+      "entry": "apps/web/src/local/FocusHeader.tsx",
+      "layer": "base",
+      "actions": [
+        "apps/web/src/local/FocusHeader.tsx:5"
+      ],
+      "role": "界面"
+    }
+  ],
+  "references": [
+    {
+      "from": "canvas.library",
+      "to": "card.content",
+      "file": "apps/local/src/editor.rs",
+      "line": 2,
+      "kind": "code"
+    },
+    {
+      "from": "canvas.library",
+      "to": "space.access",
+      "file": "apps/local/src/editor.rs",
+      "line": 2,
+      "kind": "code"
+    },
+    {
+      "from": "canvas.workspace",
+      "to": "canvas.drawing",
+      "file": "apps/web/src/KnowledgeCanvas.tsx",
+      "line": 64,
+      "kind": "code"
+    },
+    {
+      "from": "canvas.workspace",
+      "to": "canvas.engineering",
+      "file": "apps/web/src/KnowledgeCanvas.tsx",
+      "line": 25,
+      "kind": "code"
+    },
+    {
+      "from": "canvas.workspace",
+      "to": "canvas.interaction",
+      "file": "apps/web/src/KnowledgeCanvas.tsx",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "canvas.workspace",
+      "to": "canvas.layout",
+      "file": "apps/web/src/KnowledgeCanvas.tsx",
+      "line": 8,
+      "kind": "code"
+    },
+    {
+      "from": "canvas.workspace",
+      "to": "canvas.selection",
+      "file": "apps/web/src/KnowledgeCanvas.tsx",
+      "line": 11,
+      "kind": "code"
+    },
+    {
+      "from": "favorites",
+      "to": "card.content",
+      "file": "apps/local/src/library.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "favorites",
+      "to": "space.access",
+      "file": "apps/local/src/library.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "graph.generate",
+      "to": "graph.chain",
+      "file": "apps/web/src/local/Generate.tsx",
+      "line": 6,
+      "kind": "code"
+    },
+    {
+      "from": "graph.generate",
+      "to": "graph.star",
+      "file": "apps/web/src/local/Generate.tsx",
+      "line": 5,
+      "kind": "code"
+    },
+    {
+      "from": "graph.generate",
+      "to": "source.manual",
+      "file": "apps/web/src/local/Generate.tsx",
+      "line": 9,
+      "kind": "code"
+    },
+    {
+      "from": "graph.generate",
+      "to": "text.paragraph",
+      "file": "apps/web/src/local/Generate.tsx",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "graph.generate",
+      "to": "text.turn",
+      "file": "apps/web/src/local/Generate.tsx",
+      "line": 4,
+      "kind": "code"
+    },
+    {
+      "from": "graph.structure",
+      "to": "card.content",
+      "file": "apps/local/src/structure.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "graph.structure",
+      "to": "space.access",
+      "file": "apps/local/src/structure.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "identity",
+      "to": "card.content",
+      "file": "apps/local/src/http.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "identity",
+      "to": "favorites",
+      "file": "apps/local/src/http.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "identity",
+      "to": "space.access",
+      "file": "apps/local/src/http.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "linking",
+      "to": "card.content",
+      "file": "apps/local/src/link.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "linking",
+      "to": "space.access",
+      "file": "apps/local/src/link.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "object.history",
+      "to": "card.content",
+      "file": "apps/local/src/history.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "object.history",
+      "to": "space.access",
+      "file": "apps/local/src/history.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "object.operations",
+      "to": "card.content",
+      "file": "apps/local/src/service.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "object.operations",
+      "to": "linking",
+      "file": "apps/local/src/service.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "object.operations",
+      "to": "space.access",
+      "file": "apps/local/src/service.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "object.reuse",
+      "to": "card.content",
+      "file": "apps/local/src/reuse.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "object.reuse",
+      "to": "space.access",
+      "file": "apps/local/src/reuse.rs",
+      "line": 1,
+      "kind": "code"
+    },
+    {
+      "from": "source.manual",
+      "to": "source.file",
+      "file": "apps/web/src/local/Source.tsx",
+      "line": 2,
+      "kind": "code"
+    },
+    {
+      "from": "space.access",
+      "to": "card.content",
+      "file": "apps/local/src/db.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "space.access",
+      "to": "storage.sqlite",
+      "file": "apps/local/src/db.rs",
+      "line": 17,
+      "kind": "code"
+    },
+    {
+      "from": "study.records",
+      "to": "card.content",
+      "file": "apps/local/src/progress.rs",
+      "line": 2,
+      "kind": "code"
+    },
+    {
+      "from": "study.records",
+      "to": "space.access",
+      "file": "apps/local/src/progress.rs",
+      "line": 2,
+      "kind": "code"
+    },
+    {
+      "from": "study.session",
+      "to": "study.practice",
+      "file": "apps/web/src/local/Study.tsx",
+      "line": 4,
+      "kind": "code"
+    },
+    {
+      "from": "graph.structure",
+      "to": "card.content",
+      "kind": "composition",
+      "label": "卡片组成联图",
+      "file": "apps/local/src/model.rs",
+      "line": 103
+    },
+    {
+      "from": "canvas.library",
+      "to": "graph.structure",
+      "kind": "composition",
+      "label": "画布放置联图",
+      "file": "apps/local/src/model.rs",
+      "line": 115
+    },
+    {
+      "from": "canvas.library",
+      "to": "card.content",
+      "kind": "composition",
+      "label": "画布可放独立卡片",
+      "file": "apps/local/src/model.rs",
+      "line": 126
+    },
+    {
+      "from": "space.access",
+      "to": "identity",
+      "kind": "access",
+      "label": "设备身份",
+      "file": "apps/local/src/db.rs",
+      "line": 30
+    }
+  ]
+}

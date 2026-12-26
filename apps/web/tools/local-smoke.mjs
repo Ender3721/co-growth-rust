@@ -1,3 +1,4 @@
+import {checkMap} from "./module-space/map-smoke.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import { once } from "node:events";
@@ -92,7 +93,7 @@ try{
     await click("更多功能");
     await page.locator(".lc-options button",{hasText:name}).click();
   };
-  const module=async id=>page.locator('.run-item[data-id="'+id+'"]').click();
+  const module=async id=>page.getByLabel("定位模块").selectOption(id);
   const apply=async()=>{
     await click("确认应用");await page.locator(".run-review").waitFor({state:"hidden"});
   };
@@ -172,10 +173,10 @@ try{
   await click("查看原卡片");await click("已掌握");
   await page.getByText(/已完成 2 次/).waitFor();
   await click("关闭");await builder();
-  await page.locator(".run-node").first().waitFor();
+  await page.locator(".mm-tile").first().waitFor();
   await page.waitForFunction(()=>{
     const target=document.querySelector('[data-module="canvas.workspace"]')?.getBoundingClientRect();
-    const board=document.querySelector(".run-board")?.getBoundingClientRect();
+    const board=document.querySelector(".mm-board")?.getBoundingClientRect();
     return target&&board&&target.x>board.left&&target.right<board.right&&target.y>board.top&&target.bottom<board.bottom;
   });
   await shot("builder");
@@ -187,12 +188,13 @@ try{
   assert.equal(await page.locator('.lc-shell .react-flow__viewport').first().evaluate(el=>el.style.transform),originalTransform);
   await builder();
   await click("恢复上次接线");await apply();
-  await click("适应全图");
-  await page.locator('.run-board[data-overview="true"]').waitFor();
+  await page.locator('.mm-controls [title="适应全图"]').click();
   await shot("all");
-  await click("代码引用");await page.locator(".run-info").getByText("代码引用 · 只读").waitFor();
-  assert.equal(await page.locator(".run-info .run-actions").count(),0);
-  await shot("reference");await click("运行接线");
+  await checkMap(page,["card.content","graph.structure","canvas.library"]);
+  await module("graph.structure");
+  await page.locator(".mm-facts summary").first().click();
+  assert(await page.locator(".mm-fact code").count()>0);
+  await shot("relations");
   await module("graph.generate");
   await page.locator(".run-info .run-row",{hasText:"按对话分切"}).getByText("换用").click();
   await apply();
@@ -232,7 +234,7 @@ try{
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
   await shot("mobile");
   await click("设置");await shot("settings");
-  await click("进入构建空间");await page.locator(".run-node").first().waitFor();
+  await click("进入构建空间");await page.locator(".mm-tile").first().waitFor();
   await click("模块列表");await shot("mobile-list");
   assert(await page.locator(".run-app").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await click("返回工作界面");
@@ -241,7 +243,7 @@ try{
 }catch(e){
   await shot("problem").catch(()=>{});
   console.error("errors",errors,"failed",failed,"external",external);
-  console.error(String(e).replace(/unlock=[^\s]+/g,"[private]").slice(0,800));
+  console.error(String(e.stack??e).replace(/unlock=[^\s]+/g,"[private]").slice(0,800));
   process.exitCode=1;
 }finally{
   model.close();

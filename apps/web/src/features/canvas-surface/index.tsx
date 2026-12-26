@@ -1,10 +1,15 @@
-import {useEffect,useRef,useState,type Ref,type PointerEvent as Gesture} from "react";
-import {Background,ReactFlow,SelectionMode,ViewportPortal,useViewport,
+import {useState,type Ref,type PointerEvent as Gesture} from "react";
+import {Background,ReactFlow,SelectionMode,ViewportPortal,
   type ReactFlowProps,type Node,type Edge,type XYPosition,type Viewport} from "@xyflow/react";
 import {ChevronDown,ChevronRight,GripHorizontal} from "lucide-react";
+import {GroupResizeHandles,useGroupGesture} from "./GroupTransform";
+import {objectBounds,type SizeRange,type Corner} from "./geometry";
 import "./surface.css";
+export {GroupResizeHandles,useGroupGesture};
+export type {SizeRange,Corner};
 
-export type Positions=Record<string,XYPosition>;
+export type Placement=XYPosition & {width?:number;height?:number};
+export type Positions=Record<string,Placement>;
 export type Box=XYPosition & {id:string;width:number;height:number};
 type Props<N extends Node,E extends Edge>=ReactFlowProps<N,E>&{
   ref?:Ref<HTMLDivElement>;
@@ -40,18 +45,26 @@ export function CanvasSurface<N extends Node=Node,E extends Edge=Edge>({
 }
 
 export function bounds(boxes:readonly Box[]){
-  let x=Infinity,y=Infinity,right=-Infinity,bottom=-Infinity;
-  for(const box of boxes){
-    x=Math.min(x,box.x);y=Math.min(y,box.y);
-    right=Math.max(right,box.x+box.width);bottom=Math.max(bottom,box.y+box.height);
-  }
-  return {left:x-18,top:y-42,width:right-x+36,height:bottom-y+58};
+  const box=objectBounds(boxes);
+  return {left:box.x-18,top:box.y-42,width:box.width+36,height:box.height+58};
+}
+export function mergePositions(old:Positions,changes:Positions):Positions{
+  const next={...old};
+  for(const [id,p]of Object.entries(changes))next[id]={...old[id],...p};
+  return next;
+}
+export function readPlacement(p:Placement|undefined,defaults:Box,limits:SizeRange):Box{
+  const sane=(n:number|undefined,base:number,min:number,max:number)=>Number.isFinite(n)?Math.min(max,Math.max(min,n!)):base;
+  return {...defaults,x:sane(p?.x,defaults.x,-100000,100000),y:sane(p?.y,defaults.y,-100000,100000),
+    width:sane(p?.width,defaults.width,limits.minWidth,limits.maxWidth??5000),
+    height:sane(p?.height,defaults.height,limits.minHeight,limits.maxHeight??5000)};
 }
 export function translated(boxes:readonly Box[],dx:number,dy:number):Positions{
   return Object.fromEntries(boxes.map(box=>[box.id,{x:box.x+dx,y:box.y+dy}]));
 }
 export type EnvelopeProps={
   title:string;members:readonly Box[];folded?:boolean;className?:string;
+  range?:SizeRange;active?:boolean;onCancel?:()=>void;
   onSelect?:(ids:string[])=>void;
   onPreview?:(positions:Positions)=>void;
   onMove?:(positions:Positions)=>void;
@@ -60,42 +73,33 @@ export type EnvelopeProps={
 
 /** Envelopes project the host's membership. They never create structural
  * edges or persist results. Movement is measured from one immutable baseline. */
-export function CanvasEnvelope({title,members,folded,className="",onSelect,onPreview,onMove,onFold}:EnvelopeProps) {
-  const {zoom}=useViewport();
-  const cleanup=useRef<(()=>void)|null>(null);
-  useEffect(()=>()=>cleanup.current?.(),[]);
+export function CanvasEnvelope({title,members,folded,className="",onSelect,onPreview,onMove,onFold,
+  range,active,onCancel}:EnvelopeProps) {
+  const start=useGroupGesture(JSON.stringify([title,folded,members.map(m=>m.id)]));
   if(!members.length)return null;
   const rect=bounds(members);
-  function start(e:Gesture<HTMLButtonElement>){
-    if(e.button!==0)return;
-    e.stopPropagation();
-    const owner=e.currentTarget;
-    const {clientX:x,clientY:y,pointerId}=e;
-    const initial=members.map(m=>({...m}));
+  function begin(event:Gesture<HTMLButtonElement>,op:"move"|Corner="move"){
+    if(event.button!==0)return;
     onSelect?.(members.map(m=>m.id));
     if(!onMove)return;
-    owner.setPointerCapture(pointerId);
-    const reset=()=>{
-      owner.onpointermove=null;owner.onpointerup=null;
-      owner.onlostpointercapture=null;owner.onpointercancel=null;
-      cleanup.current=null;
-    };
-    cleanup.current=reset;
-    let dragged=false;
-    const update=(p:PointerEvent,finish:boolean)=>{
-      if(p.pointerId!==pointerId)return;
-      const dx=p.clientX-x,dy=p.clientY-y;
-      if(!dragged&&Math.hypot(dx,dy)<3)return;
-      dragged=true;
-      (finish?onMove:onPreview)?.(translated(initial,dx/zoom,dy/zoom));
-    };
-    owner.onpointermove=event=>update(event,false);
-    owner.onpointerup=event=>{update(event,true);reset();};
-    owner.onpointercancel=owner.onlostpointercapture=()=>{if(dragged)onPreview?.(translated(initial,0,0));reset();};
+    const positions=(next:Box[]):Positions=>Object.fromEntries(next.map(({id,x,y,width,height})=>
+      [id,range?{x,y,width,height}:{x,y}]));
+    start(event,op,{
+      nodes:members,range,
+      preview:next=>onPreview?.(positions(next)),
+      commit:next=>onMove(positions(next)),
+      finish:aborted=>{if(aborted){if(onCancel)onCancel();else onPreview?.(positions([...members]));}}
+    });
   }
   return <ViewportPortal>
-    <div className={"cg-envelope "+className} data-folded={!!folded} style={{...rect,...(folded?{width:270,height:43}:{})}}>
-      <button className="cg-grip nodrag nopan" type="button" title={"拖动包络 · "+title} onPointerDown={start}
+    <div className={"cg-envelope "+className} data-group={title} data-active={!!active&&!folded}
+      data-folded={!!folded} style={{...rect,...(folded?{width:270,height:43}:{})}}>
+      {range&&!folded&&<>
+        {["n","s","e","w"].map(edge=><button type="button" tabIndex={-1} aria-label={"移动整组 · "+title}
+          key={edge} className={"cg-frame-side nodrag nopan "+edge} onPointerDown={e=>begin(e)}/>)}
+        <GroupResizeHandles start={begin} label={corner=>"缩放整个组 · "+title+" "+corner}/>
+      </>}
+      <button className="cg-grip nodrag nopan" type="button" title={"拖动包络 · "+title} onPointerDown={e=>begin(e)}
         onDoubleClick={()=>onFold?.(!folded)} onClick={e=>{if(e.detail===0)onSelect?.(members.map(m=>m.id));}}>
         <GripHorizontal size={15}/><span>{title}</span><small>{members.length}</small>
       </button>
@@ -104,3 +108,6 @@ export function CanvasEnvelope({title,members,folded,className="",onSelect,onPre
     </div>
   </ViewportPortal>;
 }
+
+export {layoutDiagramPorts,canvasEdgePorts,canvasTextEdgePorts,type Pin,type PortPair} from "./edgePorts";
+export {useCanvasArrangement,type Group} from "./arrangement";
