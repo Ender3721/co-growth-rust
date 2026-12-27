@@ -39,7 +39,8 @@ import {WorkHome,localSidebarWidth,type Panel} from "./WorkHome";
 import {Brand} from "./Brand";
 import {clampSidebarWidth,SIDEBAR_COUNTS_WIDTH} from "../SidebarResizeHandle";
 import type {Filter} from "./repository";
-const labels={...names,library:"对象库",settings:"设置",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
+import {SpaceManager} from "./SpaceManager";
+const labels={...names,library:"对象库",settings:"设置",spaces:"空间管理",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
 const unavailableHere=new Set(["canvas.agents","guide.ai","canvas.fast","canvas.growth","canvas.generation","card.auto-title"]);
 function Construction(props:Parameters<typeof Builder>[0]){
   const ref=useRef<HTMLDialogElement>(null);
@@ -265,9 +266,10 @@ export function Workbench({account}:{account:AccountControls}){
   }
   const run=(cmd:LocalCommand)=>void perform(async()=>{
     const result=await repo.send(cmd);
+    if(cmd.action==="renameSpace"){list(await repo.catalog());return;}
     await load(result.space||space,result.view||current?.id,result.node,cmd.action==="restore"?result.object:undefined);
     if(cmd.action==="place"||cmd.action==="newCanvas")screen(true);
-    else if(!editor&&cmd.action==="newSpace")setPanel("canvases");
+    else if(!editor&&cmd.action==="newSpace")setPanel("spaces");
     else if(!editor&&["link","archive"].includes(cmd.action)){setPanel("library");refreshProjects(v=>v+1);}
   });
   const createCanvas=()=>run({action:"newCanvas",title:"画布 "+new Date().toLocaleDateString("zh-CN")});
@@ -450,6 +452,14 @@ export function Workbench({account}:{account:AccountControls}){
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
       {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
+      {panel==="spaces"&&<SpaceManager key={space+JSON.stringify(catalog.spaces.map(s=>s.title))} spaces={catalog.spaces} current={local&&enabled("file.cgraph")?LOCAL_FILES:space}
+        canCreate={enabled("canvas.library")} files={enabled("file.cgraph")} busy={busy} run={run}
+        owner={account.device?.name} sync={!!account.device?.personal&&enabled("device.sync")} offline={account.offline}
+        enter={id=>void perform(async()=>{
+          if(id!==LOCAL_FILES)await load(id);
+          else {close();screen(false);showLocal(true);searchLocal("");}
+          move(firstPage);filterBy("canvas");setPanel(canRead||id===LOCAL_FILES?"library":"canvases");
+        })}/>}
       {panel==="canvases"&&<>
         {enabled("file.cgraph")&&<button className="lc-row" onClick={()=>void perform(async()=>{
           close();screen(false);showLocal(true);filterBy("canvas");setPanel("library");searchLocal("");

@@ -4,6 +4,7 @@ use rusqlite::{params, OptionalExtension};
 #[derive(Clone)]
 pub struct Row {
     pub local: String,
+    pub version: u64,
     pub stamp: String,
     pub clean: u64,
     pub refresh: bool,
@@ -11,7 +12,7 @@ pub struct Row {
 pub fn lookup(db: &Connection, e: &Entry) -> Result<Option<Row>> {
     Ok(db
         .query_row(
-            "SELECT local,stamp,clean,refresh FROM sync_items WHERE kind=? AND remote=?",
+            "SELECT local,stamp,clean,refresh,version FROM sync_items WHERE kind=? AND remote=?",
             [&e.kind, &e.id],
             |r| {
                 Ok(Row {
@@ -19,6 +20,7 @@ pub fn lookup(db: &Connection, e: &Entry) -> Result<Option<Row>> {
                     stamp: r.get(1)?,
                     clean: r.get(2)?,
                     refresh: r.get(3)?,
+                    version: r.get(4)?,
                 })
             },
         )

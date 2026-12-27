@@ -17,7 +17,7 @@ import {failure,type Catalog,type Filter,type Repository,type View} from "./repo
 import "./home.css";
 
 export const localSidebarWidth=234;
-export type Panel=OnlinePanel|"library"|"settings"|"canvases"|"tools"|"study"|"generate"|"explain";
+export type Panel=OnlinePanel|"library"|"settings"|"spaces"|"canvases"|"tools"|"study"|"generate"|"explain";
 const labels={card:"卡片",canvas:"画布",graph:"联图",favorites:"收藏"};
 const icons={canvas:CanvasIcon,card:CardIcon,graph:LinkedGraphIcon};
 const kinds=["canvas","graph","card"] as const;
@@ -86,7 +86,7 @@ function Overview({current,catalog,createCanvas,page,selectView,enabled,build,bu
     {enabled("home.start")&&<QuickStart repo={repo} views={catalog.views} detail={detail}
       connected={connected} enabled={enabled} page={page} createCanvas={createCanvas} open={selectView} build={build} busy={busy}/>}
     <div className="workbench-overview">
-      {enabled("home.activity")?<PersonalActivityHeatmap activity={catalog.activity}>{metrics}</PersonalActivityHeatmap>:metrics}
+      {enabled("home.activity")?<PersonalActivityHeatmap key={space} activity={catalog.activity} accountActivity={catalog.accountActivity}>{metrics}</PersonalActivityHeatmap>:metrics}
       {enabled("plans.ui")&&<PersonalPlans key={space} space={space}/>}
       <section className="dashboard-main dashboard-summaries">
         <div className="section-block">
@@ -146,7 +146,7 @@ export function WorkHome(props:Props){
         home:<div className="nav-group" role="group" aria-label="核心空间">
           {nav("首页",<LayoutDashboard size={18}/>)}
           {online("friends",<FriendIcon size={22}/>)}
-          {nav("空间",<UsersRound size={18}/>,"canvases",undefined,catalog.spaces.length+Number(enabled("file.cgraph")))}
+          {nav("空间",<UsersRound size={18}/>,"spaces",undefined,catalog.spaces.length+Number(enabled("file.cgraph")))}
         </div>,
         content:<div className="nav-group nav-primary-sections" role="group" aria-label="内容导航">
           {kinds.filter(k=>canRead||k==="canvas"&&canEdit).map(k=>{const Icon=icons[k];
@@ -169,7 +169,7 @@ export function WorkHome(props:Props){
       </header>
       {props.transfer&&<div className="lc-background-transfer">{props.transfer}</div>}
       <div className="content-stage">
-        {!onlinePanel(panel)&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
+        {!onlinePanel(panel)&&panel!=="spaces"&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
           <UsersRound size={18}/><select data-personal={space==="personal"} aria-label="切换工作空间" value={props.localPage?LOCAL_FILES:space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
             {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?(account?account+"的个人空间":"个人空间")+" · 个人":s.title+" · 本机"}</option>)}

@@ -67,3 +67,7 @@
   .lc-shell .lc-left {gap:1px;}
   .lc-shell .lc-left button {padding-inline:4px;}
 }
+.lc-activity-source{display:flex;gap:4px;margin:12px 0 4px}
+.lc-activity-source button{font-size:13px;line-height:1.55;padding:5px 12px;cursor:pointer;color:var(--muted);border:0;background:none;border-radius:6px}
+.lc-activity-source button[aria-pressed=true]{background:var(--teal-soft);color:var(--teal);font-weight:600}
+.lc-activity-source button:hover{color:var(--teal)}

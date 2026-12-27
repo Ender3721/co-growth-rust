@@ -8,7 +8,7 @@ type Identity={session?:string;device:Device|null;revoked?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
-type Report={direction?:Direction;issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
+type Report={direction?:Direction;protectedGraphs?:number;activityChanged?:boolean;issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
 type Page="opening"|"welcome"|"authorizing"|"initial"|"work"|"locked";
@@ -108,7 +108,7 @@ export function useAccount(){
       if(disconnected.current){lost();return false;}
       setOffline(false);
       record(value);if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
-      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||requested)){
+      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||requested)){
         if(value.downloaded||value.conflicts.length)mark(true);
         refreshLibrary(n=>n+1);
       }
@@ -283,7 +283,7 @@ export function useAccount(){
   }
   const manualOffline=!!device?.manualOffline;
   const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
-    [time(report.lastSync)+(report.skipped||report.pending?" 同步未完成":report.direction==="upload"?" 已检查上传":report.direction==="download"?" 已检查下载":" 已同步"),
+    [time(report.lastSync)+(report.skipped?" 部分项目需处理":report.direction==="upload"?" 已检查上传":report.direction==="download"?" 已检查下载":report.pending?" 有本机修改待同步":" 已同步"),
       report.direction==="download"?"":"上传 "+report.uploaded,report.direction==="upload"?"":"下载 "+report.downloaded,
       report.pending?"待上传 "+report.pending:"",report.skipped?"暂未同步 "+report.skipped:""].filter(Boolean).join(" · "):"");
   return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),

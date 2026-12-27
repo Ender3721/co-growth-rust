@@ -2,7 +2,8 @@ import {api,post} from "../api";
 import {spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
 import type {CanvasDetail,CanvasDraft,CanvasMedia} from "../types";
 export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
-export type Catalog={activity:{day:string;count:number}[];counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string}[];views:View[]};
+type ActivityDay={day:string;count:number};
+export type Catalog={activity:ActivityDay[];accountActivity?:ActivityDay[]|null;counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string;canvases?:number|null}[];views:View[]};
 export type DocumentNode={id:string;title:string;content:string;comment?:string;subtitle?:string;sourceTerm?:string;x:number;y:number;media?:CanvasMedia[]};
 export type ProjectDocument={canInclude:boolean;id:string;space:string;version:number;kind:"graph"|"card";title:string;
   nodes:DocumentNode[];edges:import("@co-growth/contracts/graph").LinkedGraphEdge[]};
@@ -15,6 +16,7 @@ export type Receipt={view?:string;object?:string;node?:string;space?:string;remo
 export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:number}
  |{action:"newCanvas";title:string;draft?:CanvasDraft}
  |{action:"newSpace";title:string}
+ |{action:"renameSpace";id:string;previous:string;title:string}
  |{action:"newCard";title:string;content:string}
  |{action:"newGraph";title:string;members:string[]}
  |{action:"includeProject";object:string;version:number}

@@ -131,18 +131,22 @@ impl Store<'_> {
         };
         let mut spaces = self
             .db
-            .prepare("SELECT id,title FROM spaces WHERE owner='device' ORDER BY rowid")?;
+            .prepare("SELECT s.id,s.title,CASE WHEN ?1 THEN
+                (SELECT count(*) FROM views v WHERE v.space=s.id) END
+                FROM spaces s WHERE s.owner='device' ORDER BY s.rowid")?;
         let spaces = spaces
-            .query_map([], |r| {
-                Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?}))
+            .query_map([active.contains("canvas.library")], |r| {
+                Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
+                    "canvases":r.get::<_,Option<u64>>(2)?}))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let activity = if active.contains("home.activity") {
-            self.activity()?
+        let (activity,account_activity) = if active.contains("home.activity") {
+            (self.activity()?,self.account_activity()?)
         } else {
-            vec![]
+            (vec![],None)
         };
-        Ok(json!({"views":views,"spaces":spaces,"counts":counts,"activity":activity}))
+        Ok(json!({"views":views,"spaces":spaces,"counts":counts,"activity":activity,
+            "accountActivity":account_activity}))
     }
     pub fn remove_view(&self, key: &str, version: u64) -> Result<Value> {
         self.check_version(key, version)?;

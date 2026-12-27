@@ -644,7 +644,10 @@
       "task": "展示过去一年的活动分布",
       "entry": "apps/web/src/PersonalActivityHeatmap.tsx",
       "layer": "extension",
-      "actions": [],
+      "actions": [
+        "个人活动 · apps/web/src/PersonalActivityHeatmap.tsx:70",
+        "本机版本 · apps/web/src/PersonalActivityHeatmap.tsx:71"
+      ],
       "role": "界面"
     },
     {
@@ -741,28 +744,28 @@
       "from": "device.sync",
       "to": "card.content",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 11,
+      "line": 12,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "device.login",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 11,
+      "line": 12,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "identity",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 11,
+      "line": 12,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "space.access",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 11,
+      "line": 12,
       "kind": "code"
     },
     {

@@ -1,13 +1,39 @@
-import {Cloud,CloudDownload,CloudOff,CloudUpload,LogOut,RefreshCw,UserRound} from "lucide-react";
+import {useEffect,useRef,useState} from "react";
+import {Cloud,CloudDownload,CloudOff,CloudUpload,LockKeyhole,LogOut,RefreshCw,UserRound} from "lucide-react";
 import {Consent} from "./online/Consent";
 import {NetworkMode} from "./NetworkMode";
 import {SyncProgress} from "./SyncProgress";
 import type {AccountControls} from "./useAccount";
 import {OfflineLabel,type Availability} from "../workbench-ui";
+type Manual="upload"|"download";
+
+function TransferConfirmation({mode,disabled,cancel,confirm}:{mode:Manual;disabled:boolean;cancel:()=>void;confirm:()=>void}){
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const el=dialog.current!;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  const upload=mode==="upload";
+  return <dialog ref={dialog} className="lc-transfer-confirm" aria-labelledby="transfer-title"
+    aria-describedby="transfer-risk" onCancel={cancel}>
+    <h3 id="transfer-title">{upload?<CloudUpload size={20}/>:<CloudDownload size={20}/>}
+      {upload?"仅上传到云端？":"仅下载到本机？"}</h3>
+    <p id="transfer-risk">{upload?
+      "会把个人空间的本机改动发送到云端，更新其他设备能看到的内容。云端已有新改动的项目会跳过，不会下载到本机。":
+      "会用云端版本更新个人空间中未修改的本机内容。本机尚未上传的修改会保留，其他设备暂时看不到这些修改。"}</p>
+    <p>只影响这一次操作，之后仍会自动双向同步。</p>
+    <div><button type="button" onClick={cancel}>取消</button>
+      <button className="lc-primary" type="button" disabled={disabled} onClick={confirm}>{upload?"确认上传":"确认下载"}</button>
+    </div>
+  </dialog>;
+}
 type Props={sync:Availability;available:(id:string)=>boolean;configure:(id:string)=>void;account:AccountControls;busy:boolean;perform:(op:()=>Promise<void>)=>Promise<void>;
   reload:(id?:string)=>Promise<void>};
 export function AccountSettings({account:a,busy,perform,reload,available,configure,sync}:Props){
   const d=a.device,disabled=busy||a.busy||a.syncing||a.changingMode;
+  const [choice,choose]=useState<Manual>();
+  useEffect(()=>choose(undefined),[d?.id]);
   const blocked=disabled||a.offline;
   const issues=a.report?.issues;
   const names:Record<string,string>={card:"卡片",graph:"联图",canvas:"画布",stored:"库内对象",favorite:"收藏"};
@@ -30,10 +56,20 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
       <ul>{issues.map((item,i)=><li key={i}>{item.direction==="upload"?"上传":"下载"} · {names[item.kind]||"内容"} {item.title?"「"+item.title+"」":"尾号 "+item.key} · {item.reason}</li>)}</ul>
       {a.report!.skipped>issues.length&&<p>仅显示前 {issues.length} 项。</p>}
     </details>}
-    {paused||d.personal&&sync!=="hidden"&&<div className="lc-transfer-choice" role="group" aria-label="个人空间同步">
-      <button disabled={blocked} title="上传本机改动，并下载云端更新" onClick={()=>void a.sync()}><RefreshCw size={14}/> 立即同步{sync==="offline"&&<OfflineLabel/>}</button>
-      <button disabled={blocked} title="本次只发送本机改动" onClick={()=>void a.sync("upload")}><CloudUpload size={15}/>上传到云端</button>
-      <button disabled={blocked} title="本次只下载云端更新，保留本机未上传的改动" onClick={()=>void a.sync("download")}><CloudDownload size={15}/>下载到本机</button>
+    {!missing&&!!a.report?.protectedGraphs&&<p className="lc-protected"><LockKeyhole size={15}/>
+      {a.report.protectedGraphs} 幅联图含受保护或不可用的卡片，暂不参与同步。恢复访问后会自动重试。</p>}
+    {paused||d.personal&&sync!=="hidden"&&<div className="lc-sync-options">
+      <div className="lc-sync-auto">
+        <button className="lc-primary" disabled={blocked} onClick={()=>void a.sync()}><RefreshCw size={15}/>立即同步{sync==="offline"&&<OfflineLabel/>}</button>
+        <p>先比较两端的版本，只同步有变化的内容。两端都改过时，会保留本机冲突副本。</p>
+      </div>
+      <div className="lc-transfer-choice" role="group" aria-label="手动单向同步">
+        <span>手动单向同步</span>
+        <button disabled={blocked} onClick={()=>choose("upload")}><CloudUpload size={15}/>上传到云端</button>
+        <button disabled={blocked} onClick={()=>choose("download")}><CloudDownload size={15}/>下载到本机</button>
+      </div>
+      {choice&&<TransferConfirmation mode={choice} disabled={blocked} cancel={()=>choose(undefined)}
+        confirm={()=>{choose(undefined);void a.sync(choice);}}/>}
     </div>}
     <div className="lc-account-actions">
       {a.offline&&(!missing||a.manualOffline)&&<button disabled={disabled} onClick={()=>void a.setManualOffline(false)}><RefreshCw size={14}/>{a.manualOffline?"切回在线":"重新连接"}</button>}

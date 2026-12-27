@@ -1,5 +1,5 @@
 import { t, useUiLanguage, intlLocale } from "./i18n";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 type ActivityDay = { day: string; count: number };
 
@@ -14,7 +14,10 @@ function dayKey(value: Date) {
   return value.toISOString().slice(0, 10);
 }
 
-export function PersonalActivityHeatmap({ activity, children }: { activity: ActivityDay[]; children?:ReactNode }) {
+export function PersonalActivityHeatmap({ activity: local, accountActivity, children }: { activity: ActivityDay[]; accountActivity?: ActivityDay[] | null; children?:ReactNode }) {
+  const [showLocal, setShowLocal] = useState(false);
+  const personal = accountActivity != null && !showLocal;
+  const activity = personal ? accountActivity : local;
   const language = useUiLanguage();
   const model = useMemo(() => {
     const today = utcDay(new Date());
@@ -60,9 +63,15 @@ export function PersonalActivityHeatmap({ activity, children }: { activity: Acti
   }
 
   return <section className="personal-activity-card">
-    <div className="dashboard-activity-lead"><header className="section-title compact"><div><span>PERSONAL ACTIVITY</span><h2>{t("我的成长活动")}</h2><p>{t("过去一年当前空间保存的卡片、联图和画布版本，含同步到本机的版本。")}</p></div></header>{children}</div>
-    <div className="activity-summary"><strong>{model.total.toLocaleString(intlLocale())}</strong><span>{t("次版本保存")}</span><i>{model.activeDays} {t("个活跃日")}</i></div>
-    <div ref={scrollRef} tabIndex={0} className="heatmap-scroll" role="img" aria-label={t("过去一年共有 {0} 次版本保存，活跃 {1} 天", model.total, model.activeDays)}>
+    <div className="dashboard-activity-lead"><header className="section-title compact"><div><span>PERSONAL ACTIVITY</span><h2>{t("我的成长活动")}</h2>
+      <p>{personal?t("过去一年个人空间的活动，按网页版的实际日期统计，离线时显示上次同步的记录。"):t("过去一年当前空间保存的卡片、联图和画布版本，含同步到本机的版本。")}</p>
+    </div></header>{children}</div>
+    {accountActivity!=null&&<div className="lc-activity-source" role="group" aria-label="记录来源">
+      <button aria-pressed={personal} onClick={()=>setShowLocal(false)}>个人活动</button>
+      <button aria-pressed={!personal} onClick={()=>setShowLocal(true)}>本机版本</button>
+    </div>}
+    <div className="activity-summary"><strong>{model.total.toLocaleString(intlLocale())}</strong><span>{personal?t("次活动"):t("次版本保存")}</span><i>{model.activeDays} {t("个活跃日")}</i></div>
+    <div ref={scrollRef} tabIndex={0} className="heatmap-scroll" role="img" aria-label={personal?t("过去一年共有 {0} 次活动，活跃 {1} 天", model.total, model.activeDays):t("过去一年共有 {0} 次版本保存，活跃 {1} 天", model.total, model.activeDays)}>
       <div className="heatmap-months" style={{ gridTemplateColumns: `repeat(${model.weeks}, minmax(10px, 1fr))` }}>{model.months.map((month) => <span style={{ gridColumn: month.week + 1 }} key={`${month.week}:${month.label}`}>{month.label}</span>)}</div>
       <div className="heatmap-row">
         <div className="heatmap-weekdays">{weekDayLabels.map((label, index) => <span key={index}>{t(label)}</span>)}</div>

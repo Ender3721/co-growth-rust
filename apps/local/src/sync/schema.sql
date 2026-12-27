@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS sync_bindings(
 CREATE TABLE IF NOT EXISTS sync_copies(
  local TEXT PRIMARY KEY,source TEXT NOT NULL,reason TEXT NOT NULL
 );
+-- An empty array is a real dashboard, distinct from an older server with no counts.
+CREATE TABLE IF NOT EXISTS sync_activity(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),days TEXT NOT NULL
+);
 
 -- Explicit personal-library creations, opt-ins and standalone graph downloads.
 -- Canvas-generated members and local conflict copies are not independent uploads.

@@ -257,6 +257,9 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
     let row = queue::lookup(db, &e)?;
     let mut backup = None;
     if let Some(old) = &row {
+        if e.version < old.version {
+            return Err(Error::Rule("云端版本早于上次同步，已保留本机内容"));
+        }
         if old.stamp == e.stamp && !old.refresh {
             return Ok(Imported::Unchanged);
         }

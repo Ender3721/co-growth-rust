@@ -1,6 +1,7 @@
 //! Personal account synchronization. Every network operation runs between
 //! SQLite transactions. A dropped acknowledgement is replayed with the same
 //! operation id and body. No local or cloud deletions are inferred.
+mod compare;
 mod import;
 mod placements;
 mod progress;
@@ -22,7 +23,6 @@ use reqwest::{Client, Method};
 use rusqlite::{Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
 
 #[derive(Deserialize, Serialize)]
 struct Entry {
@@ -32,9 +32,13 @@ struct Entry {
     stamp: String,
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Manifest {
     items: Vec<Entry>,
     favorites: Vec<String>,
+    #[serde(default)]
+    protected_graphs: usize,
+    activity: Option<Vec<crate::activity::Day>>,
 }
 #[derive(Default, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -61,6 +65,8 @@ struct Summary {
     skipped: usize,
     favorites: usize,
     pending: usize,
+    protected_graphs: usize,
+    activity_changed: bool,
     conflicts: Vec<String>,
     copies: Vec<Value>,
     last_sync: u64,
@@ -119,6 +125,25 @@ fn prioritize(pulls: impl Iterator<Item = (Entry, bool)>) -> impl Iterator<Item 
     writes.into_iter().chain(others)
 }
 
+async fn manifest(client: &Client, d: &Device, activity: bool) -> Result<Manifest> {
+    let path = if activity {
+        "/sync?activity=1"
+    } else {
+        "/sync"
+    };
+    let list: Manifest =
+        serde_json::from_value(cloud::request(client, Some(d), Method::GET, path, None).await?)?;
+    if list.items.iter().any(|item| {
+        !matches!(item.kind.as_str(), "canvas" | "card" | "graph" | "stored")
+            || !valid(&item.id)
+            || item.stamp.is_empty()
+            || item.version == 0
+    }) {
+        return Err(Error::Invalid);
+    }
+    Ok(list)
+}
+
 async fn transfer(
     a: &Active,
     d: &Device,
@@ -145,13 +170,16 @@ async fn transfer(
     if !enabled {
         return Err(Error::Stopped);
     }
-    let mut conflicts = BTreeSet::new();
-    let writes = if direction == Direction::Download {
-        Vec::new()
-    } else {
-        local(a, queue::dirty).await?
-    };
+    updates.publish(Stage::Comparing, 0, 0, &result);
+    let download = direction != Direction::Upload;
+    let index = manifest(client, d, download).await?;
+    let (mut index, mut result, writes, mut conflicts) = local(a, move |db| {
+        let (writes, conflicts) = compare::plan(db, &index, &mut result)?;
+        Ok((index, result, writes, conflicts))
+    })
+    .await?;
     let total = writes.len();
+    let mut sent = false;
     for (i, (kind, key)) in writes.into_iter().enumerate() {
         updates.publish(Stage::Upload, i, total, &result);
         let (job, resource) = (kind.clone(), key.clone());
@@ -168,6 +196,7 @@ async fn transfer(
             }
             Err(e) => return Err(e),
         };
+        sent = true;
         match cloud::request(
             client,
             Some(d),
@@ -247,20 +276,21 @@ async fn transfer(
             Err(e) => return Err(e),
         }
     }
-    updates.publish(Stage::Comparing, 0, 0, &result);
-    let index: Manifest =
-        serde_json::from_value(cloud::request(client, Some(d), Method::GET, "/sync", None).await?)?;
+    if sent {
+        // A single write can change the revisions of several linked views.
+        updates.publish(Stage::Comparing, 0, 0, &result);
+        index = manifest(client, d, download).await?;
+    }
+    result.protected_graphs = index.protected_graphs;
+    if let Some(days) = index.activity.filter(|_| download) {
+        result.activity_changed = local(a, move |db| crate::activity::remember(db, &days)).await?;
+    }
     let pull = local(a, move |db| {
         let mut need = Vec::new();
         if direction == Direction::Upload {
             return Ok(need);
         }
         for item in index.items {
-            if !matches!(item.kind.as_str(), "canvas" | "card" | "graph" | "stored")
-                || !valid(&item.id)
-            {
-                return Err(Error::Invalid);
-            }
             if !queue::lookup(db, &item)?.is_some_and(|r| r.stamp == item.stamp && !r.refresh) {
                 need.push(item);
             }
@@ -340,6 +370,7 @@ async fn transfer(
                 skip(&mut result, "本机有待上传的修改，请使用立即同步")
             }
             Err(Error::Missing) => skip(&mut result, "缺少关联对象，请检查依赖后重试"),
+            Err(Error::Rule(reason)) => skip(&mut result, reason),
             Err(Error::Conflict) => skip(&mut result, "相关项目仍有本机改动，稍后再同步"),
             Err(Error::Invalid) => skip(&mut result, "数据格式或连接无效"),
             Err(e) => return Err(e),
