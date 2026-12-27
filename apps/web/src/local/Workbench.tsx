@@ -341,7 +341,7 @@ export function Workbench({account}:{account:AccountControls}){
       if(panel==="library"&&!canRead)close();
       return;
     }
-    if(key==="file.cgraph"&&enabled(key)){files.open();return;}
+    if((key==="file.cgraph"||key==="graph.run")&&enabled(key)){files.open();return;}
     if(key&&app?.scope==="首页"&&enabled(key)){
       void perform(async()=>{
         list(await repo.catalog());close();screen(false);
@@ -517,7 +517,7 @@ export function Workbench({account}:{account:AccountControls}){
       {account.changed&&space!=="personal"&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
       {onlinePanel(panel)&&<OnlineSection key={panel} panel={panel} account={account}
         enabled={loaded(onlineModules[panel])} configure={()=>enterBuilder(onlineModules[panel])}/>}
-      {localPage&&<LocalSpace query={localQuery}/>}
+      {localPage&&<LocalSpace query={localQuery} canRun={enabled("graph.run")}/>}
       {projectPage&&!localPage&&!enabled("projects.ui")&&<section className="lc-project-empty">
         <p>项目列表已暂停，已保存的内容仍在本机。</p>
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>

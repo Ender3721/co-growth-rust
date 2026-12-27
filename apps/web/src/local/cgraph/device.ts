@@ -1,4 +1,5 @@
 import {session} from "../../api";
+import {flowReplySchema,type FlowRequest} from "@co-growth/contracts/graph";
 import {getUiLanguage,t} from "../../i18n";
 import {MAX_BYTES} from "./archive";
 import {readDocument} from "./document";
@@ -34,6 +35,13 @@ export async function saveFile(data:Uint8Array,format:GraphFormat,ref?:FileRef):
 }
 export async function closeFile(ref:FileRef){
   await request("files/"+ref.id,{method:"DELETE"}).catch(()=>{});
+}
+export async function runFlow(ref:FileRef,draft:FlowRequest,signal:AbortSignal){
+  const res=await request("run/"+ref.id,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(draft),signal,cache:"no-store"});
+  const reply=flowReplySchema.safeParse(await res.json());
+  if(!reply.success)throw Error(t("运行记录格式不受支持，请更新本地版。"));
+  return reply.data;
 }
 export async function readCopy(file:File){
   if(!isGraphFile(file.name))throw Error(t("请选择 .cgraph 或 .cgraphx 图文档。"));

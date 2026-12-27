@@ -4,7 +4,7 @@ mod workspace;
 use crate::{account::Active, db::Store, http::App};
 use axum::{
     body::Bytes,
-    extract::Path as Param,
+    extract::{DefaultBodyLimit, Path as Param},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -380,8 +380,44 @@ async fn close(
     d.handles.lock().unwrap().remove(&token);
     Ok(StatusCode::NO_CONTENT)
 }
+// The editor supplies only the participating cards and wires of the current
+// draft. The file handle grants no new file access to the runner.
+async fn run_graph(
+    Extension(a): Extension<Active>,
+    Extension(d): Extension<Documents>,
+    Param(token): Param<String>,
+    bytes: Bytes,
+) -> Result<Json<Value>> {
+    let file = d.handle(&a.key, id(&token)?)?;
+    if file_format(&file) != Some("cgraphx") {
+        return Err(failure("请先另存为 .cgraphx 再运行。"));
+    }
+    let audience = a.audience();
+    a.run(move |db| {
+        let store = Store::authorized(db, "personal")?.for_session(audience);
+        store.require("file.cgraph")?;
+        store.require("graph.run")?;
+        Ok(Value::Null)
+    })
+    .await
+    .map(|_| ())
+    .map_err(|_| failure("活图运行已暂停，请检查构建空间中的模块和接线。"))?;
+    worker(move || {
+        let request = serde_json::from_slice(&bytes)
+            .map_err(|_| failure("无法识别运行设置，请检查节点和连线。"))?;
+        Ok(Json(match information_core::flow::run(request) {
+            Ok(report) => json!(report),
+            Err(problem) => json!(problem),
+        }))
+    })
+    .await
+}
 pub fn routes(d: Documents) -> Router<App> {
     Router::new()
+        .route(
+            "/api/session/cgraph/run/{token}",
+            post(run_graph).layer(DefaultBodyLimit::max(1024 * 1024)),
+        )
         .route("/api/session/cgraph/open/{mode}", post(open))
         .route("/api/cgraph/recent", get(workspace::list))
         .route(

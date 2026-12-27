@@ -10,6 +10,14 @@
 
 [图导出](Graph-export.md)（graph.export）通过 exportCanvas 接收画布快照。转换只在本机进行。停用后保留 Co-Growth JSON 和原导入入口，图文档的打开和保存仍由 file.cgraph 负责。运行 pnpm test 验证五种格式，构建后运行 node apps/web/tools/graph-export-browser.mjs 验收中英文文档的实际下载。
 
+## 活图运行
+
+「活图运行」（graph.run）通过 runDocument 接收图文档草稿。关闭它仍能编辑文件。停用图文档或断开读取草稿的连线会暂停运行。启用之后，需要手动点「运行」。
+
+[字段和样例](CGraph.zh-CN.md#运行一张活图) · [消息定义](../packages/contracts/src/graph/flow.ts) · [本机入口](../apps/local/src/cgraph.rs) · [Rust 执行器](../crates/information-core/src/flow.rs) · [逐轮验收](../apps/web/tools/cgraph-live-smoke.mjs)
+
+新增操作时同时更新操作枚举、接线校验、求值和中英文名称。把状态留在一次运行里。用 pnpm test 验证重复消息、不同轮次的条件和格式转换。用便携版运行 apps/web/tools/cgraphx-smoke.mjs 验证打开、改线、运行、保存和重开。
+
 ## 试一次更换
 
 1. 在「更多功能 → 联图生成」输入三段文字，段落之间空一行。点「预览结果」。默认依次连接，第三张卡片接第二张。

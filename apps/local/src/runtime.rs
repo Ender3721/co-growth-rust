@@ -51,53 +51,70 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             |r| r.get(0),
         )?)
     };
-    if !exists("runtime_settings_v7")? {
-        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v7(
+    if !exists("runtime_settings_v8")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v8(
           scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
         );")?;
-        let has_v6 = exists("runtime_settings_v6")?;
+        let has_v7 = exists("runtime_settings_v7")?;
+        let has_v6 = has_v7 || exists("runtime_settings_v6")?;
         let has_v5 = has_v6 || exists("runtime_settings_v5")?;
         let has_online = has_v5 || exists("runtime_settings_v4")?;
         let has_projects = has_online || exists("runtime_settings_v3")?;
-        if has_v6 {
+        if has_v7 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v7
+                "INSERT INTO module_host.runtime_settings_v8
+                 SELECT * FROM module_host.runtime_settings_v7 WHERE scope='@device';",
+            )?;
+        } else if has_v6 {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v8
                 SELECT * FROM module_host.runtime_settings_v6 WHERE scope='@device';",
             )?;
         } else if has_v5 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v7
+                "INSERT INTO module_host.runtime_settings_v8
                 SELECT * FROM module_host.runtime_settings_v5 WHERE scope='@device';",
             )?;
         } else if has_online {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v7
+                "INSERT INTO module_host.runtime_settings_v8
                 SELECT * FROM module_host.runtime_settings_v4 WHERE scope='@device';",
             )?;
         } else if has_projects {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v7
+                "INSERT INTO module_host.runtime_settings_v8
                 SELECT * FROM module_host.runtime_settings_v3 WHERE scope='@device';",
             )?;
         } else if schema == 1 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v7
+                "INSERT INTO module_host.runtime_settings_v8
                 SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
             )?;
         } else {
             if exists("runtime_settings")? {
                 tx.execute_batch(
-                    "INSERT INTO module_host.runtime_settings_v7
+                    "INSERT INTO module_host.runtime_settings_v8
                     SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
                 )?;
             }
-            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v7
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v8
                 SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
         }
         let defaults = catalog().defaults();
         let mut saved = read(&tx, DEVICE, defaults.clone())?;
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
+                // Do not put back a removed document reader, export module or wire.
+                c.installed.entry("graph.run".into()).or_insert(true);
+                if !has_v6 || c.installed.contains_key("file.cgraph") {
+                    c.links
+                        .entry("runDocument".into())
+                        .or_insert_with(|| defaults.links["runDocument"].clone());
+                }
+                if has_v7 {
+                    catalog().resolve(c).map_err(Error::Rule)?;
+                    continue;
+                }
                 c.installed.entry("graph.export".into()).or_insert(true);
                 if c.installed.contains_key("canvas.workspace") {
                     c.links
@@ -157,7 +174,7 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v7 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v8 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -215,7 +232,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v7"
+        "module_host.runtime_settings_v8"
     } else {
         "main.runtime_settings"
     })
@@ -460,9 +477,63 @@ pub fn control(db: &mut Connection, audience: Audience, input: Request) -> Resul
 }
 
 #[test]
+fn upgrade_live_graph_only_once_and_leave_v7_readable() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut old = catalog().defaults();
+    old.installed.remove("graph.run");
+    old.links.remove("runDocument");
+    old.installed.remove("graph.export");
+    old.links.remove("exportCanvas");
+    let mut previous = old.clone();
+    previous.installed.remove("file.cgraph");
+    previous.links.remove("cgraphCanvas");
+    let v7 = Connection::open(folder.path().join("modules.sqlite3")).unwrap();
+    v7.execute_batch(
+        "CREATE TABLE runtime_settings_v7(
+         scope TEXT PRIMARY KEY, revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT);",
+    )
+    .unwrap();
+    v7.execute(
+        "INSERT INTO runtime_settings_v7 VALUES (?1, 4, ?2, ?3)",
+        params![DEVICE, json!(old).to_string(), json!(previous).to_string()],
+    )
+    .unwrap();
+    drop(v7);
+    let db = Connection::open_in_memory().unwrap();
+    attach(&db, folder.path()).unwrap();
+    let saved = read(&db, DEVICE, catalog().defaults()).unwrap();
+    assert_eq!(saved.version, 4);
+    assert!(saved.current.installed["graph.run"]);
+    assert_eq!(
+        saved.current.links["runDocument"],
+        catalog().defaults().links["runDocument"]
+    );
+    assert!(!saved.current.installed.contains_key("graph.export"));
+    let prev = saved.previous.as_ref().unwrap();
+    assert!(!prev.installed.contains_key("file.cgraph"));
+    assert!(!prev.links.contains_key("runDocument"));
+    write(&db, DEVICE, &old, &saved.current).unwrap();
+    drop(db);
+    let db = Connection::open_in_memory().unwrap();
+    attach(&db, folder.path()).unwrap();
+    let saved = read(&db, DEVICE, catalog().defaults()).unwrap();
+    assert_eq!(saved.current, old);
+    let raw: String = db
+        .query_row(
+            "SELECT current FROM module_host.runtime_settings_v7",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(raw, json!(old).to_string());
+}
+
+#[test]
 fn upgrade_export_once_and_preserve_removed_modules() {
     let folder = tempfile::tempdir().unwrap();
     let mut old = catalog().defaults();
+    old.installed.remove("graph.run");
+    old.links.remove("runDocument");
     old.installed.remove("graph.export");
     old.links.remove("exportCanvas");
     old.installed.remove("file.cgraph");

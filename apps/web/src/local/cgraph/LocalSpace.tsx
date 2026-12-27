@@ -1,15 +1,16 @@
 import {useEffect,useState} from "react";
-import {FolderOpen,HardDrive,Plus,RefreshCw,X} from "lucide-react";
+import {FolderOpen,HardDrive,Plus,RefreshCw,Workflow,X} from "lucide-react";
 import {FilePreview} from "./FilePreview";
 import {intlLocale,t,useUiLanguage} from "../../i18n";
 import {LanguageButton} from "./Preferences";
 import {failure} from "../repository";
 import {forget,recent,type Entry} from "./space";
-import {useGraphFiles} from "./index";
+import {Prompt,useGraphFiles} from "./index";
 
-export function LocalSpace({query}:{query:string}){
+export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
   useUiLanguage();
   const files=useGraphFiles();
+  const [samples,choose]=useState(false);
   const [items,show]=useState<Entry[]>(),[error,tell]=useState("");
   const [revision,refresh]=useState(0);
   useEffect(()=>{
@@ -31,10 +32,21 @@ export function LocalSpace({query}:{query:string}){
       <div className="library-header-controls">
         <LanguageButton className="secondary-button inline"/>
         <button className="secondary-button inline" onClick={files.open}><FolderOpen size={17}/>{t("打开图文档")}</button>
+        {canRun&&<button className="secondary-button inline" aria-haspopup="dialog" onClick={()=>choose(true)}><Workflow size={17}/>{t("新建活图示例")}</button>}
         <button className="secondary-button inline" onClick={files.createX}><Plus size={17}/>{t("新建 .cgraphx")}</button>
         <button className="primary-button inline" onClick={files.create}><Plus size={17}/>{t("新建 .cgraph")}</button>
       </div>
     </div>
+    {samples&&<Prompt title={t("新建活图示例")} cancel={()=>choose(false)}>
+      <div className="cg-flow-samples">
+        <button aria-label={t("从标签提取主题")} onClick={()=>{choose(false);files.example("example");}}>
+          <strong>{t("从标签提取主题")}</strong><small>{t("用两条线传名称和次数，每轮选出一个新词。")}</small>
+        </button>
+        <button aria-label={t("推演文稿流程")} onClick={()=>{choose(false);files.example("signals");}}>
+          <strong>{t("推演文稿流程")}</strong><small>{t("把消息分给两条支线，条件都满足后再触发下一步。")}</small>
+        </button>
+      </div>
+    </Prompt>}
     {error&&<p role="alert">{error} <button className="lc-text" onClick={()=>refresh(n=>n+1)}>{t("重试")}</button></p>}
     {!items&&!error&&<p role="status">{t("正在读取本机文件记录…")}</p>}
     {!!visible?.length&&<div className="cg-recent">

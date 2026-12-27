@@ -4,6 +4,7 @@ import {createCardEnvelope} from "../../canvasCardEnvelope";
 import {objectOf,objectMedia,envelopeBinding} from "../../canvasObjects";
 import {canvasEdgeSchema} from "@co-growth/contracts/graph";
 import {digest,pack,unpack,text,utf8} from "./archive";
+import {flowKey,readPlan,writePlan} from "./flow";
 import {parseGraph,graphText,parseValue,isRecord,requireValue,type Fields,type Graph,type GraphFormat,type Syntax} from "./format";
 
 const rec=(v:unknown):Fields=>isRecord(v)?v:{};
@@ -173,12 +174,13 @@ export function emptyDocument(syntax:Syntax="zh",format:GraphFormat="cgraph"):Do
     detail:{canvas:{id:crypto.randomUUID(),title:syntax==="en"?"Untitled":"未命名",canvas_type:"knowledge_discovery",version:1},nodes:[],edges:[]}};
 }
 const entries=(map:Map<string,unknown>)=>Object.fromEntries(map);
-export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=false,syntax:Syntax=doc.graph.syntax,format:GraphFormat=doc.graph.format){
+export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=false,syntax:Syntax=doc.graph.syntax,format:GraphFormat=doc.graph.format,plan=readPlan(doc.graph)){
   const old=doc.graph;
   requireValue(asCopy||format===old.format,t("转换格式时请另存副本。"));
   const header:Fields={...old.header,图名:draft.title,修改时间:new Date().toISOString()};
   if(asCopy)header.文档=crypto.randomUUID();
   const graph:Graph={format,syntax,header,nodes:new Map(),edges:new Map(),groups:new Map()};
+  writePlan(graph,plan,draft);
   const shapes=new Map<string,Fields>(),paths=new Map<string,Fields>(),frames=new Map<string,Fields>();
   const cards=draft.nodes.filter(n=>!envelopeBinding(objectOf(n)));
   const cx=cards.length?(Math.min(...cards.map(n=>n.x))+Math.max(...cards.map(n=>n.x+(n.width??320))))/2:0;
@@ -269,6 +271,7 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
   files.set("graph.txt",utf8(graphText(graph)));files.set("layout.json",utf8(JSON.stringify(layout,null,2)));
   const bytes=pack(files);
   const verified=await readDocument(bytes);
+  requireValue(JSON.stringify(verified.graph.header[flowKey])===JSON.stringify(header[flowKey]),t("运行设置保存校验不一致。"));
   requireValue(verified.detail.nodes.length===draft.nodes.length&&verified.detail.edges.length===draft.edges.length,t("保存校验不一致。"));
   for(const e of graph.edges.values()){
     const read=verified.graph.edges.get(e.id);

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cardMediaSchema } from "../card-editor/index.js";
 import { canvasConnectionSchema } from "./objects.js";
 export * from "./objects.js";
+export * from "./flow.js";
 export { makeCanvasDelta, restoreCanvasDelta, type CanvasGraphDelta } from "./delta.js";
 
 export const CANVAS_RELATION_LABEL_LIMIT = 255;

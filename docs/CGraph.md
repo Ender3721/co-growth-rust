@@ -4,6 +4,37 @@
 
 A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold several connected components and isolated cards. Opening a file requires no account and does not import it into a workspace. **Copy** creates an independent canvas. **Sync** updates a linked canvas when you save the file and pauses if the target has changed.
 
+## Run a live graph
+
+In the Windows app, open **Local files → New live graph example**, choose an example and save it. Select **Run** to see messages and results. Step through the recorded rounds or choose **Playback**. Edit a card on the canvas and run again to use the current draft. Each run starts from scratch. Opening a file or inspecting its settings does not start a run.
+
+- [Topics from tags](../examples/topic-flow.en.cgraphx) sends names and counts from A to B on separate connections. B sends the selected word back so A skips it next round. Switch B to **Least frequent**. Ties follow first appearance. Separate words with spaces or punctuation.
+- [Simulate a review workflow](../examples/signal-flow.en.cgraphx) sends a draft message down two paths. Both replies must arrive before the next step can fire. Set the return connection from **Check sources** to **Relationship only** and inspect the missing condition. This example only processes text.
+
+Choose the settings button next to **Run** to inspect **Nodes and connections**. Regular cards and relationships stay idle. Use **Apply and run** to try a change, Ctrl+S to save the document and **Copy results** to take the output elsewhere. To count distinct names, connect three cards with two **Data** arrows. Choose **Input text**, **Remove duplicates** and **Count items** in order. Enter one name per line in the first card.
+
+| Operation | Behavior |
+| --- | --- |
+| Input text, Split words, Filter by keyword | Read nonempty lines, split on whitespace and common punctuation, or keep lines containing a keyword from the filter card |
+| Remove duplicates, Sort text, Count items, Collect results | Keep the first occurrence, sort by Unicode order, count entries or append new results each round |
+| Word frequency, Most frequent, Least frequent | Count incoming words or the card's own text if there is no data connection. Select using separate name and count connections from the same frequency node |
+| New messages | Start with data or the card text. Forward each distinct message once. Feedback delivers new messages in the following round |
+| Conditional signal | Enter one required message per line. After exact matches arrive across one or more rounds, emit the card title once |
+
+If you add collectors, the final results include only their outputs. Otherwise, the last nodes provide the results. Inspect intermediate values by round. **Not triggered** lists missing messages.
+
+### Run settings in the file
+
+An optional `CoGrowth.Flow` header in `graph.txt` binds operations and connections by ID. This example routes text from A to B over e1. Actual endpoints and direction come from the current canvas. Parallel connections remain distinct. Editing a description does not change an operation.
+
+```text
+CoGrowth.Flow = {"version":1,"nodes":[{"id":"A","op":"input"},{"id":"B","op":"unique"}],"edges":[{"id":"e1","port":"data"}]}
+```
+
+The local runner uses built-in Rust operations on the required text only. It never loads executable code from a document. Limits are 64 nodes, 256 connections, 64 KB of total input and 32 rounds. Ordinary data connections must be acyclic. A value over 4,096 items or an excessive trace stops execution. Results are marked partial if rounds run out. Disable **Live graph** to keep editing documents without the runner.
+
+Saving as `.cgraph` keeps the plan dormant. Convert back to `.cgraphx` to run it. Placing, copying or syncing a canvas transfers only canvas content. Run history stays out of the file. Unrecognized plans are preserved when editing the document.
+
 ## Multiple relationships between the same two cards
 
 Open the [mentoring example](../examples/mentoring.zh-CN.cgraphx) or choose **New .cgraphx** in Local files. Drag from A to B twice and from B to A once. Click a label to edit one relationship. Each has its own name, multiline description and ID. Choose **Canvas structure → Copy relationship descriptions** for a readable text excerpt.

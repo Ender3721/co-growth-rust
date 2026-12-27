@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod actions;
+pub mod flow;
 pub mod graph;
 pub mod objects;
 pub mod placement;

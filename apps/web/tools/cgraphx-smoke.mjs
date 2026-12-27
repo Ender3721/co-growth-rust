@@ -6,6 +6,7 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 import {strFromU8,strToU8,zipSync,unzipSync} from "fflate";
+import {exerciseLiveGraph} from "./cgraph-live-smoke.mjs";
 
 const root=fileURLToPath(new URL("../../../",import.meta.url));
 const out=join(root,".tmp","local-ui");
@@ -24,7 +25,8 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN"){
   else delete env.CO_GROWTH_WEB;
   const child=spawn(app,[file],{env,cwd:data,windowsHide:true,stdio:["ignore","pipe","inherit"]});
   const page=await browser.newPage({viewport:{width:1366,height:820},locale});
-  const errors=[];
+  const errors=[],runs=[];
+  page.on("request",r=>{if(r.url().includes("/api/session/cgraph/run/"))runs.push(r.postDataJSON());});
   page.setDefaultTimeout(9000);
   page.on("pageerror",error=>errors.push(error.message));
   await page.route(/^https?:\/\//,route=>{
@@ -73,7 +75,7 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN"){
       assert.match(raw(offered.bytes),new RegExp("^Co-Growth "+(format==="cgraph"?"CGraph/5":"CGraphX/1")+"-draft\\."+(syntax==="en"?2:1)));
       return offered.bytes;
     };
-    const result=await run({page,shot,file,labels,modal,save,copy});
+    const result=await run({page,shot,file,labels,modal,save,copy,runs});
     assert.deepEqual(errors,[]);
     return result;
   }catch(error){
@@ -86,6 +88,7 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN"){
 }
 
 try{
+  await exerciseLiveGraph({exercise,input,raw});
   const saved=await exercise(input,"cgraphx",async({page,shot,labels,modal,save})=>{
     const handle=(id,side)=>page.locator('.react-flow__node[data-id="'+id+'"] .react-flow__handle-'+side).first();
     async function connect(from,to,name,description){

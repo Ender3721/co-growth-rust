@@ -110,7 +110,7 @@ try{
       await shot("space");
       const create=()=>space.locator(".primary-button").click();
       await copy(create,syntax);
-      await space.locator("button[aria-haspopup=dialog]").click();
+      await space.getByRole("button",{name:other==="en"?"Language settings":"语言设置",exact:true}).click();
       await select.nth(1).selectOption("auto");
       await dialog.locator("footer button").click();
       await copy(create,other);

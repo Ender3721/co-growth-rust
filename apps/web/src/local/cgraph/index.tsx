@@ -1,9 +1,13 @@
 import {CanvasModes} from "../CanvasModes";
+import type {FlowPlan} from "@co-growth/contracts/graph";
+import {currentPlan,readPlan,scope} from "./flow";
+import {flowExample,signalExample} from "./flowExample";
+import {FlowPanel} from "./FlowPanel";
 import {runtimeRepo} from "../runtime";
 import {useAccount,type AccountControls} from "../useAccount";
 import {localLibrary,failure,type Catalog} from "../repository";
 import {reopen,transferDraft,visit,updateFile,type Entry} from "./space";
-import {ArrowLeft,ArrowLeftRight,HardDrive} from "lucide-react";
+import {ArrowLeft,ArrowLeftRight,HardDrive,Play,Settings2} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {Check,ChevronDown,Download,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
@@ -22,7 +26,7 @@ import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:t("图文档操作失败。");
 type Opened={entry?:Entry;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
-type Commands={account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string)=>void;open:()=>void;create:()=>void;createX:()=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Commands={account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:"example"|"signals")=>void;leave:{current:(()=>Promise<boolean>)|null}};
 type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
 type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
@@ -57,13 +61,14 @@ export function FileHost({children}:{children:ReactNode}){
     const {bytes}=await encodeDocument(doc,insertion(doc,false));
     return saveFile(bytes,format);
   }
-  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx",idToOpen?:string){
+  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|"example"|"signals",idToOpen?:string){
     if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
     let ref:FileRef|null=null;
     try{
-      ref=mode==="cgraph"||mode==="cgraphx"?await blank(mode):mode==="recent"?await reopen(idToOpen!):await selectFile(mode);
+      ref=mode==="example"||mode==="signals"?await saveFile(await (mode==="example"?flowExample:signalExample)(newFileSyntax()),"cgraphx"):
+        mode==="cgraph"||mode==="cgraphx"?await blank(mode):mode==="recent"?await reopen(idToOpen!):await selectFile(mode);
       if(!ref)return;
       const {id}=ref;
       const existing=files.find(f=>f.ref.id===id);
@@ -106,7 +111,7 @@ export function FileHost({children}:{children:ReactNode}){
     if(!started)launch();
     return ()=>window.removeEventListener("cg-document-open",launch);
   });
-  return <Context.Provider value={{account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),reopen:id=>void choose("recent",id),leave}}>
+  return <Context.Provider value={{account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:id=>void choose("recent",id),leave}}>
     {active?<FileWindows exit={exit}>
       {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
         <DocumentEditor opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
@@ -192,7 +197,7 @@ export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExp
     {note&&<div className="cg-file-error" role="status">{note}<button onClick={()=>tell("")} aria-label={t("关闭提示")}><X/></button></div>}
   </>;
 }
-function Prompt({title,children,cancel}:{title:string;children:ReactNode;cancel:()=>void}){
+export function Prompt({title,children,cancel}:{title:string;children:ReactNode;cancel:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close();},[]);
   return <dialog className="cg-file-prompt" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();cancel();}}
@@ -208,7 +213,23 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   const {open,account}=useGraphFiles(),access=useRef<CanvasAccess|null>(null);
   const register=useCallback((next:CanvasAccess|null)=>{access.current=next;},[]);
   const [title,target]=useState<HTMLElement|null>(null),[name,rename]=useState(opened.ref.name);
-  const [modified,dirty]=useState(false),[saving,writing]=useState(false),[notice,tell]=useState("");
+  const [canvasChanged,dirty]=useState(false),[saving,writing]=useState(false),[notice,tell]=useState("");
+  const [flow,showFlow]=useState<{draft:CanvasDraft;settings:boolean}>();
+  const pendingPlan=useRef<FlowPlan|null>(null);
+  const [planDraft,setPlanDraft]=useState<FlowPlan|null>(null);
+  const modified=canvasChanged||!!planDraft;
+  function applyPlan(next:FlowPlan){
+    const original=readPlan(doc.graph);
+    const changed=!original||!flow||JSON.stringify(currentPlan(original,flow.draft))!==JSON.stringify(next);
+    pendingPlan.current=changed?next:null;
+    opened.dirty=changed||canvasChanged;
+    setPlanDraft(pendingPlan.current);
+  }
+  function openFlow(settings:boolean){
+    const state=access.current?.document?.();
+    if(!state||state.saving||writingFile.current)return;
+    tell("");showFlow({draft:scope(state.draft),settings});
+  }
   const [confirming,ask]=useState(false),[assets,inspect]=useState(false);
   const [entry,record]=useState(opened.entry);
   const [transfer,showTransfer]=useState(false),[working,workingOn]=useState(false);
@@ -233,7 +254,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     if(working||saving||!entry)return;
     const snapshot=access.current?.document?.();
     if(!snapshot||snapshot.saving)return;
-    if(snapshot.dirty&&action!=="unlink"){report(t("请先保存本地文件，再复制或设置同步。"));return;}
+    if((snapshot.dirty||pendingPlan.current)&&action!=="unlink"){report(t("请先保存本地文件，再复制或设置同步。"));return;}
     workingOn(true);report("");
     try{
       if(action==="unlink"){
@@ -255,7 +276,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   const answer=useRef<((v:boolean)=>void)|null>(null);
   const asCopy=useRef<boolean|CopyOptions>(false),version=useRef(doc.detail.canvas.version);
   const writingFile=useRef(false),saveAgain=useRef(false);
-  const status=useCallback((changed:boolean,active:boolean)=>{opened.dirty=changed;dirty(changed);writing(active);},[opened]);
+  const status=useCallback((changed:boolean,active:boolean)=>{opened.dirty=changed||!!pendingPlan.current;dirty(changed);writing(active);},[opened]);
   const [modules,setModules]=useState<string[]>([]);
   useEffect(()=>{
     let live=true;
@@ -274,12 +295,14 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     try{
       // Only an explicit Save As selection may change an existing file's syntax.
       const options=typeof copy==="object"?copy:undefined;
-      const encoded=await encodeDocument(doc,draft,!!copy,options?.syntax,options?.format);
+      const plan=pendingPlan.current;
+      const encoded=await encodeDocument(doc,draft,!!copy,options?.syntax,options?.format,plan??undefined);
       const saved=await saveFile(encoded.bytes,encoded.graph.format,copy?undefined:previous);
       if(!saved)return;
       if(copy)await closeFile(previous);
       opened.ref=saved;rename(saved.name);
       doc.graph=encoded.graph;doc.layout=encoded.editorLayout;doc.envelopes=encoded.envelopes;doc.files=encoded.files;doc.attachments=encoded.attachments;
+      if(pendingPlan.current===plan){pendingPlan.current=null;setPlanDraft(null);}
       const detail={...doc.detail,canvas:{...doc.detail.canvas,title:draft.title,version:++version.current},nodes:draft.nodes,edges:draft.edges};
       doc.detail=detail;
       try{
@@ -314,18 +337,18 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   }
   function finish(value:boolean){ask(false);answer.current?.(value);answer.current=null;}
   async function beforeExit(){
-    if(answer.current||saving||transfer||working||assets||preferences||exporting)return false;
+    if(answer.current||saving||transfer||working||assets||preferences||exporting||flow)return false;
     const state=access.current?.document?.();
     if(state?.saving)return false;
-    if(!state?.dirty)return true;
+    if(!state?.dirty&&!pendingPlan.current)return true;
     ask(true);return new Promise<boolean>(resolve=>{answer.current=resolve;});
   }
   useLayoutEffect(()=>{
     editor.current={file:opened,beforeExit,pause(){
-      if(saving||assets||transfer||working||answer.current||preferences||exporting)return false;
+      if(saving||assets||transfer||working||answer.current||preferences||exporting||flow)return false;
       const state=access.current?.document?.();
       if(!state||state.saving)return false;
-      opened.dirty=state.dirty;
+      opened.dirty=state.dirty||!!pendingPlan.current;
       opened.viewport=access.current?.viewport();
       return true;
     }};
@@ -342,6 +365,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         return;
       }
       if(e.key.toLowerCase()!=="s")return;
+      if(flow)return;
       e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&!confirming&&!assets&&!transfer&&!preferences&&!exporting)void persist(e.shiftKey);
     };
     window.addEventListener("keydown",key,true);return ()=>window.removeEventListener("keydown",key,true);
@@ -355,6 +379,10 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         </div>
         <div className="canvas-title-slot" ref={target}/>
         <div className="lc-right">
+          {doc.graph.format==="cgraphx"&&modules.includes("graph.run")&&<div className="cg-run-tools">
+            <button className="cg-run" disabled={saving} onClick={()=>openFlow(false)} aria-haspopup="dialog"><Play size={15}/>{t("运行")}</button>
+            <button className="cg-run-setup" disabled={saving} aria-label={t("节点与连线")} title={t("节点与连线")} onClick={()=>openFlow(true)} aria-haspopup="dialog"><Settings2 size={16}/></button>
+          </div>}
           <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
           <LanguageButton source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
@@ -378,8 +406,11 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         {notice&&<div className="cg-file-error" role="alert">{notice}<button onClick={()=>tell("")} aria-label={t("关闭提示")}><X/></button></div>}
       </div>
     </section>
+    {flow&&<FlowPanel file={opened.ref} draft={flow.draft} settings={flow.settings} initial={planDraft??readPlan(doc.graph)}
+      apply={applyPlan} close={()=>showFlow(undefined)} save={()=>persist()} modified={modified} saving={saving}/>}
     {transfer&&<Prompt title={t("复制或同步")} cancel={()=>{if(!working)showTransfer(false);}}>
       <strong>{name}</strong><p>{t("原文件保留在本地。目标空间的修改不会写回原文件。")}</p>
+      {!!readPlan(doc.graph)?.nodes.length&&<p>{t("只传递画布内容，运行设置和结果留在本机。")}</p>}
       {linked&&<section className="cg-linked"><b>{t("同步到 {0}",spaceLabel(linked.space))}</b>
         <p>{t("保存本地文件时更新同一幅画布。目标有其他修改时会暂停。")}</p>
         <div><button disabled={working} onClick={()=>void send("unlink")}>{t("停止同步")}</button>
