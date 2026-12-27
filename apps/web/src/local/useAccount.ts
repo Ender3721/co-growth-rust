@@ -9,8 +9,8 @@ type Identity={session?:string;device:Device|null;revoked?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
-type Verification={total:number;matched:number;cards:number;graphs:number;canvases:number;stored:number;lockedCards?:number|null;favoriteDifferences:number};
-type Report={direction?:Direction;protectedGraphs?:number;activityChanged?:boolean;privacyChanged?:boolean;verification?:Verification|null;
+type Verification={total:number;matched:number;cards:number;graphs:number;canvases:number;stored:number;lockedCards?:number|null;favoriteDifferences:number;pinnedCards?:number|null;pinDifferences?:number|null};
+type Report={direction?:Direction;protectedGraphs?:number;pinChanges?:number;activityChanged?:boolean;privacyChanged?:boolean;verification?:Verification|null;
   issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
@@ -18,7 +18,7 @@ type Page="opening"|"welcome"|"authorizing"|"initial"|"work"|"locked";
 const time=(n:number)=>new Date(n).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
 function describe(report:Report){
   const v=report.verification;
-  const changed=v&&(v.matched!==v.total||v.favoriteDifferences>0);
+  const changed=v&&(v.matched!==v.total||v.favoriteDifferences>0||!!v.pinDifferences);
   const label=report.skipped?t("部分项目需处理"):report.pending?t("有本机修改待上传"):
     report.direction==="upload"?t("已检查上传"):report.direction==="download"?t("已检查下载"):
     changed?t("两端仍有差异"):report.protectedGraphs?t("部分联图不可用"):
@@ -26,7 +26,9 @@ function describe(report:Report){
   return [label,time(report.lastSync),v&&t("版本一致 {0}/{1} 项",v.matched,v.total),
     report.direction!=="download"&&t("上传 {0}",report.uploaded),report.direction!=="upload"&&t("下载 {0}",report.downloaded),
     report.pending>0&&t("待上传 {0}",report.pending),report.skipped>0&&t("暂未同步 {0}",report.skipped),
-    !!v?.favoriteDifferences&&t("收藏差异 {0}",v.favoriteDifferences)].filter(Boolean).join(" · ");
+    !!v?.favoriteDifferences&&t("收藏差异 {0}",v.favoriteDifferences),
+    !!v?.pinDifferences&&t("置顶差异 {0}",v.pinDifferences),
+    !!report.pinChanges&&t("置顶变更 {0}",report.pinChanges)].filter(Boolean).join(" · ");
 }
 export function useAccount(){
   const [page,show]=useState<Page>("opening");
@@ -123,7 +125,7 @@ export function useAccount(){
       if(disconnected.current){lost();return false;}
       setOffline(false);
       record(value);if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
-      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||value.privacyChanged||requested)){
+      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||value.privacyChanged||value.pinChanges||requested)){
         if(value.downloaded||value.conflicts.length)mark(true);
         refreshLibrary(n=>n+1);
       }

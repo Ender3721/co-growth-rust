@@ -15,6 +15,8 @@ pub(super) struct Verification {
     stored: usize,
     locked_cards: Option<usize>,
     favorite_differences: usize,
+    pinned_cards: Option<usize>,
+    pin_differences: Option<usize>,
 }
 
 pub(super) fn verify(
@@ -70,6 +72,10 @@ pub(super) fn verify(
         }
     }
     result.favorite_differences += stars.len();
+    if let Some(remote) = &index.card_pins {
+        result.pinned_cards = Some(remote.len());
+        result.pin_differences = Some(pins::differences(db, index)?);
+    }
     Ok(result)
 }
 

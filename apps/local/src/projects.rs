@@ -1,4 +1,4 @@
-//! One project per object in the current space. Display preferences are device-local.
+//! One project per object. Only personal knowledge cards sync pin preferences.
 use crate::{db::Store, model::*};
 use information_core::placement::Edge;
 use rusqlite::params;
@@ -140,7 +140,7 @@ impl Store<'_> {
     }
 
     pub fn project_flag(&self, key: &str, kind: &str, on: bool) -> Result<Value> {
-        self.get(key)?;
+        let object = self.get(key)?;
         self.db.execute(
             if on {
                 "INSERT OR IGNORE INTO progress(space,kind,id,version,data) VALUES(?1,?2,?3,1,'{}')"
@@ -149,6 +149,13 @@ impl Store<'_> {
             },
             [self.space, kind, key],
         )?;
+        if kind == "project-pin"
+            && self.space == "personal"
+            && object.kind == "card"
+            && self.audience == crate::runtime::Audience::Personal
+        {
+            crate::sync::pins::changed(self.db, key)?;
+        }
         Ok(json!({"object":key}))
     }
 }

@@ -38,7 +38,7 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
   const blocked=disabled||a.offline;
   const report=d?.personal&&!a.syncing&&!a.manualOffline&&!a.notice?a.report:undefined;
   const issues=report?.issues,v=report?.verification;
-  const difference=v&&(v.matched!==v.total||v.favoriteDifferences>0);
+  const difference=v&&(v.matched!==v.total||v.favoriteDifferences>0||!!v.pinDifferences);
   const warning=!!(a.notice||difference||report?.skipped||report?.pending||report?.protectedGraphs||report?.conflicts.length);
   const names:Record<string,string>={card:"卡片",graph:"联图",canvas:"画布",stored:"库内对象",favorite:"收藏"};
   const missing=!available("device.login")?"device.login":d?.personal&&!available("device.sync")?"device.sync":"";
@@ -65,6 +65,8 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
       <summary>{t("同步详情")}</summary>
       <p>{t("本次核对了 {0} 张卡片、{1} 幅联图和 {2} 幅画布。",v.cards,v.graphs,v.canvases)}
         {v.stored>0&&t("另有 {0} 个独立库对象。",v.stored)}</p>
+      {v.pinnedCards!=null&&<p>{t("云端已置顶 {0} 张知识卡片，两端置顶差异 {1} 项。",v.pinnedCards,v.pinDifferences??0)}</p>}
+      {v.pinnedCards===0&&<p>{t("第一次同步旧置顶时，请在原浏览器打开网页版个人空间，再点「立即同步」。")}</p>}
       {!!v.lockedCards&&<p className="lc-protected"><LockKeyhole size={15}/>
         {t("其中 {0} 张卡片保留隐私锁。同步不会把内容发给第三方模型。",v.lockedCards)}</p>}
       {difference&&!report?.skipped&&!report?.pending&&<p>{t("同步期间内容有变化，请再点一次「立即同步」核对。")}</p>}

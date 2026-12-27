@@ -239,7 +239,8 @@ async function onlineExamples(page,shot){
     actions.push(url.searchParams.get("direction")||"both");
     const direction=actions.at(-1);
     const verification=direction==="both"?{cards:12,graphs:2,canvases:3,stored:0,total:17,lockedCards:2,
-      matched:scenario==="drift"?16:17,favoriteDifferences:scenario==="favorite"?1:0}:null;
+      matched:scenario==="drift"?16:17,favoriteDifferences:scenario==="favorite"?1:0,
+      pinnedCards:scenario==="emptyPins"?0:3,pinDifferences:scenario==="pinDrift"?1:0}:null;
     const issues=scenario==="skip"?[{kind:"graph",key:"1001",direction:"download",reason:"暂时无法下载"}]:[];
     return r.fulfill({json:{online:true,uploaded:0,downloaded:0,pending:scenario==="pending"?1:0,favorites:0,
       skipped:issues.length,protectedGraphs:0,issues,verification,conflicts:[],copies:[],direction,lastSync:Date.now()}});
@@ -297,7 +298,7 @@ async function onlineExamples(page,shot){
     assert.doesNotMatch(await status.innerText(),/同步成功|版本一致/);
     assert.match(await status.innerText(),direction==="upload"?/已检查上传/:/已检查下载/);
   }
-  for(const [state,message] of [["drift","16/17"],["favorite","收藏差异 1"],["pending","待上传 1"],["skip","暂未同步 1"]]){
+  for(const [state,message] of [["drift","16/17"],["favorite","收藏差异 1"],["pinDrift","置顶差异 1"],["pending","待上传 1"],["skip","暂未同步 1"]]){
     scenario=state;
     await button("立即同步").click();
     await status.filter({hasText:message}).waitFor();
@@ -311,11 +312,19 @@ async function onlineExamples(page,shot){
   await status.filter({hasText:"同步成功"}).waitFor();
   assert.equal(await status.getAttribute("data-warning"),"false");
   await settings.locator(".lc-verification summary").click();
+  await settings.getByText("云端已置顶 3 张知识卡片，两端置顶差异 0 项。",{exact:true}).waitFor();
   await settings.locator(".lc-protected").filter({hasText:"2 张卡片保留隐私锁"}).waitFor();
   assert.match(await settings.innerText(),/12 张卡片、2 幅联图和 3 幅画布/);
   assert.doesNotMatch(await settings.innerText(),/暂未同步|查看未同步原因/);
   assert.equal(actions.at(-1),"both");
   await shot("compare");
+  scenario="emptyPins";
+  await button("立即同步").click();
+  await status.filter({hasText:"同步成功"}).waitFor();
+  const details=settings.locator(".lc-verification");
+  if(await details.getAttribute("open")===null)await details.locator("summary").click();
+  await settings.getByText(/第一次同步旧置顶时/).waitFor();
+  scenario="success";
   const picture=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");canvas.width=488;canvas.height=180;
     const ctx=canvas.getContext("2d");ctx.fillStyle="#e5f5ef";ctx.fillRect(0,0,488,180);

@@ -57,25 +57,25 @@
     "from": "device.sync",
     "to": "card.content",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 14
+    "line": 15
   },
   {
     "from": "device.sync",
     "to": "device.login",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 14
+    "line": 15
   },
   {
     "from": "device.sync",
     "to": "identity",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 14
+    "line": 15
   },
   {
     "from": "device.sync",
     "to": "space.access",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 14
+    "line": 15
   },
   {
     "from": "favorites",

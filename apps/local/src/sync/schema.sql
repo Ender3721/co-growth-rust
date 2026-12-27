@@ -31,6 +31,11 @@ CREATE INDEX IF NOT EXISTS sync_local_items ON sync_items(local);
 CREATE TABLE IF NOT EXISTS sync_privacy(
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), labels TEXT NOT NULL
 );
+-- A missing baseline denotes a pin created by an older local version.
+-- A pending click survives a lost server reply, including a later unpin.
+CREATE TABLE IF NOT EXISTS sync_card_pins(
+ local TEXT PRIMARY KEY, baseline INTEGER, pending INTEGER NOT NULL DEFAULT 0
+);
 -- Opening an older standalone project must not scan all saved operations.
 CREATE INDEX IF NOT EXISTS sync_creation_receipt ON receipts(space,json_extract(result,'$.object'))
  WHERE json_extract(result,'$.version')=1 AND json_extract(result,'$.view') IS NULL;

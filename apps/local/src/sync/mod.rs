@@ -4,6 +4,7 @@
 mod compare;
 mod confirmation;
 mod import;
+pub(crate) mod pins;
 mod placements;
 pub(crate) mod privacy;
 mod progress;
@@ -38,6 +39,7 @@ struct Entry {
 struct Manifest {
     items: Vec<Entry>,
     favorites: Vec<String>,
+    card_pins: Option<Vec<String>>,
     #[serde(default)]
     protected_graphs: usize,
     privacy: Option<privacy::Privacy>,
@@ -67,6 +69,7 @@ struct Summary {
     downloaded: usize,
     skipped: usize,
     favorites: usize,
+    pin_changes: usize,
     pending: usize,
     protected_graphs: usize,
     verification: Option<confirmation::Verification>,
@@ -146,6 +149,7 @@ async fn manifest(client: &Client, d: &Device, activity: bool) -> Result<Manifes
     }) {
         return Err(Error::Invalid);
     }
+    pins::validate(&list)?;
     Ok(list)
 }
 
@@ -409,10 +413,12 @@ async fn transfer(
             Err(e) => return Err(e),
         }
     }
+    pins::transfer(a, d, client, &index, direction, &mut result).await?;
     updates.publish(Stage::Finishing, 0, 0, &result);
     // A long download can span another device's save. Compare the committed
     // receipts with a fresh manifest before reporting a two-way success.
-    let recheck = direction == Direction::Both && (total_pulls > 0 || result.favorites > 0);
+    let recheck = direction == Direction::Both
+        && (total_pulls > 0 || result.favorites > 0 || result.pin_changes > 0);
     if recheck {
         index = manifest(client, d, false).await?;
     }
