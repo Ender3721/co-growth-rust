@@ -76,7 +76,7 @@ export function applyCardEnvelope(graph: Pick<CanvasDraft, "nodes" | "edges">, s
   return { nodes: base.nodes.map(node => node.id === current.id ? updated : node), edges: base.edges, envelopeId: current.id };
 }
 
-type CardFlowNode = Node<{ node: CanvasNode; resizing?: boolean }>;
+type CardFlowNode = Node<{ node: CanvasNode; resizing?: boolean; outlineTitle?: Rect }>;
 
 function measuredRect(node: CardFlowNode): Rect | undefined {
   const width = node.measured?.width, height = node.measured?.height;
@@ -88,6 +88,10 @@ function measuredRect(node: CardFlowNode): Rect | undefined {
 /** Derive the displayed outline from the same measured nodes React Flow moves
  * and resizes. View changes and pointer previews never write document history. */
 export function projectCardEnvelopes<N extends CardFlowNode>(nodes: N[]): N[] {
+  // Keep labels in view coordinates. Nested and intersecting outlines often
+  // share a top edge, so try the rest of that edge before moving up a row.
+  const titles: Rect[] = [];
+  let obstacles: Rect[] | undefined;
   let byId: Map<string, N> | undefined;
   let result: N[] | undefined;
   nodes.forEach((node, i) => {
@@ -107,6 +111,28 @@ export function projectCardEnvelopes<N extends CardFlowNode>(nodes: N[]): N[] {
           width: fitted.width, height: fitted.height,
           style: { ...node.style, width: fitted.width, height: fitted.height } };
       }
+    }
+    if (!next.hidden) {
+      const fitted = next.data.node, shape = objectOf(fitted)!;
+      const width = Math.min(240, Math.max(80, fitted.title.length * 14 + 24));
+      const height = 25, top = fitted.y - height - 3;
+      const start = shape.points.reduce((best,[x,y]) => y < 1 ? Math.min(x,best) : best, shape.viewWidth);
+      const clamp = (x:number) => Math.max(6, Math.min(shape.viewWidth - width - 6, x));
+      const offsets = [clamp(start + 6), clamp(start - width - 10), clamp(start + width + 14), 6, clamp(shape.viewWidth)];
+      const cards = obstacles ??= nodes.filter(n => !n.hidden && !objectOf(n.data.node)).map(measuredRect).filter((r): r is Rect => !!r);
+      let x = fitted.x + offsets[0], y = top;
+      const overlaps = (rect:Rect) => x < rect.x + rect.width + 4 && x + width + 4 > rect.x &&
+        y < rect.y + rect.height + 2 && y + height + 2 > rect.y;
+      search: for (let row = 0; row < 8; row++) {
+        y = top - row * (height + 4);
+        for (const offset of offsets) {
+          x = fitted.x + offset;
+          if (!titles.some(overlaps) && !cards.some(overlaps)) break search;
+        }
+      }
+      titles.push({x,y,width,height});
+      const outlineTitle = {x: x - fitted.x, y: y - fitted.y, width, height};
+      next = { ...next, data: { ...next.data, outlineTitle } };
     }
     if (next !== node) { result ??= nodes.slice(); result[i] = next; }
   });

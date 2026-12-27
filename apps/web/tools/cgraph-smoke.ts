@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {zipSync} from "fflate";
+import {projectCardEnvelopes} from "../src/canvasCardEnvelope";
 import {utf8,digest,pack} from "../src/local/cgraph/archive";
 import {parseGraph,parseValue,VERSION} from "../src/local/cgraph/format";
 import {readDocument,encodeDocument,insertion} from "../src/local/cgraph/document";
@@ -17,6 +18,9 @@ const make=(graph:string,media=photo)=>pack(new Map([["graph.txt",utf8(graph)],[
 const doc=await readDocument(make(source));
 const {nodes,edges}=doc.detail;
 assert.equal(nodes.length,5);
+const projected=projectCardEnvelopes(nodes.map(n=>({id:n.id,position:{x:n.x,y:n.y},measured:{width:n.width,height:n.height},data:{node:n,outlineTitle:undefined as {x:number;y:number;width:number;height:number}|undefined}})));
+const [one,two]=projected.flatMap(n=>n.data.outlineTitle?[{x:n.position.x+n.data.outlineTitle.x,y:n.position.y+n.data.outlineTitle.y,...{width:n.data.outlineTitle.width}}]:[]);
+assert(Math.abs(one.y-two.y)>=25 || one.x+one.width<=two.x || two.x+two.width<=one.x);
 assert.equal(edges.length,4);
 assert.equal(nodes.find(n=>n.id==="a")!.content,"竖线 | \n[关系]");
 const a=nodes.find(n=>n.id==="a")!;

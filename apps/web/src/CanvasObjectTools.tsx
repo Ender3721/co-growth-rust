@@ -23,6 +23,7 @@ type ObjectData = {
   onEditingActivity: () => void;
   onRegisterEditorCommit: (id: string, commit: (() => void) | null) => void;
   objectGroupActive?: boolean;
+  outlineTitle?: { x:number; y:number; width:number; height:number };
 };
 export function CanvasObjectNode({ data, selected }: NodeProps<Node<ObjectData>>) {
   const { node, readOnly, onUpdate } = data, object = objectOf(node)!;
@@ -31,12 +32,11 @@ export function CanvasObjectNode({ data, selected }: NodeProps<Node<ObjectData>>
   const annotation = object.kind === "text" && Boolean(object.annotation);
   const appearance = normalizedObjectStyle(object);
   const outline = envelopeBinding(object);
-  const topLeft = outline ? object.points.reduce((best,[x,y]) => y < 1 ? Math.min(x,best) : best, object.viewWidth) : 0;
-  const labelX = topLeft > object.viewWidth/2 ? topLeft : Math.max(6,topLeft-136);
+  const label = data.outlineTitle;
   const style: CSSProperties = { color: annotation && object.color === "#256b5b" ? "inherit" : object.color, fontSize: annotation && object.fontSize === 18 ? "inherit" : object.fontSize, fontWeight: object.bold ? 700 : 400, fontStyle: object.italic ? "italic" : "normal", textDecoration: object.underline ? "underline" : "none", textAlign: object.align };
   return <div style={{transform:`rotate(${Number.isFinite(object.rotation) ? object.rotation : 0}deg)`}} className={`free-object${annotation ? " canvas-text-annotation" : ""}${node.locked ? " is-locked" : ""}${data.objectTextEditKey ? " is-text-editing" : ""}`} data-object-kind={object.kind} onDoubleClick={event=>{event.stopPropagation();if(editable && !data.objectTextEditKey)data.onObjectEdit?.(node.id);}}>
     {outline && <input className="canvas-outline-title nodrag nopan" aria-label="包络名称" readOnly={!editable}
-      style={{color:object.color,left:labelX,width:Math.min(240,Math.max(80,node.title.length*14+24))}}
+      style={{color:object.color,left:label?.x,top:label?.y,width:label?.width,height:label?.height}}
       value={node.title} maxLength={255} onChange={event=>onUpdate(node.id,{title:event.target.value})}
       onDoubleClick={event=>event.stopPropagation()} onKeyDown={event=>{event.stopPropagation();if(event.key==="Enter"&&!event.nativeEvent.isComposing)event.currentTarget.blur();}}/>}
     {annotation && <span className="canvas-concise-drag" title="拖动标注">⋮⋮</span>}
