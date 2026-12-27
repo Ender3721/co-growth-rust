@@ -553,10 +553,12 @@ export function Workbench({account}:{account:AccountControls}){
       <Chrome files={enabled("file.cgraph")?<FileMenu space={space} attachments={detail?.canvas.file_attachments} version={detail?.canvas.version} access={access} allowExport={enabled("graph.export")}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
         offline={account.offline} more={true}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
-        <div ref={titleRef} className="canvas-title-slot"/>
+        <div className="lc-canvas-heading">
+          <div ref={titleRef} className="canvas-title-slot"/>
+          {transfer&&!panel&&!error&&!conflict&&<div className="lc-canvas-transfer">{transfer}</div>}
+        </div>
       </Chrome>
       <div className="canvas-fullscreen-stage">
-        {transfer&&!panel&&!error&&!conflict&&<div className="lc-canvas-transfer">{transfer}</div>}
         {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>从一张卡片开始</strong><span>双击空白处写下想法，或拖入文件</span><button onClick={()=>action.current?.create()}>新建第一张卡片</button></div>}
         {editing&&detail&&<KnowledgeCanvas key={stamp} host={host} detail={detail} titleTarget={titleElement} collectionWorkspaceId={space}
           onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}
