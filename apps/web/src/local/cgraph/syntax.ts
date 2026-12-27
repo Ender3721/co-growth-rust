@@ -3,10 +3,14 @@ import {t} from "../../i18n";
 // A syntax belongs to the document, never to the current UI session.
 // Keep the draft.1 vocabulary as the in-memory keys used by the canvas adapter.
 export const dialects = {
-  zh: {version:"Co-Growth CGraph/5-draft.1", relations:"[关系]", details:"[细节]"},
-  en: {version:"Co-Growth CGraph/5-draft.2", relations:"[Relations]", details:"[Details]"},
+  zh: {version:"Co-Growth CGraph/5-draft.1", extended:"Co-Growth CGraphX/1-draft.1", relations:"[关系]", details:"[细节]"},
+  en: {version:"Co-Growth CGraph/5-draft.2", extended:"Co-Growth CGraphX/1-draft.2", relations:"[Relations]", details:"[Details]"},
 } as const;
 export type Syntax = keyof typeof dialects;
+export type GraphFormat = "cgraph"|"cgraphx";
+export function versionLine(format:GraphFormat,syntax:Syntax){
+  return format==="cgraphx"?dialects[syntax].extended:dialects[syntax].version;
+}
 
 function vocabulary(keys:Record<string,string>){
   const encode=new Map(Object.entries(keys));

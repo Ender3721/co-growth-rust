@@ -31,7 +31,7 @@ export function LocalApp(){
         <button className="secondary-button lc-choice-login" onClick={a.guest} disabled={a.busy} aria-label="暂不登录，直接使用">
           <HardDrive size={18}/>暂不登录，直接使用
         </button>
-        <button className="lc-plain" onClick={files.open}>打开 .cgraph 图文档</button>
+        <button className="lc-plain" onClick={files.open}>打开 .cgraph 或 .cgraphx 图文档</button>
         <p className="lc-hint">免登录时，资料只保存在这台电脑上。</p>
       </>:a.page==="authorizing"&&a.pair?<>
         <strong className="lc-pair">{a.pair.code}</strong>

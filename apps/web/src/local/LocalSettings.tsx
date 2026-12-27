@@ -122,7 +122,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
       <section className="settings-section">
         <h3><Database size={18}/>本机存储</h3>
         <p>当前空间为「{spaceName}」。卡片、联图和画布保存在本机资料库。</p>
-        <p>本地空间的 .cgraph 文件留在原位置。文件记录和图结构缩略图只保存在这台电脑上。</p>
+        <p>本地空间的 .cgraph 和 .cgraphx 文件留在原位置。文件记录和图结构缩略图只保存在这台电脑上。</p>
       </section>
     </>)}
     {change.review}

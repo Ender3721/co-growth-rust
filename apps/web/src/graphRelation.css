@@ -14,3 +14,28 @@
   font-size: 13px;
 }
 .graph-relation-menu { display: grid; }
+.graph-relation-dialog {
+  width: min(390px, 92vw);
+  max-height: 88vh;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.graph-relation-dialog::backdrop { background: color-mix(in srgb, var(--ink) 26%, transparent); }
+.graph-relation-dialog h2 { margin: 0; font-size: 17px; }
+.graph-relation-dialog form, .graph-relation-dialog label { display: grid; gap: 14px; }
+.graph-relation-dialog label { gap: 6px; font-size: 14px; }
+.graph-relation-dialog :is(input, textarea) {
+  position: static; width: 100%; min-width: 0; box-sizing: border-box; resize: vertical;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit;
+  line-height: 1.5; color: var(--ink); background: var(--paper);
+}
+.graph-relation-dialog :is(input, textarea):focus { outline: 2px solid var(--teal); outline-offset: 1px; }
+.graph-relation-dialog footer { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+.graph-relation-dialog footer button { margin: 0; min-height: 38px; padding: 7px 16px; border-radius: 6px; font-size: 14px; }
+.graph-relation-dialog button[type=button] { background: var(--teal-soft); color: var(--ink); border: none; }
+.graph-relation-dialog button[type=submit] { border:none; background:var(--teal); color:white; font-weight:600; }
+.graph-relation-ends { display: flex; align-items: center; gap: 10px; color: var(--teal); }
+.graph-relation-ends span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

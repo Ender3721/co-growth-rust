@@ -14,15 +14,15 @@ import {session} from "../../api";
 import {t,useUiLanguage,useUiLanguagePreference} from "../../i18n";
 import {WorkbenchFrame} from "../../workbench-ui";
 import {defaultLayout} from "../../workbench-ui/layout";
-import {loadFile,selectFile,saveFile,readCopy,closeFile,type FileRef} from "./device";
+import {isGraphFile,loadFile,selectFile,saveFile,readCopy,closeFile,type FileRef} from "./device";
 import {emptyDocument,encodeDocument,insertion,type DocumentData} from "./document";
-import {LanguageButton,newFileSyntax} from "./Preferences";
-import type {Syntax} from "./format";
+import {LanguageButton,newFileSyntax,SaveCopy,type CopyOptions} from "./Preferences";
+import type {GraphFormat} from "./format";
 import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:t("图文档操作失败。");
 type Opened={entry?:Entry;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
-type Commands={account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string)=>void;open:()=>void;create:()=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Commands={account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string)=>void;open:()=>void;create:()=>void;createX:()=>void;leave:{current:(()=>Promise<boolean>)|null}};
 type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
 type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
@@ -52,18 +52,18 @@ export function FileHost({children}:{children:ReactNode}){
     if(!rest.length)land(true);
     setFiles(rest);activate(rest[Math.min(files.indexOf(file),rest.length-1)]);
   }
-  async function blank(){
-    const doc=emptyDocument(newFileSyntax());
+  async function blank(format:GraphFormat){
+    const doc=emptyDocument(newFileSyntax(),format);
     const {bytes}=await encodeDocument(doc,insertion(doc,false));
-    return saveFile(bytes);
+    return saveFile(bytes,format);
   }
-  async function choose(mode:"pick"|"pending"|"recent"|"new",idToOpen?:string){
+  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx",idToOpen?:string){
     if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
     let ref:FileRef|null=null;
     try{
-      ref=mode==="new"?await blank():mode==="recent"?await reopen(idToOpen!):await selectFile(mode);
+      ref=mode==="cgraph"||mode==="cgraphx"?await blank(mode):mode==="recent"?await reopen(idToOpen!):await selectFile(mode);
       if(!ref)return;
       const {id}=ref;
       const existing=files.find(f=>f.ref.id===id);
@@ -106,7 +106,7 @@ export function FileHost({children}:{children:ReactNode}){
     if(!started)launch();
     return ()=>window.removeEventListener("cg-document-open",launch);
   });
-  return <Context.Provider value={{account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("new"),reopen:id=>void choose("recent",id),leave}}>
+  return <Context.Provider value={{account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),reopen:id=>void choose("recent",id),leave}}>
     {active?<FileWindows exit={exit}>
       {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
         <DocumentEditor opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
@@ -139,7 +139,7 @@ export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExp
   };
   useEffect(()=>{
     const outside=(e:PointerEvent)=>{if(!menu.current?.contains(e.target as Node))hide();};
-    const graphFile=(e:DragEvent)=>Array.from(e.dataTransfer?.files??[]).find(file=>/\.cgraph$/i.test(file.name));
+    const graphFile=(e:DragEvent)=>Array.from(e.dataTransfer?.files??[]).find(file=>isGraphFile(file.name));
     const drop=(e:DragEvent)=>{
       const file=graphFile(e);if(!file||!access)return;
       e.preventDefault();e.stopPropagation();void place(file);
@@ -150,13 +150,13 @@ export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExp
     return ()=>{document.removeEventListener("pointerdown",outside,true);
       window.removeEventListener("dragover",over,true);window.removeEventListener("drop",drop,true);};
   });
-  async function exportCopy(){
+  async function exportCopy(format:GraphFormat){
     hide();if(!access?.document||working)return;
     wait(true);tell("");
     try{
       const {draft}=access.document();
-      const {bytes}=await encodeDocument(emptyDocument(newFileSyntax()),draft,true);
-      const saved=await saveFile(bytes);
+      const {bytes}=await encodeDocument(emptyDocument(newFileSyntax(),format),draft,true);
+      const saved=await saveFile(bytes,format);
       if(saved){
         try{await visit(saved,(await loadFile(saved)).doc);tell(t("已另存为 {0}",saved.name));}
         catch(e){tell(t("已另存为 {0}，本地空间记录未更新。{1}",saved.name,t(failure(e))));}
@@ -166,16 +166,17 @@ export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExp
   }
   return <>
     <details ref={menu} className="cg-file-menu">
-      <summary aria-label={t("图文档")} title={t("打开或置入 .cgraph")}><FolderOpen size={17}/>{t("文件")}<ChevronDown size={13}/></summary>
+      <summary aria-label={t("图文档")} title={t("打开或置入 .cgraph 和 .cgraphx")}><FolderOpen size={17}/>{t("文件")}<ChevronDown size={13}/></summary>
       <section>
-        <button onClick={()=>{hide();files.open();}}><FolderOpen/>{t("打开 .cgraph")}</button>
+        <button onClick={()=>{hide();files.open();}}><FolderOpen/>{t("打开图文档")}</button>
         <button disabled={!access||working} onClick={()=>{hide();picker.current?.click();}}><FileInput/>{t("置入当前画布")}</button>
-        <button disabled={!access||working} onClick={()=>void exportCopy()}><SaveAll/>{t("画布另存为 .cgraph")}</button>
+        <button disabled={!access||working} onClick={()=>void exportCopy("cgraphx")}><SaveAll/>{t("画布另存为 .cgraphx")}</button>
+        <button disabled={!access||working} onClick={()=>void exportCopy("cgraph")}><SaveAll/>{t("画布另存为 .cgraph")}</button>
         {allowExport&&<button disabled={!access?.openExport||working} onClick={()=>{hide();access?.openExport?.();}}><Download/>{t("导出为其他格式")}</button>}
         <LanguageButton onOpenChange={hide}/>
       </section>
     </details>
-    <input hidden type="file" ref={picker} aria-label={t("选择要置入的图文档")} accept=".cgraph" onChange={e=>{
+    <input hidden type="file" ref={picker} aria-label={t("选择要置入的图文档")} accept=".cgraph,.cgraphx" onChange={e=>{
       const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)void place(f);
     }}/>
     {placing&&<Prompt title={t("置入当前画布")} cancel={()=>preview(undefined)}>
@@ -252,7 +253,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     }catch(e){report(t(failure(e)));}finally{workingOn(false);}
   }
   const answer=useRef<((v:boolean)=>void)|null>(null);
-  const asCopy=useRef<boolean|Syntax>(false),version=useRef(doc.detail.canvas.version);
+  const asCopy=useRef<boolean|CopyOptions>(false),version=useRef(doc.detail.canvas.version);
+  const writingFile=useRef(false),saveAgain=useRef(false);
   const status=useCallback((changed:boolean,active:boolean)=>{opened.dirty=changed;dirty(changed);writing(active);},[opened]);
   const [modules,setModules]=useState<string[]>([]);
   useEffect(()=>{
@@ -271,8 +273,9 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     tell("");
     try{
       // Only an explicit Save As selection may change an existing file's syntax.
-      const encoded=await encodeDocument(doc,draft,!!copy,typeof copy==="string"?copy:undefined);
-      const saved=await saveFile(encoded.bytes,copy?undefined:previous);
+      const options=typeof copy==="object"?copy:undefined;
+      const encoded=await encodeDocument(doc,draft,!!copy,options?.syntax,options?.format);
+      const saved=await saveFile(encoded.bytes,encoded.graph.format,copy?undefined:previous);
       if(!saved)return;
       if(copy)await closeFile(previous);
       opened.ref=saved;rename(saved.name);
@@ -290,11 +293,24 @@ function DocumentEditor({opened,close,files,focus,editor}:{
       return detail;
     }catch(e){tell(errorText(e));return;}
   }
-  async function persist(copy:boolean|Syntax=false){
+  async function persist(copy:boolean|CopyOptions=false){
+    // The file dialog may be closed while its new handle is still being registered.
+    // Keep a second Ctrl+S for that handle, never for a cancelled or failed copy.
+    if(writingFile.current){
+      if(!copy)saveAgain.current=true;
+      return false;
+    }
     if(saving||!access.current?.saveDocument)return false;
+    writingFile.current=true;
     asCopy.current=copy;
-    try{return await access.current.saveDocument();}
-    finally{asCopy.current=false;}
+    try{
+      do{
+        saveAgain.current=false;
+        if(!await access.current?.saveDocument?.())return false;
+        asCopy.current=false;
+      }while(saveAgain.current);
+      return true;
+    }finally{writingFile.current=false;asCopy.current=false;}
   }
   function finish(value:boolean){ask(false);answer.current?.(value);answer.current=null;}
   async function beforeExit(){
@@ -341,8 +357,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         <div className="lc-right">
           <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
-          <LanguageButton source={doc.graph.syntax??"zh"} disabled={saving} onOpenChange={configure} saveAs={syntax=>void persist(syntax??true)}/>
-          <button disabled={saving} title={t("另存为 (Ctrl+Shift+S)")} onClick={()=>void persist(true)}><SaveAll size={16}/>{t("另存为")}</button>
+          <LanguageButton source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
+          <SaveCopy source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
           <button disabled={saving} className="cg-primary" title={t("保存文件 (Ctrl+S)")} onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}{t("保存")}</button>
         </div>
       </header>

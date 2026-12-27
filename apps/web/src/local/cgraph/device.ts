@@ -2,6 +2,9 @@ import {session} from "../../api";
 import {getUiLanguage,t} from "../../i18n";
 import {MAX_BYTES} from "./archive";
 import {readDocument} from "./document";
+import type {GraphFormat} from "./format";
+
+export const isGraphFile=(name:string)=>/\.cgraphx?$/i.test(name);
 
 export type FileRef={id:string;name:string;revision:string};
 async function request(path:string,init:RequestInit={}){
@@ -21,19 +24,19 @@ export async function loadFile(ref:FileRef){
   const res=await request("files/"+ref.id);
   const revision=res.headers.get("x-cgraph-revision");
   if(!revision)throw Error(t("未取得图文档版本。"));
-  const doc=await readDocument(new Uint8Array(await res.arrayBuffer()));
+  const doc=await readDocument(new Uint8Array(await res.arrayBuffer()),ref.name);
   return {ref:{...ref,revision},doc};
 }
-export async function saveFile(data:Uint8Array,ref?:FileRef):Promise<FileRef|null>{
+export async function saveFile(data:Uint8Array,format:GraphFormat,ref?:FileRef):Promise<FileRef|null>{
   const response=await request("files/"+(ref?.id??"copy"),{method:"PUT",body:new Uint8Array(data),
-    headers:{"Content-Type":"application/octet-stream",...(ref?{"x-cgraph-revision":ref.revision}:{})}});
+    headers:{"Content-Type":"application/octet-stream","x-cgraph-format":format,...(ref?{"x-cgraph-revision":ref.revision}:{})}});
   return response.json();
 }
 export async function closeFile(ref:FileRef){
   await request("files/"+ref.id,{method:"DELETE"}).catch(()=>{});
 }
 export async function readCopy(file:File){
-  if(!/\.cgraph$/i.test(file.name))throw Error(t("请选择 .cgraph 图文档。"));
+  if(!isGraphFile(file.name))throw Error(t("请选择 .cgraph 或 .cgraphx 图文档。"));
   if(file.size>MAX_BYTES)throw Error(t("图文档不能超过 32 MB。"));
-  return readDocument(new Uint8Array(await file.arrayBuffer()));
+  return readDocument(new Uint8Array(await file.arrayBuffer()),file.name);
 }

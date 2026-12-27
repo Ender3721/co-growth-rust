@@ -4,17 +4,21 @@
 
 ## 编辑设备上的图文档
 
-「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph。支持英文 draft.2 和中文 draft.1 压缩文档（最大 32 MB）。新建文件默认跟随界面语言。普通保存沿用文件原语法。给 0.3.7 或 0.3.8 用户分享时，在「语言设置」中为副本选中文并另存。
+「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph 和 .cgraphx（最大 32 MB）。进入「画布 → 本地空间 → 新建 .cgraphx」可从空白图开始。新建文件默认跟随界面语言。
+
+从 A 到 B 可以多次拖线，也能从 B 连回 A。点线上的名称编辑这一条关系的说明。进入「画布结构 → 复制关系描述」可以复制文字。试用同一张图的 [CGraphX 样例](examples/mentoring.zh-CN.cgraphx)和 [CGraph 5 副本](examples/mentoring.zh-CN.cgraph)。
+
+点「另存为」选择副本格式和语法。原件不变，之后编辑副本。给 0.3.7 和 0.3.8 用户分享时选 .cgraph 和中文。旧客户端只能在线上显示名称。
 
 [English format guide](docs/CGraph.md) · [中文格式说明](docs/CGraph.zh-CN.md) · [English example](examples/rain-garden.en.cgraph) · [中文示例](examples/rain-garden.zh-CN.cgraph)
 
-用 Ctrl+S 保存，Ctrl+Shift+S 另存为。原件在别处改过时请另存为。
+Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原件在别处改过时请另存为。
 
 图文档里的普通卡片不显示「笔记」标签。点「简洁」隐藏操作栏，再点一次恢复。双击正文编辑，小卡片也可以拖动边框调整大小。
 
 每个文件有独立标签。再次打开同一个文件会回到原标签，保留草稿、画布位置和缩放。标签旁的圆点表示有未保存的修改。点左上角的关闭按钮只关闭当前文件，退出应用会逐一询问未保存的文件。
 
-在现有画布的「文件」菜单里可置入副本，或直接拖入文件。副本可整体撤销，可选择一起放入文档附件。保存画布不会改动来源文件。也能把整幅画布另存为 .cgraph。
+在现有画布的「文件」菜单里可置入副本，或直接拖入文件。副本可整体撤销，可选择一起放入文档附件。保存画布不会改动来源文件。也能把整幅画布另存为 .cgraph 或 .cgraphx。
 
 ## 本地空间和其他功能
 
@@ -40,7 +44,7 @@
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.10/Co-Growth-Local-0.3.10-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.10)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.11/Co-Growth-Local-0.3.11-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.11)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 

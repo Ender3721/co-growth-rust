@@ -61,7 +61,8 @@ export function readCanvasClipboard(html: string): CanvasClipboard | null {
     for (const id of visiting) checked.add(id);
   }
   if (value.edges.some(edge => !edge || !ids.has(edge.source) || !ids.has(edge.target)
-    || edge.label != null && typeof edge.label !== "string" || edge.directed !== undefined && typeof edge.directed !== "boolean")) throw invalid();
+    || edge.label != null && typeof edge.label !== "string" || edge.description !== undefined && typeof edge.description !== "string"
+    || edge.directed !== undefined && typeof edge.directed !== "boolean")) throw invalid();
   validateCanvasFileDraft(value);
   return value;
 }
@@ -104,6 +105,6 @@ export function duplicateCanvasClipboard(value: CanvasClipboard, offset: { x: nu
     }
     return remapEnvelopeMembers(copy, ids);
   });
-  const edges = value.edges.map(edge => ({ id: crypto.randomUUID(), source: ids.get(edge.source)!, target: ids.get(edge.target)!, label: edge.label, directed: edge.directed }));
+  const edges = value.edges.map(edge => ({ id: crypto.randomUUID(), source: ids.get(edge.source)!, target: ids.get(edge.target)!, label: edge.label, description: edge.description, directed: edge.directed }));
   return { nodes, edges };
 }

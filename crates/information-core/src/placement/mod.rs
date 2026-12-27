@@ -44,6 +44,8 @@ pub struct Edge {
     pub target: Id,
     #[serde(default)]
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     #[serde(default = "yes")]
     pub directed: bool,
 }

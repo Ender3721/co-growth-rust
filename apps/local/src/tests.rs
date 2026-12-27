@@ -414,6 +414,50 @@ fn link(db: &mut Connection, req: Value) -> Value {
 }
 
 #[test]
+fn relationship_notes_survive_local_copy_reopen_and_edit() {
+    let t = tempfile::tempdir().unwrap();
+    let path = t.path().join("library.sqlite");
+    let mut db = db::open(&path).unwrap();
+    let view = new(&mut db, "多条关系");
+    let mut draft = read(&db, &view);
+    draft["nodes"] = json!([node("a", 80.), node("b", 440.)]);
+    draft["edges"] = json!([
+        edge("first", "a", "b"),
+        edge("second", "a", "b"),
+        edge("reply", "b", "a")
+    ]);
+    for (i, text) in ["指导", "资助", "反馈"].iter().enumerate() {
+        draft["edges"][i]["description"] = json!(text);
+    }
+    save(&mut db, &view, &draft);
+    drop(db);
+    let mut db = db::open(&path).unwrap();
+    let mut loaded = read(&db, &view);
+    assert_eq!(loaded["edges"].as_array().unwrap().len(), 3);
+    for e in loaded["edges"].as_array_mut().unwrap() {
+        match e["id"].as_str().unwrap() {
+            "first" => assert_eq!(e["description"], "指导"),
+            "second" => {
+                assert_eq!(e["description"], "资助");
+                e["description"] = json!("材料费");
+            }
+            "reply" => {
+                assert_eq!(e["source"], "b");
+                assert_eq!(e["description"], "反馈");
+            }
+            _ => panic!("unexpected relationship"),
+        }
+    }
+    let changed = save(&mut db, &view, &loaded);
+    assert_eq!(loaded["edges"], changed["edges"]);
+    let library = store(&db);
+    let graph = library.get(graph(&changed, "a")).unwrap();
+    let project = library.project_draft(&graph).unwrap();
+    let projected = project["edges"].as_array().unwrap();
+    assert!(projected.iter().any(|e| e["description"] == "材料费"));
+}
+
+#[test]
 fn reopen_unstarred_and_retry_once() {
     let t = tempfile::tempdir().unwrap();
     let path = t.path().join("library.sqlite");

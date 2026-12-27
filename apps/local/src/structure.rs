@@ -80,6 +80,7 @@ impl Store<'_> {
                         source,
                         target: key.clone(),
                         label: String::new(),
+                        description: None,
                         directed: true,
                     },
                     role: Some("structure".into()),

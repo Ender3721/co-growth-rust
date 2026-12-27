@@ -16,3 +16,20 @@ export function relationMarkers<T>(directed: boolean | undefined, reverse: boole
   if (directed === false) return {};
   return reverse ? { markerStart: arrow } : { markerEnd: arrow };
 }
+
+// A readable excerpt for people. Only the document formats are used for import.
+export function relationDescriptions(nodes:readonly {id:string;title:string}[],
+  edges:readonly Pick<LinkedGraphEdge,"id"|"source"|"target"|"directed"|"label"|"description">[]){
+  const names=new Map(nodes.map(node=>[node.id,node.title.trim()]));
+  const counts=new Map<string,number>();
+  for(const name of names.values())counts.set(name,(counts.get(name)??0)+1);
+  const endpoint=(id:string)=>{
+    const name=names.get(id);
+    return !name?id:counts.get(name)===1?name:name+" ["+id+"]";
+  };
+  return edges.map(edge=>{
+    const label=edge.label?"「"+edge.label+"」":"";
+    const line=endpoint(edge.source)+" "+label+(edge.directed===false?"—":"→")+" "+endpoint(edge.target);
+    return edge.description?line+"\n  "+edge.description.replace(/\r?\n/g,"\n  "):line;
+  }).join("\n\n");
+}

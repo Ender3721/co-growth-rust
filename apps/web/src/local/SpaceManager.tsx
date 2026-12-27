@@ -45,7 +45,7 @@ export function SpaceManager({spaces,current,owner,canCreate,files,busy,sync,off
             <span className="lc-space-avatar"><Icon size={21}/></span>
             <div>
               <h3>{label}{row.id===current&&<small>当前空间</small>}</h3>
-              <p>{local?"直接打开这台电脑上的 .cgraph 文件":<>
+              <p>{local?"直接打开这台电脑上的 .cgraph 和 .cgraphx 文件":<>
                 {personal&&sync?<><Cloud size={14}/>{offline?"联网后同步":"自动双向同步"}</>:"仅保存在本机"}
                 {row.canvases!=null&&" · "+row.canvases+" 幅画布"}
               </>}</p>

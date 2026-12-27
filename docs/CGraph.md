@@ -1,10 +1,40 @@
-# CGraph 5 file format
+# CGraph 5 and CGraphX 1 file formats
 
 [简体中文](CGraph.zh-CN.md) · [English sample](../examples/rain-garden.en.cgraph) · [Chinese sample](../examples/rain-garden.zh-CN.cgraph) · [Export to other tools](Graph-export.md#export-from-a-canvas)
 
 A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold several connected components and isolated cards. Opening a file requires no account and does not import it into a workspace. **Copy** creates an independent canvas. **Sync** updates a linked canvas when you save the file and pauses if the target has changed.
 
-## Read the same diagram in either syntax
+## Multiple relationships between the same two cards
+
+Open the [mentoring example](../examples/mentoring.zh-CN.cgraphx) or choose **New .cgraphx** in Local files. Drag from A to B twice and from B to A once. Click a label to edit one relationship. Each has its own name, multiline description and ID. Choose **Canvas structure → Copy relationship descriptions** for a readable text excerpt.
+
+Choose **Save as** to change the format or syntax. The new document gets its own document ID and keeps the internal IDs. The original remains unchanged. Ctrl+S and Ctrl+Shift+S keep the current format and syntax. For clients 0.3.7 and 0.3.8 choose [.cgraph with Chinese syntax](../examples/mentoring.zh-CN.cgraph). They display labels and retain separate descriptions. Renaming the extension alone does not convert a document.
+
+### CGraphX 1 syntax
+
+Use the same ZIP entries, IDs, nodes, groups, layout, attachments and validation rules described below. The first line is `Co-Growth CGraphX/1-draft.2` for English or `Co-Growth CGraphX/1-draft.1` for Chinese. In the relations section each record starts with `& edgeID | source → target | "kind"`. Use `--` for an undirected edge. Swap the endpoints and use a separate ID for a return edge. The kind is a nonempty JSON string without whitespace. Use `Label` for a display name with spaces. Put descriptions, attachments, ports and custom properties directly under their relationship. Only nodes and groups appear in the details section.
+
+```text
+Co-Growth CGraphX/1-draft.2
+Document = "pair-demo"
+Title = "Mentoring"
+
+[Relations]
+& r1 | A → B | "guides"
+  Description = "Review the experiments each week."
+& r2 | A → B | "funds"
+  Description = "Cover the cost of materials."
+& r3 | B → A | "reports"
+  Description = "Send results and questions to the mentor."
+
+[Details]
+@ A | "Mentor"
+@ B | "Student"
+```
+
+Conversion to CGraph 5 writes one line per relationship and moves its properties under the matching `& edgeID` in the details section. Undirected links start at their original source to preserve port assignments. Conversion back to CGraphX joins each record by ID. Both formats keep layout and media in the archive.
+
+## CGraph 5 in either syntax
 
 The rain garden examples have the same document ID, text, layout and attachment. Follow the pipes from the roof into the garden and on to the pond. The nearby gauge has an undirected link. The outline groups the garden and gauge. It adds no edges.
 

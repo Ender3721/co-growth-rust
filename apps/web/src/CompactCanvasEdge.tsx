@@ -31,18 +31,31 @@ export function CompactCanvasEdge(props: EdgeProps) {
     targetPosition: ports ? positions[ports.target.side] : props.targetPosition
   };
   let [path, labelX, labelY] = getBezierPath(endpoints);
-  const lane=Number(props.data?.lane)||0;
+  const group=props.data?.lane as {index:number;count:number}|undefined;
+  const lane=group?.index??0;
   if(source&&props.source===props.target){
     const x=source.x+source.width/2,sign=lane%2?1:-1,y=source.y+(sign===1?source.height:0);
     const h=sign*(85+55*Math.floor(lane/2)),r=Math.min(44,source.width*.24);
     path="M"+(x-r)+" "+y+" C"+(x-2*r)+" "+(y+h)+" "+(x+2*r)+" "+(y+h)+" "+(x+r)+" "+y;
     labelX=x;labelY=y+h*.75;
-  }else if(lane){
-    const {sourceX:x,sourceY:y,targetX:u,targetY:v}=endpoints,len=Math.max(1,Math.hypot(u-x,v-y));
-    const h=(lane%2?1:-1)*68*Math.ceil(lane/2)*(props.source<props.target?1:-1);
-    const a=(x+u)/2+(v-y)*h/len,b=(y+v)/2+(x-u)*h/len;
+  }else if(group&&source&&target&&ports){
+    // Use the same screen axis in either direction. Fan out the arrowheads as
+    // well as the midpoints, leaving text anchors attached to their source line.
+    const horizontal=ports.source.side==="left"||ports.source.side==="right";
+    const rank=group.index-(group.count-1)/2;
+    const spread=(side:string,box:NonNullable<typeof source>)=>{
+      const verticalSide=side==="left"||side==="right";
+      const extent=verticalSide?box.height:box.width;
+      const amount=rank*Math.min(18,Math.max(0,extent-30)/group.count);
+      return verticalSide?[0,amount]:[amount,0];
+    };
+    const [dx,dy]=props.type==="textCanvas"?[0,0]:spread(ports.source.side,source);
+    const [du,dv]=spread(ports.target.side,target);
+    const x=endpoints.sourceX+dx,y=endpoints.sourceY+dy,u=endpoints.targetX+du,v=endpoints.targetY+dv;
+    labelX=(endpoints.sourceX+endpoints.targetX)/2+(horizontal?0:rank*125);
+    labelY=(endpoints.sourceY+endpoints.targetY)/2+(horizontal?rank*42:0);
+    const a=2*labelX-(x+u)/2,b=2*labelY-(y+v)/2;
     path="M"+x+" "+y+" Q"+a+" "+b+" "+u+" "+v;
-    labelX=(x+2*a+u)/4;labelY=(y+2*b+v)/4;
   }
   const sourceSelected = props.data?.sourceSelected === true;
   const targetSelected = props.data?.targetSelected === true;
@@ -71,7 +84,8 @@ export function CompactCanvasEdge(props: EdgeProps) {
       <title>{t("单击剪断此连线，按住拖动可连续剪线")}</title>
     </path>}
     <RelationLabel id={props.id} x={labelX} y={labelY} label={String(props.label ?? "")} labelStyle={props.labelStyle}
-      limit={CANVAS_RELATION_LABEL_LIMIT} actions={props.data?.relation as RelationLabelActions | undefined}/>
+      limit={CANVAS_RELATION_LABEL_LIMIT} actions={props.data?.relation as RelationLabelActions | undefined}
+      maxWidth={group?(ports?.source.side==="top"||ports?.source.side==="bottom"?110:Math.min(165,Math.max(38,Math.abs(endpoints.targetX-endpoints.sourceX)-12))):undefined}/>
     {action && <EdgeLabelRenderer><button type="button" className="canvas-edge-concise-button nodrag nopan"
     aria-busy={!!action.busy} data-concise-target={props.target} disabled={action.disabled} title="将这张子卡切换为简洁标注"
     style={{transform:`translate(-50%, -100%) translate(${labelX}px, ${labelY-18}px)`}}

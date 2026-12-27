@@ -32,8 +32,9 @@ impl Store<'_> {
                     {
                         return Err(Error::Invalid);
                     }
-                    edges.push(json!({"id":id,"source":edge.source,"target":edge.target,
-                        "label":edge.label,"directed":edge.directed}));
+                    let mut row = serde_json::to_value(edge)?;
+                    row["id"] = json!(id);
+                    edges.push(row);
                 }
             }
             _ => return Err(Error::Invalid),

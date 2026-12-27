@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Crosshair, Layers3, Network, X } from "lucide-react";
+import { ChevronRight, Copy, Crosshair, Layers3, Network, X } from "lucide-react";
 import type { CanvasHierarchy, CanvasLinkedGraph } from "../graph-structure";
 import { CopyReference, describeObjects, objectLabel, openReference } from "../object-relations";
 import { ObjectLibrary, ObjectActions, useSpaceFavorites } from "../space-objects";
@@ -17,6 +17,7 @@ type Props = {
   prepareObjects?:()=>Promise<number>;
   canStar?: boolean;
   libraryAccess?:boolean;
+  localFile?:boolean;
   enabled?:(key:string)=>boolean;
   structure: CanvasHierarchy;
   collected: ReadonlyMap<string, string>;
@@ -26,12 +27,14 @@ type Props = {
   editable?: boolean;
   registered?: boolean;
   merge?: (edgeId:string,target:string)=>void;
+  copyRelations?:(container:HTMLElement)=>Promise<void>;
 };
 
-export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, libraryAccess, enabled, prepareObjects, structure, collected, title, groupTitle, locate, editable=false, registered, merge }: Props) {
+export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateView, canStar=true, libraryAccess, localFile, enabled, prepareObjects, structure, collected, title, groupTitle, locate, editable=false, registered, merge, copyRelations }: Props) {
   useUiLanguage();
   const [open, setOpen] = useState(false);
   const [library,setLibrary]=useState(false);
+  const [copyResult,report]=useState("");
   const space=privateView && teamId || undefined;
   const favorites=useSpaceFavorites(space,canvasId,open&&canStar);
   const actions=(id:string|undefined,kind:"graph"|"card"|"canvas",label:string)=>space && id
@@ -70,7 +73,7 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
     </UI.Button>
     {index && createPortal(<dialog className="canvas-outline" aria-labelledby="canvas-outline-title"
       ref={dialog}
-      onClose={() => {setOpen(false);setLibrary(false);}} onKeyDown={event => event.stopPropagation()}>
+      onClose={() => {setOpen(false);setLibrary(false);report("");}} onKeyDown={event => event.stopPropagation()}>
       <header>
         <div><UI.Note>{t("画布 · 整图")}</UI.Note><UI.Heading id="canvas-outline-title">{title}</UI.Heading></div>
         <UI.Button type="button" className="icon-button" aria-label={t("关闭")} onClick={() => dialog.current?.close()}><X size={18}/></UI.Button>
@@ -78,6 +81,10 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
       <div className="outline-summary">
         <UI.Body>{t("{0} 个联图", graphs.length)}</UI.Body>
         <UI.Body>{t("{0} 张卡片", cards.size)}</UI.Body>
+        {copyRelations&&<UI.Button type="button" className="secondary-button inline" onClick={async()=>{
+          try{await copyRelations(dialog.current!);report(t("已复制"));}catch{report(t("复制失败，请重试。"));}
+        }}><Copy size={15}/>{t("复制关系描述")}</UI.Button>}
+        {copyResult&&<UI.Note role="status">{copyResult}</UI.Note>}
         {canStar && <UI.Note>{t("已收藏 {0} 张", registered ? new Set([...cards.values()].map(n=>n.identity?.card.id).filter(id=>id&&favorites.ids.has(id))).size : index.projection.collected)}</UI.Note>}
         {registered ? actions(objectId,"canvas",title) : privateView && <CopyReference owner={index.projection.owner} title={title}/>}
       </div>
@@ -101,6 +108,7 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
             <ul className="outline-relations">{graph.edges.map(edge => <li key={edge.id}>
               <UI.Note as="span">{name(cards.get(edge.source)!)} {edge.directed === false ? "—" : "→"} {name(cards.get(edge.target)!)}</UI.Note>
               {edge.label && <UI.Note>{edge.label}</UI.Note>}
+              {edge.description&&<UI.Note as="p">{edge.description}</UI.Note>}
             </li>)}</ul>
           </details>
         </section>)}
@@ -152,13 +160,15 @@ export function CanvasStructure({ canvasId, objectId=canvasId, teamId, privateVi
                   if(!window.confirm(t("保存时合并到「{0}」？原链接会指向合并结果。保存前可以撤销。",to.title)))return;
                   dialog.current?.close();merge(link.edge.id,to.id);
                 }}>{t("合并为联图")}</UI.Button>}
+              {link.kind==="edge"&&link.edge.description&&<UI.Note as="p">{link.edge.description}</UI.Note>}
             </li>)}</ul>
           </details>
         </section>}
         {objects.size>0 && !structure.relations.length && <UI.Note as="p">{t("{0} 个图形或标注", objects.size)}</UI.Note>}
         </>}
       </div>
-      <footer><UI.Note>{canStar?t("保存时登记卡片与联图。取消空间收藏会保留内容、位置和连线。"):t("保存时登记卡片与联图。")}</UI.Note></footer>
+      <footer><UI.Note>{localFile?t("本地文件不会自动入库。可通过「复制或同步」加入其他空间。"):
+        canStar?t("保存时登记卡片与联图。取消空间收藏会保留内容、位置和连线。"):t("保存时登记卡片与联图。")}</UI.Note></footer>
     </dialog>, document.body)}
   </>;
 }

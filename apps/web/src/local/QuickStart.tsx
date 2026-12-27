@@ -55,7 +55,7 @@ export function QuickStart({repo,views,detail,enabled,connected,page,createCanva
     <div className="lc-quick-heading">
       <h2 id="dashboard-quick-title">快速开始</h2>
       <div>
-        {enabled("file.cgraph")&&<button onClick={files.open} title={t("打开设备上的 .cgraph")}><FolderOpen size={16}/>{t("打开图文档")}</button>}
+        {enabled("file.cgraph")&&<button onClick={files.open} title={t("打开或置入 .cgraph 和 .cgraphx")}><FolderOpen size={16}/>{t("打开图文档")}</button>}
         <button onClick={build} disabled={busy}><Blocks size={16}/>构建空间</button>
       </div>
     </div>

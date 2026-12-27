@@ -35,6 +35,8 @@
 .canvas-outline summary:hover, .canvas-outline button:hover { background:var(--surface); border-radius:7px; }
 .outline-relations li { display:flex; justify-content:space-between; gap:12px; padding:4px 10px; overflow-wrap:anywhere; }
 .outline-relations span { font-weight:500; }
+.outline-relations li:has(p) { flex-wrap:wrap; row-gap:3px; padding-block:8px; }
+.outline-relations li > p { flex:1 0 100%; white-space:pre-wrap; color:var(--muted); user-select:text; }
 .outline-summary .secondary-button { margin-left:auto; display:inline-flex; align-items:center; gap:6px; }
 .outline-reference li { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:4px; }
 .outline-reference button { display:flex; align-items:center; gap:6px; text-align:left; overflow-wrap:anywhere; padding:8px; }

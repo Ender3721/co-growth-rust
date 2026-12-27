@@ -1,6 +1,6 @@
 # 从画布导出到其他工具
 
-打开画布或 Windows 图文档，点顶部的「导出/导入画布」。选择格式，检查结构和「文件内容」，再点「下载文件」。Windows 工作台还可通过「文件 → 导出为其他格式」打开同一面板。想保留可继续编辑的原图和附件，用桌面版的「另存为 .cgraph」。
+打开画布或 Windows 图文档，点顶部的「导出/导入画布」。选择格式，检查结构和「文件内容」，再点「下载文件」。Windows 工作台还可通过「文件 → 导出为其他格式」打开同一面板。想保留逐条关系说明和附件，点「另存为」选择 .cgraphx 或 .cgraph。只需要文字时，点「画布结构 → 复制关系描述」。
 
 - 只想分享其中一部分，先选中卡片，打开面板后点「仅选中」。只输出选中节点之间的连线。画布名、节点标题和关系标签会保留，分享前也请检查文件名。
 - 关闭「包含正文」可以去掉卡片笔记，写在笔记中的网址也会一起去掉。五种外部格式都省略附件字段、评论、编辑历史、账户信息和内部对象 ID。
@@ -25,4 +25,4 @@
 
 Open **Export/import canvas**, choose the format, check **File contents**, and download. Choose **Selected** to keep only those nodes and the edges between them. Clear **Include body text** to omit notes. Names and relationship labels remain visible. The preview shows structure. Layout can change in the destination app.
 
-Use JSON Canvas for Obsidian, GraphML for analysis, DOT for Graphviz, Draw.io for editable diagrams, or CSV for tables. For mixed graphs, NetworkX mode stores each original direction in `originalDirected`. CSV exports can be split into node and edge tables. Keep the same selection and graph order for both. Only Co-Growth JSON and GraphML can be imported here. Keep a `.cgraph` file for the complete document.
+Use JSON Canvas for Obsidian, GraphML for analysis, DOT for Graphviz, Draw.io for editable diagrams, or CSV for tables. For mixed graphs, NetworkX mode stores each original direction in `originalDirected`. CSV exports can be split into node and edge tables. Keep the same selection and graph order for both. Only Co-Growth JSON and GraphML can be imported here. Keep a `.cgraphx` or `.cgraph` copy for the full document, including relationship descriptions and attachments. For plain text, choose **Canvas structure → Copy relationship descriptions**.

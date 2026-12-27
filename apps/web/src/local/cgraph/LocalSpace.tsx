@@ -30,8 +30,9 @@ export function LocalSpace({query}:{query:string}){
         <p>{t("文件保存在这台电脑上。打开文件后，可复制或同步到其他空间。")}</p></div>
       <div className="library-header-controls">
         <LanguageButton className="secondary-button inline"/>
-        <button className="secondary-button inline" onClick={files.open}><FolderOpen size={17}/>{t("打开 .cgraph")}</button>
-        <button className="primary-button inline" onClick={files.create}><Plus size={17}/>{t("新建本地图文档")}</button>
+        <button className="secondary-button inline" onClick={files.open}><FolderOpen size={17}/>{t("打开图文档")}</button>
+        <button className="secondary-button inline" title={t(".cgraphx · 每条关系和说明写在一起")} onClick={files.createX}><Plus size={17}/>{t("新建 .cgraphx")}</button>
+        <button className="primary-button inline" title={t(".cgraph · 兼容 CGraph 5")} onClick={files.create}><Plus size={17}/>{t("新建 .cgraph")}</button>
       </div>
     </div>
     {error&&<p role="alert">{error} <button className="lc-text" onClick={()=>refresh(n=>n+1)}>{t("重试")}</button></p>}
@@ -51,6 +52,6 @@ export function LocalSpace({query}:{query:string}){
         <button className="cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} onClick={()=>void remove(f)}><X size={16}/></button>
       </article>)}
     </div>}
-    {visible?.length===0&&<p className="lc-project-empty">{items?.length?t("没有匹配的本地文件"):t("打开过的 .cgraph 文件会显示在这里。")}</p>}
+    {visible?.length===0&&<p className="lc-project-empty">{items?.length?t("没有匹配的本地文件"):t("打开过的 .cgraph 和 .cgraphx 文件会显示在这里。")}</p>}
   </section>;
 }

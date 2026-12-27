@@ -30,7 +30,7 @@ export function unpack(data:Uint8Array){
   const u16=(n:number)=>v.getUint16(n,true),u32=(n:number)=>v.getUint32(n,true);
   let end=data.length-22;
   while(end>=Math.max(0,data.length-65557)&&!(u32(end)===0x06054b50&&end+22+u16(end+20)===data.length))end--;
-  check(end>=0&&u32(end)===0x06054b50,t("请打开 .cgraph 压缩文档，支持 CGraph/5-draft.1 和 CGraph/5-draft.2。"));
+  check(end>=0&&u32(end)===0x06054b50,t("请打开 .cgraph 或 .cgraphx 压缩图文档，支持 CGraph/5-draft.1、5-draft.2 和 CGraphX/1-draft.1、1-draft.2。"));
   const count=u16(end+10);
   let p=u32(end+16),total=0;
   check(!u32(end+4)&&count===u16(end+8)&&count<=1024&&p+u32(end+12)===end);

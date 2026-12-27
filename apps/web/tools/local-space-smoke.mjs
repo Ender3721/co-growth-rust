@@ -77,15 +77,17 @@ async function check(signedIn){
       assert(!/本地内容|起点|终点|丢弃/.test(await thumbnail.innerHTML()));
     };
     await checkStructure();
-    await page.getByRole("button",{name:"新建本地图文档",exact:true}).waitFor();
+    await page.getByRole("button",{name:"新建 .cgraph",exact:true}).waitFor();
     // Inspect what would be offered to the native Save As dialog, then cancel.
     let blank;
     await page.route("**/api/session/cgraph/files/copy",async route=>{
       blank=route.request().postDataBuffer();
       await route.fulfill({contentType:"application/json",body:"null"});
     });
-    await Promise.all([page.waitForResponse(r=>r.url().endsWith("/cgraph/files/copy")),click("新建本地图文档")]);
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith("/cgraph/files/copy")),click("新建 .cgraph")]);
     assert.match(Buffer.from(unzipSync(blank)["graph.txt"]).toString("utf8"),/Co-Growth CGraph\/5-draft\.1/);
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith("/cgraph/files/copy")),click("新建 .cgraphx")]);
+    assert.match(Buffer.from(unzipSync(blank)["graph.txt"]).toString("utf8"),/Co-Growth CGraphX\/1-draft\.1/);
     await page.unroute("**/api/session/cgraph/files/copy");
     assert.equal(await workspace.inputValue(),"local-files");
     assert.deepEqual(await readFile(file),Buffer.from(graph));
@@ -356,4 +358,5 @@ try{await check(false);await check(true);}finally{model.close();await browser.cl
 if(process.env.CG_DESKTOP_CLIENT){
   process.env.CG_PORTABLE_LANGUAGE="1";
   try{await import("./cgraph-language-smoke.mjs");}finally{delete process.env.CG_PORTABLE_LANGUAGE;}
+  await import("./cgraphx-smoke.mjs");
 }

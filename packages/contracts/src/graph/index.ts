@@ -36,6 +36,7 @@ export const canvasEdgeSchema = canvasConnectionSchema.extend({
   source: canvasId,
   target: canvasId,
   label: z.string().max(CANVAS_RELATION_LABEL_LIMIT).default(""),
+  description: z.string().optional(),
   directed: z.boolean().optional()
 });
 export const linkedGraphEdgeSchema = canvasEdgeSchema.omit({role:true,mergeTarget:true}).extend({

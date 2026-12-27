@@ -13,6 +13,12 @@ export const FilePreview=memo(function FilePreview({file}:{file:Entry}){
     {file.nodes?<><FileText size={22}/>{t("打开后生成缩略图")}</>:<><Network size={22}/>{t("空白图文档")}</>}
   </span>;
   const {nodes,edges}=preview;
+  const pair=(a:number,b:number)=>Math.min(a,b)*nodes.length+Math.max(a,b);
+  const counts=new Map<number,number>(),next=new Map<number,number>();
+  for(const [a,b] of edges){
+    const key=pair(a,b);
+    counts.set(key,(counts.get(key)??0)+1);
+  }
   const width=Math.max(...nodes.map(([x,,w])=>x+w)),height=Math.max(...nodes.map(([,y,,h])=>y+h));
   const scale=Math.min(276/width,112/height);
   const boxes=nodes.map(([x,y,w,h])=>({
@@ -35,6 +41,16 @@ export const FilePreview=memo(function FilePreview({file}:{file:Entry}){
               d={`M${a.x-3} ${a.y+d*a.h/2} c-14 ${d*18} 20 ${d*18} 6 0`}/>;
           }
           if(!dx&&!dy)return null;
+          const key=pair(source,target),count=counts.get(key)!;
+          if(count>1){
+            const index=next.get(key)??0;
+            next.set(key,index+1);
+            const offset=(index-(count-1)/2)*Math.min(22,92/count)*(source<target?1:-1);
+            const len=Math.hypot(dx,dy);
+            const x=(a.x+b.x)/2-dy*offset/len,y=(a.y+b.y)/2+dx*offset/len;
+            const end=Math.min(1,.5/Math.max(Math.abs(b.x-x)/b.w,Math.abs(b.y-y)/b.h));
+            return <path key={i} markerEnd={arrow} d={"M"+a.x+" "+a.y+" Q"+x+" "+y+" "+(b.x-end*(b.x-x))+" "+(b.y-end*(b.y-y))}/>;
+          }
           const end=Math.min(1,0.5/Math.max(Math.abs(dx)/b.w,Math.abs(dy)/b.h));
           return <line key={i} x1={a.x} y1={a.y} x2={b.x-end*dx} y2={b.y-end*dy} markerEnd={arrow}/>;
         })}

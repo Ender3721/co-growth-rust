@@ -31,9 +31,14 @@ fn failure(message: &str) -> Problem {
 fn revision(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
+fn file_format(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?;
+    ["cgraph", "cgraphx"]
+        .into_iter()
+        .find(|ext| extension.eq_ignore_ascii_case(ext))
+}
 fn valid(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|v| v.eq_ignore_ascii_case("cgraph"))
+    file_format(path).is_some()
         && !path.to_string_lossy().starts_with(r"\\")
         && path
             .file_name()
@@ -44,7 +49,7 @@ fn same_document(a: &Path, b: &Path) -> bool {
 }
 fn local(path: &Path) -> Result<()> {
     if !valid(path) || path.is_symlink() {
-        return Err(failure("请选择本机的 .cgraph 文件。"));
+        return Err(failure("请选择本机的 .cgraph 或 .cgraphx 文件。"));
     }
     Ok(())
 }
@@ -104,19 +109,32 @@ fn english(headers: &HeaderMap) -> bool {
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("en"))
 }
 
+// A caller can choose a document format, never a file path or a filter string.
+fn save_format(headers: &HeaderMap) -> Result<&'static str> {
+    match headers.get("x-cgraph-format").map(|h| h.as_bytes()) {
+        None | Some(b"cgraph") => Ok("cgraph"),
+        Some(b"cgraphx") => Ok("cgraphx"),
+        _ => Err(failure("不支持的图文档格式。")),
+    }
+}
 #[cfg(windows)]
-fn dialog(save: bool, en: bool) -> Result<Option<PathBuf>> {
+fn dialog(output: Option<&str>, en: bool) -> Result<Option<PathBuf>> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut name = vec![0u16; 32768];
-    let filter = if en {
-        "Co-Growth graph document (*.cgraph)\0*.cgraph\0\0"
+    let save = output.is_some();
+    let pattern = output.map_or_else(|| "*.cgraph;*.cgraphx".into(), |ext| format!("*.{ext}"));
+    let label = if en {
+        "Co-Growth graph document"
     } else {
-        "Co-Growth 图文档 (*.cgraph)\0*.cgraph\0\0"
-    }
-    .encode_utf16()
-    .collect::<Vec<_>>();
-    let ext = "cgraph\0".encode_utf16().collect::<Vec<_>>();
+        "Co-Growth 图文档"
+    };
+    let filter = format!("{label} ({pattern})\0{pattern}\0\0")
+        .encode_utf16()
+        .collect::<Vec<_>>();
+    let ext = format!("{}\0", output.unwrap_or("cgraph"))
+        .encode_utf16()
+        .collect::<Vec<_>>();
     let title = match (save, en) {
         (true, true) => "Save graph document as\0",
         (false, true) => "Open graph document\0",
@@ -166,7 +184,7 @@ fn dialog(save: bool, en: bool) -> Result<Option<PathBuf>> {
     ))))
 }
 #[cfg(not(windows))]
-fn dialog(_: bool, _: bool) -> Result<Option<PathBuf>> {
+fn dialog(_: Option<&str>, _: bool) -> Result<Option<PathBuf>> {
     Err(failure("请使用浏览器的文件选择器。"))
 }
 
@@ -277,7 +295,7 @@ async fn open(
         "pending" => d.pending(),
         "pick" => {
             enabled(&a).await?;
-            worker(move || dialog(false, english(&headers))).await?
+            worker(move || dialog(None, english(&headers))).await?
         }
         _ => return Err(failure("无效的打开操作。")),
     };
@@ -311,8 +329,9 @@ async fn save(
     enabled(&a).await?;
     worker(move || {
         let _guard = d.writing.lock().unwrap();
+        let format = save_format(&headers)?;
         let (file, expected) = if token == "copy" {
-            let Some(file) = dialog(true, english(&headers))? else {
+            let Some(file) = dialog(Some(format), english(&headers))? else {
                 return Ok(Json(Value::Null));
             };
             local(&file)?;
@@ -341,6 +360,9 @@ async fn save(
                 .ok_or_else(|| failure("缺少原件版本。"))?;
             (path, Some(expected.to_owned()))
         };
+        if file_format(&file) != Some(format) {
+            return Err(failure("扩展名与所选图文档格式不符，原文件未修改。"));
+        }
         write(&file, &data, expected.as_deref())?;
         let mut saved = d.remember(a.key, file);
         saved.0["revision"] = json!(revision(&data));
@@ -377,6 +399,32 @@ pub fn routes(d: Documents) -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_formats_are_explicit_and_local() {
+        for name in ["old.cgraph", "图.CGRAPHX", "a.b.CGraphX"] {
+            assert!(valid(Path::new(name)));
+        }
+        for name in [
+            r"\\server\share\a.cgraphx",
+            "a.cgraphx.exe",
+            "a.cgraphx:b.cgraph",
+            "x.zip",
+        ] {
+            assert!(!valid(Path::new(name)));
+        }
+        let mut headers = HeaderMap::new();
+        assert_eq!(save_format(&headers).unwrap(), "cgraph");
+        headers.insert("x-cgraph-format", "cgraphx".parse().unwrap());
+        assert_eq!(save_format(&headers).unwrap(), "cgraphx");
+        headers.insert("x-cgraph-format", "txt".parse().unwrap());
+        assert!(save_format(&headers).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("文档.cgraphx");
+        let body = b"PK\x03\x04x";
+        write(&file, body, None).unwrap();
+        assert_eq!(read(&file).unwrap(), body);
+        assert!(write(&file, body, Some("stale")).is_err());
+    }
     #[test]
     fn opening_the_same_file_reuses_its_session_handle() {
         let dir = tempfile::tempdir().unwrap();

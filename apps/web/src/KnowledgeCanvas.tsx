@@ -41,7 +41,9 @@ import { CanvasTeamCopy } from "./CanvasTeamCopy";
 import type { Workspace, Card } from "./types";
 import { measureCanvasCardLayout, scheduleCanvasCardLayout, canvasCardWidth, STRUCTURE_CARD_WIDTH, MIN_CANVAS_CARD_BODY_HEIGHT, type CanvasCardLayout } from "./canvasCardLayout";
 import { CanvasEdgeCutTrail, canvasEdgeTypes } from "./CompactCanvasEdge";
-import { changeRelation, relationMarkers, type RelationAction } from "./graphRelation";
+import { RelationDialog } from "./RelationControls";
+import { changeRelation, relationMarkers, relationDescriptions, type RelationAction } from "./graphRelation";
+import { copyPlainText } from "./textClipboard";
 import { useChildToParentArrows } from "./graphArrowPreference";
 import { CanvasReadingDialog, CanvasToolbarSearch, CanvasViewTools } from "./CanvasReading";
 import { Map as MapIcon } from "lucide-react";
@@ -309,6 +311,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const [canvasNodes, setCanvasNodes] = useState<CanvasNode[]>(() => migrateAnnotationObjects(normalizePositions(detail.nodes)));
   const [canvasEdges, setCanvasEdges] = useState<CanvasEdge[]>(detail.edges);
   const [editingEdgeId, setEditingEdgeId] = useState("");
+  const [pendingRelation,setPendingRelation]=useState<CanvasEdge>();
   const childToParentArrows = useChildToParentArrows();
   const [foldState, setFoldState] = useState(() => ({ canvasId: detail.canvas.id, ids: [...new Set([...readFoldedCanvasGroups(detail.canvas.id), ...detail.nodes.filter(node=>presentationOf(node)?.folded).map(node=>node.id)])] }));
   const [groupNames, setGroupNames] = useState(() => ({ canvasId: detail.canvas.id, titles: readCanvasGroupTitles(detail.canvas.id) }));
@@ -707,6 +710,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     setCanvasNodes(snapshot.nodes);
     setCanvasEdges(snapshot.edges);
     setEditingEdgeId("");
+    setPendingRelation(undefined);
     setEditingBodyNodeId(null);
     setFoldState({ canvasId: detail.canvas.id, ids: [...new Set([...readFoldedCanvasGroups(detail.canvas.id), ...detail.nodes.filter(node=>presentationOf(node)?.folded).map(node=>node.id)])] });
     setGroupNames({ canvasId: detail.canvas.id, titles: readCanvasGroupTitles(detail.canvas.id) });
@@ -1942,11 +1946,11 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     deleteEdges(crossed);
   }, [flushPendingEditors, commitPendingHistory, deleteEdges]);
 
-  const updateRelation = useLatestCanvasCallback((id: string, edit: RelationAction | { label: string }) => {
+  const updateRelation = useLatestCanvasCallback((id: string, edit: RelationAction | { label: string; description?: string }) => {
     if (!canEdit || growth.active) return;
     const latest = latestCanvasStateRef.current, edge = latest.edges.find(item => item.id === id);
-    if (!edge || (typeof edit !== "string" && edge.label === edit.label)) return;
-    const next = typeof edit === "string" ? changeRelation(edge, edit) : { ...edge, label: edit.label };
+    if (!edge || (typeof edit !== "string" && edge.label === edit.label && (edit.description===undefined || edge.description===edit.description))) return;
+    const next = typeof edit === "string" ? changeRelation(edge, edit) : { ...edge, ...edit };
     if (next === edge) return;
     commitPendingHistory();
     const edges = latest.edges.map(item => item.id === id ? next : item);
@@ -1958,17 +1962,31 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     if (!canEdit || growth.active) return;
     setCanvasContextMenu(null); setEditingEdgeId(id);
   });
-  const finishRelationLabel = useLatestCanvasCallback((id: string, label?: string) => {
-    if (label !== undefined) updateRelation(id, { label });
+  const finishRelationLabel = useLatestCanvasCallback((id: string, label?: string, description?:string) => {
+    if(pendingRelation?.id===id){
+      const latest=latestCanvasStateRef.current;
+      if(label!==undefined&&canEdit&&!growth.active&&latest.edges.length<CANVAS_EDGE_LIMIT&&
+        [pendingRelation.source,pendingRelation.target].every(endpoint=>latest.nodes.some(n=>n.id===endpoint))){
+        commitPendingHistory();
+        const edges=[...latest.edges,{...pendingRelation,label,description}];
+        latestCanvasStateRef.current={...latest,edges};
+        setCanvasEdges(edges);
+        commitPendingHistory();
+      }
+      setPendingRelation(undefined);
+    }else if (label !== undefined) updateRelation(id, description===undefined?{label}:{label,description});
     setEditingEdgeId("");
   });
+  const editingRelation=pendingRelation||(editingEdgeId?canvasEdges.find(e=>e.id===editingEdgeId&&(fileCanvas||e.description!==undefined)):undefined);
   const edgeSelection = useMemo(() => new Set(growth.active ? [] : selectedNodeIds), [growth.active, selectedNodeIds]);
   const lanes = useMemo(()=>{
-    const counts=new Map<string,number>(),lanes=new Map<string,number>();
+    const pairs=new Map<string,string[]>(),lanes=new Map<string,{index:number;count:number}>();
     for(const edge of canvasEdges){
-      const pair=JSON.stringify([edge.source,edge.target].sort()),lane=counts.get(pair)??0;
-      lanes.set(edge.id,lane);counts.set(pair,lane+1);
+      const pair=JSON.stringify([edge.source,edge.target].sort());
+      const ids=pairs.get(pair);
+      if(ids)ids.push(edge.id);else pairs.set(pair,[edge.id]);
     }
+    for(const ids of pairs.values())if(ids.length>1)ids.forEach((id,index)=>lanes.set(id,{index,count:ids.length}));
     return lanes;
   },[canvasEdges]);
   const flowEdges = useMemo<Edge[]>(() => canvasEdges.filter((item) => {
@@ -1983,7 +2001,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     const sourceSelected = edgeSelection.has(source), targetSelected = edgeSelection.has(target);
     const highlighted = sourceSelected || targetSelected;
     const editable = canEdit && !growth.active;
-    const stroke = anchorsToText ? "var(--blue)" : "var(--canvas-edge-color, #9ca9a5)";
+    const parallel=lanes.has(item.id);
+    const stroke = anchorsToText ? "var(--blue)" : parallel ? "var(--teal)" : "var(--canvas-edge-color, #9ca9a5)";
     const arrowAtSource = childToParentArrows !== reversed;
     const arrowSelected = arrowAtSource ? sourceSelected : targetSelected;
     const arrowColor = highlighted ? (arrowSelected ? "var(--blue)" : "var(--canvas-edge-far-blue)") : stroke;
@@ -1997,18 +2016,19 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       type: anchorsToText ? "textCanvas" : readingMode ? "compactCanvas" : "adaptiveCanvas",
       data: {
         sourceSelected, targetSelected, cuttable: editable,lane:lanes.get(item.id),
-        relation: editable ? { editing: editingEdgeId === item.id, start: startRelationLabel, finish: finishRelationLabel, register: registerEditorCommit } : undefined,
+        relation: editable ? { editing: !fileCanvas&&item.description===undefined&&editingEdgeId === item.id, start: startRelationLabel,
+          finish: finishRelationLabel, register: registerEditorCommit,description:item.description } : undefined,
         conciseAction: editable && anchorsToText && conciseCandidates.get(target) === source
           ? {busy:conciseBusyIds.includes(target),disabled:conciseBusy || !canUseAi,onClick:()=>void simplifyChildren([target],true)} : undefined
       },
       animated: !highlighted && (["解释", "追问", "Explain", "Follow-up"].includes(item.label) || /^(解释：|Explanation:)/.test(item.label)),
       zIndex: edgeSelection.size && !highlighted ? -1 : 0,
-      style: { stroke, strokeWidth: highlighted ? 1.8 : 1, opacity: highlighted ? 1 : edgeSelection.size ? 0.32 : 0.62 },
+      style: { stroke, strokeWidth: highlighted ? 1.8 : parallel ? 1.35 : 1, opacity: highlighted ? 1 : edgeSelection.size ? 0.32 : parallel ? 0.85 : 0.62 },
       labelStyle: { fill: "var(--canvas-edge-label-color, #5d6a66)", fontSize: 11 },
       deletable: editable,
       selectable: editable
     };
-  }), [cutPreview, growth.active, growth.frame, edgeSelection, canEdit, canUseAi, conciseBusy, conciseBusyIds, conciseCandidates, simplifyChildren, canvasEdges, textHandlesByEdge, visibleNodeIds, readingMode, canvasNodesById, readOnlyRestored, reversedPaths, childToParentArrows, editingEdgeId, startRelationLabel, finishRelationLabel, registerEditorCommit]);
+  }), [fileCanvas, lanes, cutPreview, growth.active, growth.frame, edgeSelection, canEdit, canUseAi, conciseBusy, conciseBusyIds, conciseCandidates, simplifyChildren, canvasEdges, textHandlesByEdge, visibleNodeIds, readingMode, canvasNodesById, readOnlyRestored, reversedPaths, childToParentArrows, editingEdgeId, startRelationLabel, finishRelationLabel, registerEditorCommit]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasFlowNode>(flowNodes);
   const displayedFlowNodes = useMemo(() => projectCardEnvelopes(nodes), [nodes]);
@@ -2055,23 +2075,24 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       setError(t("单个画布最多可保存 {0} 条关系线", CANVAS_EDGE_LIMIT.toLocaleString(intlLocale())));
       return;
     }
-    if (canvasEdges.some((edge) => edge.source === connection.source && edge.target === connection.target)) {
-      setNotice(t("这两个节点之间已经有一条关系线"));
-      return;
-    }
     const from=connectedGroups.structure.byCard.get(connection.source)?.identity;
     const to=connectedGroups.structure.byCard.get(connection.target)?.identity;
     const crossGraph=from && to && from.placement!==to.placement;
-    setCanvasEdges((items) => [...items, {
-      id: crypto.randomUUID(),
+    const relation:CanvasEdge={
+      id:crypto.randomUUID(),
       ...(crossGraph ? {role:"relation" as const} : {}),
       source: connection.source!,
       target: connection.target!,
       label: t("关联")
-    }]);
+    };
+    if(fileCanvas){
+      setPendingRelation(relation);
+      return;
+    }
+    setCanvasEdges((items) => [...items,relation]);
     setDirty(true);
     setNotice(crossGraph ? t("已建立跨图关系。可在画布结构的画布层关系中选择合并。") : t("关系线已创建。点击线上文字可编辑描述，右键可调整方向。"));
-  }, [canEdit, canvasEdges,connectedGroups]);
+  }, [canEdit, canvasEdges,connectedGroups,fileCanvas]);
 
   const compactCanvas = canvasLayout.toggleCompact;
 
@@ -2695,9 +2716,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     
             {!titleTarget && <CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>}
             <CanvasStructure key={detail.canvas.id} canStar={enabled("favorites")} structure={connectedGroups.structure} collected={collectionCardIds}
+              copyRelations={fileCanvas&&canvasEdges.length?container=>copyPlainText(relationDescriptions(canvasNodes,canvasEdges),container):undefined}
               editable={canEdit && !guest && !sharePermission} registered={!!detail.canvas.objectId||detail.nodes.some(n=>n.identity)}
               prepareObjects={(!host||host.spaceObjects)&&!guest&&!sharePermission&&canEdit?prepareObjectChange:undefined}
-              libraryAccess={host?.spaceObjects} enabled={host?.enabled}
+              localFile={fileCanvas} libraryAccess={host?.spaceObjects} enabled={host?.enabled}
               merge={(id,target)=>{
                 if (!canEdit || guest || sharePermission) return;
                 flushPendingEditors();commitPendingHistory();
@@ -2874,6 +2896,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
 
         {!growth.active && <CanvasAnnotationLinks onRestore={restoreConcise} restored={readOnlyRestored} nodes={visibleCanvasNodes} />}
         {canEdit && !growth.active && <CanvasEdgeCutTrail onPreview={setCutPreview} onCut={cutCrossedEdges}/>}
+        {canEdit&&!growth.active&&editingRelation&&<RelationDialog key={editingRelation.id}
+          edge={editingRelation} creating={!!pendingRelation} register={registerEditorCommit} finish={finishRelationLabel}
+          from={canvasNodesById.get(editingRelation.source)?.title||editingRelation.source}
+          to={canvasNodesById.get(editingRelation.target)?.title||editingRelation.target}/>}
         <CanvasMiddlePan surface={canvasSurfaceRef} mode={interactionMode} canvasId={detail.canvas.id} canEdit={canEdit} onSelect={ids => {
           const selected = canvasSelection.selectGroup(ids); setNodes(items => items.map(node => ({ ...node, selected: selected.includes(node.id) })));
           setEdges(items => items.map(edge => ({ ...edge, selected: false }))); setCanvasContextMenu(null);

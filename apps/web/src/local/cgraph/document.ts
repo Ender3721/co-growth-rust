@@ -4,7 +4,7 @@ import {createCardEnvelope} from "../../canvasCardEnvelope";
 import {objectOf,objectMedia,envelopeBinding} from "../../canvasObjects";
 import {canvasEdgeSchema} from "@co-growth/contracts/graph";
 import {digest,pack,unpack,text,utf8} from "./archive";
-import {parseGraph,graphText,parseValue,isRecord,requireValue,type Fields,type Graph,type Syntax} from "./format";
+import {parseGraph,graphText,parseValue,isRecord,requireValue,type Fields,type Graph,type GraphFormat,type Syntax} from "./format";
 
 const rec=(v:unknown):Fields=>isRecord(v)?v:{};
 const str=(v:unknown)=>typeof v==="string"?v:"";
@@ -83,8 +83,9 @@ function cardFields(f:Fields,resolve:(id:string)=>string):Partial<CanvasNode>{
     media,comment:str(n.comment),subtitle:str(n.subtitle),locked:n.locked===true,collapsed:n.collapsed===true,
     sourceTerm:str(n.sourceTerm)||undefined,createdAt:str(n.createdAt)||undefined,updatedAt:str(n.updatedAt)||undefined};
 }
-export async function readDocument(data:Uint8Array):Promise<DocumentData>{
+export async function readDocument(data:Uint8Array,name?:string):Promise<DocumentData>{
   const files=unpack(data),graph=parseGraph(text(files.get("graph.txt")!));
+  if(name!==undefined)requireValue(name.toLowerCase().endsWith("."+graph.format),t("文件扩展名与图文档内容不符，应为 .{0}。",graph.format));
   const raw=files.get("layout.json"),layout=raw?parseValue(text(raw)):{version:1};
   requireValue(isRecord(layout)&&layout.version===1,t("不支持这个布局版本。"));
   requireValue(graph.nodes.size+graph.groups.size<=CANVAS_NODE_LIMIT&&graph.edges.size<=CANVAS_EDGE_LIMIT,t("文档超出画布容量。"));
@@ -129,7 +130,8 @@ export async function readDocument(data:Uint8Array):Promise<DocumentData>{
   }
   for(const e of graph.edges.values()){
     const label=typeof e.fields.标签==="string"?e.fields.标签:e.kind;
-    const checked=canvasEdgeSchema.safeParse({...rec(e.fields.画布连线),id:e.id,source:e.source,target:e.target,label,directed:e.directed});
+    const description=typeof e.fields.说明==="string"?e.fields.说明:undefined;
+    const checked=canvasEdgeSchema.safeParse({...rec(e.fields.画布连线),id:e.id,source:e.source,target:e.target,label,description,directed:e.directed});
     requireValue(checked.success,t("连线属性无效 · {0}",e.id));
     detail.edges.push({...checked.data,id:e.id});
   }
@@ -165,17 +167,18 @@ export async function readDocument(data:Uint8Array):Promise<DocumentData>{
   }
   return {detail,graph,layout,files,attachments:assets,envelopes};
 }
-export function emptyDocument(syntax:Syntax="zh"):DocumentData{
-  const graph:Graph={syntax,header:{文档:crypto.randomUUID(),创建时间:new Date().toISOString(),必需特性:[],编码:"UTF-8"},nodes:new Map(),edges:new Map(),groups:new Map()};
+export function emptyDocument(syntax:Syntax="zh",format:GraphFormat="cgraph"):DocumentData{
+  const graph:Graph={format,syntax,header:{文档:crypto.randomUUID(),创建时间:new Date().toISOString(),必需特性:[],编码:"UTF-8"},nodes:new Map(),edges:new Map(),groups:new Map()};
   return {graph,layout:{version:1},files:new Map(),attachments:[],envelopes:new Map(),
     detail:{canvas:{id:crypto.randomUUID(),title:syntax==="en"?"Untitled":"未命名",canvas_type:"knowledge_discovery",version:1},nodes:[],edges:[]}};
 }
 const entries=(map:Map<string,unknown>)=>Object.fromEntries(map);
-export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=false,syntax:Syntax=doc.graph.syntax??"zh"){
+export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=false,syntax:Syntax=doc.graph.syntax,format:GraphFormat=doc.graph.format){
   const old=doc.graph;
+  requireValue(asCopy||format===old.format,t("转换格式时请另存副本。"));
   const header:Fields={...old.header,图名:draft.title,修改时间:new Date().toISOString()};
   if(asCopy)header.文档=crypto.randomUUID();
-  const graph:Graph={syntax,header,nodes:new Map(),edges:new Map(),groups:new Map()};
+  const graph:Graph={format,syntax,header,nodes:new Map(),edges:new Map(),groups:new Map()};
   const shapes=new Map<string,Fields>(),paths=new Map<string,Fields>(),frames=new Map<string,Fields>();
   const cards=draft.nodes.filter(n=>!envelopeBinding(objectOf(n)));
   const cx=cards.length?(Math.min(...cards.map(n=>n.x))+Math.max(...cards.map(n=>n.x+(n.width??320))))/2:0;
@@ -220,10 +223,15 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
     shapes.set(id,{...rec(rec(doc.layout.nodes)[id]),pos:[x-cx,y-cy],size:[width??320,height??210]});
   }
   for(const e of draft.edges){
-    const prev=old.edges.get(e.id),kind=prev?.kind??(syntax==="en"?"related":"关联");
+    const prev=old.edges.get(e.id);
+    const kind=prev?.kind??(/^[^\s|]+$/u.test(e.label)?e.label:syntax==="en"?"related":"关联");
     const f:Fields={...prev?.fields};
     if(e.role||e.mergeTarget||f.画布连线)f.画布连线={...rec(f.画布连线),role:e.role,mergeTarget:e.mergeTarget};
     if(e.label!==kind||"标签" in f)f.标签=e.label;
+    if(e.description!==undefined){
+      requireValue(f.说明===undefined||typeof f.说明==="string",t("连线 {0} 的说明含有非文本数据，已保留原件。",e.id));
+      f.说明=e.description;
+    }else if(typeof f.说明==="string")delete f.说明;
     requireValue(graph.nodes.has(e.source)&&graph.nodes.has(e.target),t("请先移除连接到包络本身的连线。"));
     graph.edges.set(e.id,{id:e.id,source:e.source,target:e.target,directed:e.directed!==false,kind,fields:f});
     refs(f,"&"+e.id);
@@ -253,5 +261,10 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
   const bytes=pack(files);
   const verified=await readDocument(bytes);
   requireValue(verified.detail.nodes.length===draft.nodes.length&&verified.detail.edges.length===draft.edges.length,t("保存校验不一致。"));
+  for(const e of graph.edges.values()){
+    const read=verified.graph.edges.get(e.id);
+    requireValue(read&&read.source===e.source&&read.target===e.target&&read.directed===e.directed&&read.kind===e.kind
+      &&read.fields.标签===e.fields.标签&&JSON.stringify(read.fields.说明)===JSON.stringify(e.fields.说明),t("连线 {0} 的保存校验不一致。",e.id));
+  }
   return {bytes,graph,envelopes,files,attachments:verified.attachments};
 }

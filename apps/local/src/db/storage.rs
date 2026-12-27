@@ -44,6 +44,7 @@ impl Store<'_> {
                 w.source == a.member
                     && w.target == b.member
                     && w.label == wire.edge.label
+                    && w.description == wire.edge.description
                     && w.directed == wire.edge.directed
             }) {
                 structure.insert(key.clone(), (a.placement.clone(), *version, member.clone()));
