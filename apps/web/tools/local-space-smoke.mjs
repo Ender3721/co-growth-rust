@@ -248,6 +248,11 @@ async function onlineExamples(page,shot){
     const catalog=await (await r.fetch()).json();
     await r.fulfill({json:{...catalog,activity:[{day:activity[0].day,count:38}],accountActivity:activity}});
   });
+  // The isolated Windows guest has no network adapter. Exercise both states
+  // explicitly so the fixture does not inherit the host's connection status.
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,"onLine",{value:false,configurable:true});
+  });
   await page.reload();
   await nav("首页");
   const summary=page.locator(".activity-summary");
@@ -257,7 +262,14 @@ async function onlineExamples(page,shot){
   await button("个人活动").click();await summary.getByText("29 个活跃日").waitFor();
   await nav("设置");
   const settings=page.locator(".lc-account");
+  await settings.getByRole("button",{name:"重新连接",exact:true}).waitFor();
+  assert.deepEqual(actions,[],"Offline startup must only read the cached catalog");
+  await page.evaluate(()=>{
+    Object.defineProperty(navigator,"onLine",{value:true,configurable:true});
+    window.dispatchEvent(new Event("online"));
+  });
   await settings.locator(".lc-protected").filter({hasText:"2 幅联图"}).waitFor();
+  assert.deepEqual(actions,["both"],"Reconnect must start a two-way comparison");
   assert.doesNotMatch(await settings.innerText(),/同步未完成/);
   const modal=page.locator("dialog.lc-transfer-confirm");
   for(const [label,direction,confirm] of [["上传到云端","upload","确认上传"],["下载到本机","download","确认下载"]]){
