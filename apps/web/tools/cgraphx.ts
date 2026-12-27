@@ -61,6 +61,26 @@ const rich=source.replace("[关系]",'附件.m = '+JSON.stringify({path:"media/e
 const richDoc=await readDocument(pack(new Map([["graph.txt",utf8(rich)],["media/e.txt",media],
   ["layout.json",utf8(JSON.stringify({...layout,edges:{r3:{via:[[18,42]],color:"teal"}}}))]])));
 const draft=insertion(richDoc,false);
+// Ports belong to their endpoints. A second save in the same editor must not
+// turn a reversed route around again or shift its bends a second time.
+const routed=await readDocument(pack(new Map([["graph.txt",utf8(source.replace(
+  '  说明 = "导师每周和学生一起复盘实验。"','  源端口 = "a"\n  目标端口 = "b"\n  说明 = "导师每周和学生一起复盘实验。"'
+).replace('  说明 = "导师从课题经费中支付材料费。"','  源端口 = "source-only"'))],
+["layout.json",utf8(JSON.stringify({...layout,edges:{r1:{via:[[12,18],[42,72]]}}}))]])));
+const reversed=insertion(routed,false);
+for(const e of reversed.edges.slice(0,2))[e.source,e.target]=[e.target,e.source];
+for(const card of reversed.nodes)card.x+=20;
+for(const format of ["cgraph","cgraphx"] as const){
+  const result=await encodeDocument(routed,reversed,true,"zh",format);
+  const saved=await readDocument(result.bytes);
+  assert.equal(saved.graph.edges.get("r1")!.fields.源端口,"b");
+  assert.equal(saved.graph.edges.get("r1")!.fields.目标端口,"a");
+  assert.equal(saved.graph.edges.get("r2")!.fields.目标端口,"source-only");
+  assert(!("源端口" in saved.graph.edges.get("r2")!.fields));
+  assert.deepEqual((saved.layout.edges as Record<string,{via:number[][]}>).r1.via,[[22,72],[-8,18]]);
+  routed.graph=result.graph;
+  routed.layout=result.editorLayout;
+}
 const r1=draft.edges.find(e=>e.id==="r1")!;
 r1.description='第一行\n[细节] | " → "\n& r3  🧪';
 r1.label="导师 指导";

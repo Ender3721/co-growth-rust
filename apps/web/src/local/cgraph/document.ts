@@ -222,10 +222,19 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
     graph.nodes.set(id,{id,title,fields:f});refs(f,"@"+id);
     shapes.set(id,{...rec(rec(doc.layout.nodes)[id]),pos:[x-cx,y-cy],size:[width??320,height??210]});
   }
+  const editorPaths={...rec(doc.layout.edges)};
   for(const e of draft.edges){
     const prev=old.edges.get(e.id);
     const kind=prev?.kind??(/^[^\s|]+$/u.test(e.label)?e.label:syntax==="en"?"related":"关联");
     const f:Fields={...prev?.fields};
+    if(prev&&prev.source!==prev.target&&prev.source===e.target&&prev.target===e.source){
+      // A port stays on its own card. Route points follow the new traversal.
+      delete f.源端口;delete f.目标端口;
+      if("源端口" in prev.fields)f.目标端口=prev.fields.源端口;
+      if("目标端口" in prev.fields)f.源端口=prev.fields.目标端口;
+      const path=rec(editorPaths[e.id]);
+      if(Array.isArray(path.via))editorPaths[e.id]={...path,via:[...path.via].reverse()};
+    }
     if(e.role||e.mergeTarget||f.画布连线)f.画布连线={...rec(f.画布连线),role:e.role,mergeTarget:e.mergeTarget};
     if(e.label!==kind||"标签" in f)f.标签=e.label;
     if(e.description!==undefined){
@@ -235,7 +244,7 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
     requireValue(graph.nodes.has(e.source)&&graph.nodes.has(e.target),t("请先移除连接到包络本身的连线。"));
     graph.edges.set(e.id,{id:e.id,source:e.source,target:e.target,directed:e.directed!==false,kind,fields:f});
     refs(f,"&"+e.id);
-    const path={...rec(rec(doc.layout.edges)[e.id])};
+    const path={...rec(editorPaths[e.id])};
     if(Array.isArray(path.via))path.via=path.via.map(p=>pair(p)?[p[0]-cx,p[1]-cy]:p);
     paths.set(e.id,path);
   }
@@ -266,5 +275,8 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
     requireValue(read&&read.source===e.source&&read.target===e.target&&read.directed===e.directed&&read.kind===e.kind
       &&read.fields.标签===e.fields.标签&&JSON.stringify(read.fields.说明)===JSON.stringify(e.fields.说明),t("连线 {0} 的保存校验不一致。",e.id));
   }
-  return {bytes,graph,envelopes,files,attachments:verified.attachments};
+  // The active editor keeps its original coordinate system. Only the file
+  // above is recentered, so subsequent saves apply the offset exactly once.
+  const editorLayout={...doc.layout,edges:editorPaths};
+  return {bytes,graph,envelopes,files,attachments:verified.attachments,editorLayout};
 }

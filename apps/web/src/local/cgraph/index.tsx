@@ -279,7 +279,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
       if(!saved)return;
       if(copy)await closeFile(previous);
       opened.ref=saved;rename(saved.name);
-      doc.graph=encoded.graph;doc.envelopes=encoded.envelopes;doc.files=encoded.files;doc.attachments=encoded.attachments;
+      doc.graph=encoded.graph;doc.layout=encoded.editorLayout;doc.envelopes=encoded.envelopes;doc.files=encoded.files;doc.attachments=encoded.attachments;
       const detail={...doc.detail,canvas:{...doc.detail.canvas,title:draft.title,version:++version.current},nodes:draft.nodes,edges:draft.edges};
       doc.detail=detail;
       try{
