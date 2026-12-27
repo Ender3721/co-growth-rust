@@ -63,6 +63,7 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN"){
       });
       await page.getByRole("button",{name:"另存为",exact:true}).click();
       const dialog=page.getByRole("dialog",{name:"另存为",exact:true});
+      assert.deepEqual(await dialog.getByLabel("副本格式").locator("option").allTextContents(),[".cgraphx",".cgraph"]);
       await dialog.getByLabel("副本格式").selectOption(format);
       await dialog.getByLabel("副本语法").selectOption(syntax);
       await shot("copy-"+format);
@@ -179,6 +180,10 @@ try{
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+w");
     await page.locator(".cg-reopen .cg-structure-links path").first().waitFor();
+    for(const ext of ["cgraphx","cgraph"]){
+      const create=page.getByRole("button",{name:"新建 ."+ext,exact:true});
+      assert.equal(await create.getAttribute("title"),null);
+    }
     await shot("recent");
     await page.getByLabel("切换工作空间").selectOption("personal");
     await page.locator(".canvas-project-card",{hasText:"导师与学生"}).locator(".canvas-project-open").click();

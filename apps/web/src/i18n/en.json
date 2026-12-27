@@ -6666,8 +6666,6 @@
   "另存为 .cgraph 或 .cgraphx": "Save as .cgraph or .cgraphx",
   "当前格式为 .{0}": "Current format is .{0}",
   "副本格式": "Copy format",
-  ".cgraphx · 每条关系和说明写在一起": ".cgraphx · One record per relationship",
-  ".cgraph · 兼容 CGraph 5": ".cgraph · CGraph 5 compatible",
   "每条关系的方向、名称和说明都会保留。另存后继续编辑副本，原文件不变。": "Each relationship keeps its direction, name and description. You will edit the copy. The original stays unchanged.",
   "请选择本机的 .cgraph 或 .cgraphx 文件。": "Choose a local .cgraph or .cgraphx file.",
   "请选择 .cgraph 或 .cgraphx 图文档。": "Choose a .cgraph or .cgraphx document.",

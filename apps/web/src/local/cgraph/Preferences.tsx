@@ -91,8 +91,8 @@ function Preferences({source,format="cgraph",close,saveAs,copyOnly}:Pick<Props,"
       </>}
       {copyOnly&&<label>{t("副本格式")}
         <select aria-label={t("副本格式")} value={target} onChange={e=>setTarget(e.target.value as GraphFormat)}>
-          <option value="cgraphx">{t(".cgraphx · 每条关系和说明写在一起")}</option>
-          <option value="cgraph">{t(".cgraph · 兼容 CGraph 5")}</option>
+          <option value="cgraphx">.cgraphx</option>
+          <option value="cgraph">.cgraph</option>
         </select>
       </label>}
       <label>{t("副本语法")}
