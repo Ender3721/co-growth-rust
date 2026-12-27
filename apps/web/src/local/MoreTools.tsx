@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,HardDrive,Layers,ListOrdered,MessageSquareText,Palette,Pencil,Radar} from "lucide-react";
 import {unzipSync} from "fflate";
 import {SkinView} from "../SkinView";
+import {t,useUiLanguage} from "../i18n";
 import {buildTextPointCanvas,splitTextPoints,type TextPointMode,TEXT_POINT_INPUT_LIMIT} from "../textPoints";
 import type {CanvasDraft} from "../types";
 import {turns} from "./turns";
@@ -30,6 +31,7 @@ async function readMaterial(file:File,signal:AbortSignal){
 }
 
 export function MoreTools(props:Props){
+  useUiLanguage();
   const {enabled,offline,busy,children,space}=props;
   const [tool,choose]=useState<Tool>();
   const [source,write]=useState(""),[title,rename]=useState("");
@@ -79,7 +81,7 @@ export function MoreTools(props:Props){
     {online("model-reviews",<Radar/>,"模型评价广场","查看公开评分，评价用过的模型")}
     <button aria-label="自定义模块" onClick={props.build}><Blocks/>自定义模块<small>进入构建空间，调整功能和接线</small></button>
     {enabled("ui.custom")&&option("skin",<Palette/>,"预览并保存配色、字体和圆角")}
-    {enabled("file.cgraph")&&<button aria-label="打开图文档" onClick={props.openFiles}><HardDrive/>打开图文档<small>在本地空间打开 .cgraph 文件</small></button>}
+    {enabled("file.cgraph")&&<button aria-label={t("打开图文档")} onClick={props.openFiles}><HardDrive/>{t("打开图文档")}<small>{t("在本地空间打开 .cgraph 文件")}</small></button>}
   </div>;
   const notes=tool==="diary"||tool==="experience",chat=tool==="chats";
   function parse(){

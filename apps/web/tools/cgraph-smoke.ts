@@ -6,6 +6,8 @@ import {parseGraph,parseValue,VERSION} from "../src/local/cgraph/format";
 import {readDocument,encodeDocument,insertion} from "../src/local/cgraph/document";
 import {geometry} from "../src/local/cgraph/preview";
 
+import {setUiLanguage} from "../src/i18n";
+setUiLanguage("zh-CN");
 const photo=utf8("附件内容");
 const source=[
   VERSION,'文档 = "d"','图名 = "共享附件"',

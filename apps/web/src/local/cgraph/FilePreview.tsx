@@ -1,14 +1,16 @@
 import {FileText,Network} from "lucide-react";
 import {memo,useId} from "react";
 import {useChildToParentArrows} from "../../graphArrowPreference";
+import {t,useUiLanguage} from "../../i18n";
 import type {Entry} from "./space";
 
 export const FilePreview=memo(function FilePreview({file}:{file:Entry}){
+  useUiLanguage();
   const marker=useId();
   const reverse=useChildToParentArrows();
   const preview=file.preview;
   if(!preview?.nodes.length)return <span className="canvas-project-preview cg-structure cg-placeholder">
-    {file.nodes?<><FileText size={22}/>打开后生成缩略图</>:<><Network size={22}/>空白图文档</>}
+    {file.nodes?<><FileText size={22}/>{t("打开后生成缩略图")}</>:<><Network size={22}/>{t("空白图文档")}</>}
   </span>;
   const {nodes,edges}=preview;
   const width=Math.max(...nodes.map(([x,,w])=>x+w)),height=Math.max(...nodes.map(([,y,,h])=>y+h));
@@ -18,7 +20,7 @@ export const FilePreview=memo(function FilePreview({file}:{file:Entry}){
     w:Math.min(78,Math.max(4,w*scale*.88)),h:Math.min(52,Math.max(3,h*scale*.88))
   }));
   return <span className="canvas-project-preview cg-structure">
-    <svg viewBox="0 0 320 154" role="img" aria-label={file.title+"图结构缩略图"}>
+    <svg viewBox="0 0 320 154" role="img" aria-label={t("{0}图结构缩略图",file.title)}>
       <defs><marker id={marker} markerWidth="5" markerHeight="5" refX="4.5" refY="2.5" orient="auto">
         <path d="M0 0 5 2.5 0 5Z" fill="var(--muted)"/>
       </marker></defs>

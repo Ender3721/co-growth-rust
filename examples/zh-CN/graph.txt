@@ -1,0 +1,37 @@
+Co-Growth CGraph/5-draft.1
+文档 = "c9b94da9-5724-4764-8a81-86b11ed17e62"
+图名 = "A rain garden · 雨水花园"
+编码 = "UTF-8"
+必需特性 = []
+节点 = 4
+关系 = 3
+包络 = 1
+附件.m1 = {"path":"media/flow.txt","name":"flow.txt","mime":"text/plain","bytes":148,"sha256":"59cf1a8ea3a56e1c3ca2e624dd85b5c25ae8f9ad4aabafcbeacf72f745366e20","description":"Overflow note · 溢流说明","refs":["@garden","&e2"]}
+
+[关系]
+@ garden | "Rain garden · 雨水花园" | 3
+  ← feeds e1 roof | "Roof · 屋顶"
+  → overflow e2 pond | "Pond · 池塘"
+  -- nearby e3 gauge | "Rain gauge · 雨量计"
+
+[细节]
+@ roof | "Roof · 屋顶"
+  正文 = "Rain runs down the drainpipe.\n雨水沿落水管流下。"
+
+@ garden | "Rain garden · 雨水花园"
+  正文 = "A planted basin holds runoff.\n种有植物的洼地暂时蓄水。"
+  附件 = ["m1"]
+  画布卡片 = {"type":"note","media":[{"id":"file-flow","kind":"file","title":"flow.txt","fileName":"flow.txt","mimeType":"text/plain","size":148,"slot":"bottom","storageMode":"data-url","附件":"m1"}]}
+
+@ pond | "Pond · 池塘"
+  正文 = "Overflow reaches the pond.\n溢出的水流入池塘。"
+
+@ gauge | "Rain gauge · 雨量计"
+  正文 = "The gauge records rainfall.\n雨量计记录降雨量。"
+
+& e2
+  标签 = "Overflow · 溢流"
+  附件 = ["m1"]
+
++ site | "Observation site · 观察点"
+  成员 = ["@garden","@gauge"]
