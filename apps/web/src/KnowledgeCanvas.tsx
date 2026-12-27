@@ -709,7 +709,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     setReadOnlyRestored([]);
     setConciseBusyIds([]);
     setCollectingGroup(null);
-    setDirty(false);
+    if (!host?.file) setDirty(false);
     setNotice("");
     setCanvasContextMenu(null);
     setContextItems([]); setQuestionContext(null); setQuestionContextError(""); setDrawTool(null); setInteractionMode("select"); setEditingObjectId(null); setInspectingNodeId(null);
@@ -2841,8 +2841,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         panOnScrollSpeed={1}
         edgesFocusable={canEdit}
         deleteKeyCode={null}
-        defaultViewport={viewportMemory.initial}
-        fitView={initiallyHasNodes && !viewportMemory.initial}
+        defaultViewport={host?.file?.viewport ?? viewportMemory.initial}
+        fitView={initiallyHasNodes && !host?.file?.viewport && !viewportMemory.initial}
         fitViewOptions={host?.file || detail.nodes.some(smallNote) ? {padding: .34, maxZoom: 1.15} : undefined}
         minZoom={CANVAS_MIN_ZOOM}
         maxZoom={1.8}
@@ -2920,7 +2920,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         </div>
         <CanvasViewportRecorder observe={viewportMemory.observe}/>
         {onFirstPaint && <CanvasFirstPaint hasVisibleNodes={flowNodes.some(node => !node.hidden)} onReady={onFirstPaint} />}
-        <CanvasInitialGroupViewport requestedNodeId={requestedNodeId} onRequestedNodeHandled={onRequestedNodeHandled} canvasId={detail.canvas.id} restored={!!viewportMemory.initial} folded={initialOverview || foldedGroups.length > 0} nodeIds={flowNodes.map(node => node.id).join("\n")} />
+        <CanvasInitialGroupViewport requestedNodeId={requestedNodeId} onRequestedNodeHandled={onRequestedNodeHandled} canvasId={detail.canvas.id} restored={!!(host?.file?.viewport ?? viewportMemory.initial)} folded={initialOverview || foldedGroups.length > 0} nodeIds={flowNodes.map(node => node.id).join("\n")} />
         <Controls showInteractive={false} />
         {fileDrop.overlay}
       </CanvasSurface>

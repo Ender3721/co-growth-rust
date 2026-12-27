@@ -21,7 +21,7 @@ export type CanvasHost = {
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
-  file?:{status:(dirty:boolean,saving:boolean)=>void};
+  file?:{viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void};
   compact?:boolean;
   explanation?:"available"|"offline"|"hidden";
   explain?:(nodeId:string,term:string)=>void;

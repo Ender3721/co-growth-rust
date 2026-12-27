@@ -37,6 +37,9 @@ fn valid(path: &Path) -> bool {
             .file_name()
             .is_some_and(|n| !n.to_string_lossy().contains(':'))
 }
+fn same_document(a: &Path, b: &Path) -> bool {
+    a == b || same_file::is_same_file(a, b).unwrap_or(false)
+}
 fn local(path: &Path) -> Result<()> {
     if !valid(path) || path.is_symlink() {
         return Err(failure("请选择本机的 .cgraph 文件。"));
@@ -223,11 +226,11 @@ impl Documents {
         handles.retain(|_, v| v.0 == key);
         let id = handles
             .iter()
-            .find(|(_, v)| v.1 == file)
+            .find(|(_, v)| same_document(&v.1, &file))
             .map(|(k, _)| *k)
             .unwrap_or_else(Uuid::new_v4);
         let name = file.file_name().unwrap().to_string_lossy().into_owned();
-        handles.insert(id, (key, file));
+        handles.entry(id).or_insert((key, file));
         Json(json!({"id":id.to_string(),"name":name}))
     }
 }
@@ -296,7 +299,12 @@ async fn save(
                 return Ok(Json(Value::Null));
             };
             local(&file)?;
-            if d.handles.lock().unwrap().values().any(|v| v.1 == file) {
+            if d.handles
+                .lock()
+                .unwrap()
+                .values()
+                .any(|v| same_document(&v.1, &file))
+            {
                 return Err(failure("请另选文件名，不要覆盖已打开的文档。"));
             }
             let expected = if file
@@ -346,6 +354,19 @@ pub fn routes(d: Documents) -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn opening_the_same_file_reuses_its_session_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = Documents::new(dir.path(), None);
+        let first = dir.path().join("a.cgraph");
+        let alias = dir.path().join("b.cgraph");
+        fs::write(&first, b"test").unwrap();
+        fs::hard_link(&first, &alias).unwrap();
+        let id = docs.remember("test".into(), first.clone()).0["id"].clone();
+        assert_eq!(docs.remember("test".into(), alias).0["id"], id);
+        assert_eq!(docs.remember("test".into(), first).0["id"], id);
+    }
+
     #[test]
     fn files_check_revision_and_leave_external_changes_intact() {
         let dir = tempfile::tempdir().unwrap();

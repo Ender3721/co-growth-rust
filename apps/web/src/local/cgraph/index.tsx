@@ -1,4 +1,5 @@
-import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {flushSync} from "react-dom";
+import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {Check,ChevronDown,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
 import {KnowledgeCanvas} from "../../KnowledgeCanvas";
 import type {CanvasAccess,CanvasHost} from "../../features/canvas-workspace";
@@ -12,31 +13,64 @@ import {emptyDocument,encodeDocument,insertion,type DocumentData} from "./docume
 import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:"图文档操作失败。";
-type Opened={doc:DocumentData;ref:FileRef};
+type Opened={doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
 type Commands={open:()=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
+type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
 export function useGraphFiles(){return useContext(Context)!;}
 export function FileHost({children}:{children:ReactNode}){
-  const [started,ready]=useState(!session.token),[opened,show]=useState<Opened>();
+  const [started,ready]=useState(!session.token),[files,setFiles]=useState<Opened[]>([]);
+  const [active,activate]=useState<Opened>();
   const [error,tell]=useState(""),leave=useRef<(()=>Promise<boolean>)|null>(null);
+  const editor=useRef<Editor|null>(null),exiting=useRef(false);
   const busy=useRef(false),pending=useRef(false);
+  function focus(file:Opened){
+    if(file===active||exiting.current||!editor.current?.pause())return;
+    activate(file);tell("");
+  }
+  function close(file:Opened){
+    if(exiting.current)return;
+    const rest=files.filter(f=>f!==file);
+    void closeFile(file.ref);
+    setFiles(rest);activate(rest[Math.min(files.indexOf(file),rest.length-1)]);
+  }
   async function choose(mode:"pick"|"pending"){
-    if(!session.token)return;
+    if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
     let ref:FileRef|null=null;
     try{
       ref=await selectFile(mode);
-      if(!ref||ref.id===opened?.ref.id)return;
+      if(!ref)return;
+      const {id}=ref;
+      const existing=files.find(f=>f.ref.id===id);
+      if(existing){focus(existing);return;}
       const next=await loadFile(ref);
-      if(leave.current&&!await leave.current()){await closeFile(ref);return;}
-      if(opened)await closeFile(opened.ref);
-      show(next);tell("");
+      if(exiting.current||(editor.current?!editor.current.pause():leave.current&&!await leave.current())){
+        await closeFile(ref);return;
+      }
+      setFiles(current=>[...current,next]);activate(next);tell("");
     }catch(e){if(ref)await closeFile(ref);tell(errorText(e));}
     finally{
       busy.current=false;ready(true);
       if(pending.current){pending.current=false;setTimeout(()=>window.dispatchEvent(new Event("cg-document-open")),0);}
     }
+  }
+  async function exit(){
+    if(busy.current||exiting.current||!editor.current)return false;
+    exiting.current=true;
+    try{
+      if(!await editor.current.beforeExit())return false;
+      // Surface one dirty draft at a time. Cancel or a failed write keeps
+      // all tabs alive, including drafts that have not been visited yet.
+      for(const file of files){
+        if(file===active||!file.dirty)continue;
+        flushSync(()=>activate(file));
+        if(editor.current?.file!==file||!await editor.current.beforeExit())return false;
+      }
+      return true;
+    }finally{exiting.current=false;}
   }
   useEffect(()=>{
     const launch=()=>void choose("pending");
@@ -45,9 +79,17 @@ export function FileHost({children}:{children:ReactNode}){
     return ()=>window.removeEventListener("cg-document-open",launch);
   });
   return <Context.Provider value={{open:()=>void choose("pick"),leave}}>
-    {opened?<DocumentEditor key={opened.doc.detail.canvas.id} opened={opened} close={()=>{void closeFile(opened.ref);show(undefined);}}/>:started?children:null}
+    {active?<FileWindows exit={exit}>
+      {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
+        <DocumentEditor opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
+      </Activity>)}
+    </FileWindows>:started?children:null}
     {error&&<div className="cg-file-error" role="alert">{error}<button aria-label="关闭提示" onClick={()=>tell("")}><X size={16}/></button></div>}
   </Context.Provider>;
+}
+function FileWindows({exit,children}:{exit:()=>Promise<boolean>;children:ReactNode}){
+  useDesktopClose(exit);
+  return <>{children}</>;
 }
 export function FileMenu({access}:{access:CanvasAccess|null}){
   const files=useGraphFiles(),menu=useRef<HTMLDetailsElement>(null),picker=useRef<HTMLInputElement>(null);
@@ -114,17 +156,19 @@ function Prompt({title,children,cancel}:{title:string;children:ReactNode;cancel:
   return <dialog className="cg-file-prompt" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();cancel();}}
     onKeyDown={e=>e.stopPropagation()}><header>{title}<button aria-label="关闭" onClick={cancel}><X size={17}/></button></header>{children}</dialog>;
 }
-function DocumentEditor({opened,close}:{opened:Opened;close:()=>void}){
+function DocumentEditor({opened,close,files,focus,editor}:{
+  opened:Opened;close:()=>void;files:Opened[];focus:(file:Opened)=>void;editor:Current
+}){
   const {doc}=opened;
-  const {leave,open}=useGraphFiles(),access=useRef<CanvasAccess|null>(null);
+  const {open}=useGraphFiles(),access=useRef<CanvasAccess|null>(null);
   const register=useCallback((next:CanvasAccess|null)=>{access.current=next;},[]);
   const [title,target]=useState<HTMLElement|null>(null),[name,rename]=useState(opened.ref.name);
   const [modified,dirty]=useState(false),[saving,writing]=useState(false),[notice,tell]=useState("");
   const [confirming,ask]=useState(false),[assets,inspect]=useState(false);
   const answer=useRef<((v:boolean)=>void)|null>(null);
   const asCopy=useRef(false),version=useRef(doc.detail.canvas.version);
-  const status=useCallback((changed:boolean,active:boolean)=>{dirty(changed);writing(active);},[]);
-  const host:CanvasHost={file:{status},enabled:key=>["canvas.workspace","canvas.interaction","canvas.drawing","canvas.layout"].includes(key),
+  const status=useCallback((changed:boolean,active:boolean)=>{opened.dirty=changed;dirty(changed);writing(active);},[opened]);
+  const host:CanvasHost={file:{status,viewport:opened.viewport},enabled:key=>["canvas.workspace","canvas.interaction","canvas.drawing","canvas.layout"].includes(key),
     explanation:"hidden",spaceObjects:false,register,collect:()=>tell("独立文件不会自动入库。请先在画布中置入副本。")};
   useEffect(()=>{document.title=(modified?"* ":"")+name+" · Co-Growth";},[modified,name]);
   async function save(draft:CanvasDraft){
@@ -154,8 +198,19 @@ function DocumentEditor({opened,close}:{opened:Opened;close:()=>void}){
     if(!state?.dirty)return true;
     ask(true);return new Promise<boolean>(resolve=>{answer.current=resolve;});
   }
-  useLayoutEffect(()=>{leave.current=beforeExit;return ()=>{leave.current=null;};});
-  useDesktopClose(beforeExit);
+  useLayoutEffect(()=>{
+    editor.current={file:opened,beforeExit,pause(){
+      if(saving||assets||answer.current)return false;
+      const state=access.current?.document?.();
+      if(!state||state.saving)return false;
+      opened.dirty=state.dirty;
+      opened.viewport=access.current?.viewport();
+      return true;
+    }};
+    return ()=>{if(editor.current?.file===opened)editor.current=null;};
+  });
+  const currentTab=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>{currentTab.current?.scrollIntoView({block:"nearest",inline:"nearest"});},[files.length]);
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
       if(!(e.ctrlKey||e.metaKey)||e.altKey||e.key.toLowerCase()!=="s")return;
@@ -177,6 +232,17 @@ function DocumentEditor({opened,close}:{opened:Opened;close:()=>void}){
           <button disabled={saving} className="cg-primary" title="保存文件 (Ctrl+S)" onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}保存</button>
         </div>
       </header>
+      {files.length>1&&<nav className="cg-file-tabs" aria-label="已打开的图文档" role="tablist">
+        {files.map(file=>{
+          const selected=file===opened;
+          const label=selected?name:file.ref.name;
+          return <button key={file.doc.detail.canvas.id} role="tab" ref={selected?currentTab:undefined}
+            aria-selected={selected} aria-label={label} title={label+" · "+file.doc.detail.canvas.title}
+            onClick={()=>focus(file)}>
+            <span>{label}</span>{(selected?modified:file.dirty)&&<i title="有未保存的修改"/>}
+          </button>;
+        })}
+      </nav>}
       <div className="canvas-fullscreen-stage">
         <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}/>
         {notice&&<div className="cg-file-error" role="alert">{notice}<button onClick={()=>tell("")} aria-label="关闭提示"><X/></button></div>}
