@@ -286,6 +286,8 @@ try{
   const {reviewBranches}=await import("./branch-review-smoke.mjs");
   const read=async()=>await (await fetch(server.url.origin+"/api/spaces/personal/views/"+views[stored.indexOf(target)].id,{headers})).json();
   await reviewBranches({page,click,more,apply,shot,read});
+  const {reviewDocuments}=await import("./document-review-smoke.mjs");
+  await reviewDocuments({page,click,more,shot,read,modelCalls});
   await click("任务引领");
   await page.getByLabel("新任务",{exact:true}).fill("阅读光合作用");
   await click("添加任务");

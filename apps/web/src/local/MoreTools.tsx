@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,HardDrive,Layers,ListOrdered,MessageSquareText,Palette,Pencil,Radar} from "lucide-react";
-import {unzipSync} from "fflate";
+import {documentText} from "./documentText";
 import {SkinView} from "../SkinView";
 import {t,useUiLanguage} from "../i18n";
 import {buildTextPointCanvas,splitTextPoints,type TextPointMode,TEXT_POINT_INPUT_LIMIT} from "../textPoints";
@@ -16,16 +16,7 @@ type Props={enabled:(id:string)=>boolean;offline:boolean;hideOffline:boolean;bus
 
 async function readMaterial(file:File,signal:AbortSignal){
   if(!file.size||file.size>20*1024*1024)throw Error("请选择 20 MB 以内、含有文字的文件。");
-  if(/\.pdf$/i.test(file.name))return (await import("../readPdf")).readPdf(file,signal,key=>key);
-  if(/\.docx$/i.test(file.name)){
-    const entries=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:entry=>entry.name==="word/document.xml"&&entry.originalSize<=8*1024*1024});
-    const body=entries["word/document.xml"];
-    if(!body||body.byteLength>8*1024*1024)throw Error("无法读取 DOCX 正文，或正文过大。");
-    const xml=new TextDecoder().decode(body);
-    if(/<!DOCTYPE/i.test(xml))throw Error("不支持此文档格式。");
-    const doc=new DOMParser().parseFromString(xml,"application/xml");
-    return Array.from(doc.getElementsByTagNameNS("*","p"),p=>Array.from(p.getElementsByTagNameNS("*","t"),t=>t.textContent).join("")).join("\n\n");
-  }
+  if(/\.(pdf|docx)$/i.test(file.name))return documentText(file,signal);
   if(!/\.(txt|md|markdown|json)$/i.test(file.name))throw Error("请选择 PDF、DOCX、TXT、Markdown 或 JSON 文件。");
   return new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
 }

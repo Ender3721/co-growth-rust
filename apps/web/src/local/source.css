@@ -1,0 +1,9 @@
+.lc-document-source { display:grid; gap:6px; margin:14px 0; font-size:13px; min-width:0; overflow-wrap:anywhere; }
+.lc-document-source>button { width:100%; color:var(--teal); border:1px solid var(--line); font-weight:600; }
+.lc-document-source small { line-height:1.55; }
+.lc-document-source [role=status] { display:grid; gap:4px; padding:8px 10px; border-radius:8px; background:var(--teal-soft); color:var(--teal); }
+.lc-document-source .lc-buttons { margin:0; padding:10px 0 0; flex-wrap:wrap; }
+.lc-import-choice { min-width:0; }
+.lc-import-choice p { margin:6px 0; }
+.lc-import-choice summary { color:var(--teal); cursor:pointer; padding:4px 0; }
+.lc-import-choice pre { white-space:pre-wrap; font:inherit; max-height:135px; overflow:auto; padding:8px 10px; border:1px solid var(--line); border-radius:6px; margin:4px 0; }

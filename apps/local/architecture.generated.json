@@ -582,14 +582,20 @@
       "task": "粘贴资料或输入对话",
       "entry": "apps/web/src/local/Source.tsx",
       "layer": "base",
-      "actions": [],
+      "actions": [
+        "apps/web/src/local/Source.tsx:65",
+        "apps/web/src/local/Source.tsx:73",
+        "apps/web/src/local/Source.tsx:74",
+        "apps/web/src/local/Source.tsx:75",
+        "apps/web/src/local/Source.tsx:78"
+      ],
       "role": "界面"
     },
     {
       "id": "source.file",
       "name": "本机文档",
       "scope": "内容扩展",
-      "task": "在设备上读取纯文本或 Markdown 文件",
+      "task": "在设备上读取 PDF、DOCX、纯文本或 Markdown 正文",
       "entry": "apps/web/src/local/readFile.ts",
       "layer": "extension",
       "actions": [],
@@ -1122,7 +1128,7 @@
       "from": "source.manual",
       "to": "source.file",
       "file": "apps/web/src/local/Source.tsx",
-      "line": 3,
+      "line": 4,
       "kind": "code"
     },
     {
