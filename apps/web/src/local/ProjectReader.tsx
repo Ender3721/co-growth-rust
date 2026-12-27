@@ -27,10 +27,10 @@ function Graph({doc}:{doc:ProjectDocument}){
       onError={report} onChange={()=>{}}/>
   </>;
 }
-function Card({doc}:{doc:ProjectDocument}){
+function Card({doc,label}:{doc:ProjectDocument;label?:string}){
   const n=doc.nodes[0];
   return <article className="card-reader-document">
-    <header className="card-reader-heading"><span className="card-reader-type">卡片</span><h1>{doc.title}</h1>
+    <header className="card-reader-heading"><span className="card-reader-type">卡片</span><h1>{doc.title&&doc.title!=="未命名卡片"?doc.title:label||doc.title}</h1>
       {n.subtitle&&<p>{n.subtitle}</p>}</header>
     {n.content?<MarkdownContent content={n.content} media={n.media}/>:!n.media?.length&&<p className="lc-muted">这张卡片还没有正文。</p>}
     <CardMedia media={n.media} content={n.content} previewImages/>
@@ -106,7 +106,7 @@ export function ProjectReader({id,kind,repo,items,select,close,details,syncAvail
           <nav className="card-reader-list" aria-label="卡片标题列表">{items.map(item=><button key={item.id}
             onClick={()=>select(item.id)} aria-current={id===item.id}>{item.title}</button>)}</nav>
         </aside>}
-        <div className="card-reader-scroll" key={id}>{doc?<Card doc={doc}/>:status}</div>
+        <div className="card-reader-scroll" key={id}>{doc?<Card doc={doc} label={current?.title}/>:status}</div>
       </div>
     </>}
   </dialog>;

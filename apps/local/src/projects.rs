@@ -52,6 +52,13 @@ impl Store<'_> {
             let body = row.get::<_, Option<String>>(8)?.unwrap_or_default();
             if q.kind == "card" {
                 item["excerpt"] = json!(body);
+                if let Some(image) = row.get::<_, Option<String>>(10)? {
+                    let meta: Value = serde_json::from_str(&image)?;
+                    item["image"] = json!({
+                        "name":meta["name"].as_str().unwrap_or_default(),
+                        "embedded":meta["embedded"] == 1
+                    });
+                }
             } else {
                 self.preview(&q.kind, &body, &mut item)?;
             }

@@ -33,7 +33,17 @@ SELECT p.id,p.title,p.revision,p.pinned,p.favorite,
        CASE WHEN ?2='card' THEN substr(json_extract(o.snapshot,'$.body.content'),1,280)
             WHEN ?2='canvas' AND v.id IS NOT NULL THEN v.layout
             ELSE json_extract(o.snapshot,'$.body') END AS body,
-       totals.n
+       totals.n,
+       -- Keep image bytes and URLs out of the page. A visible cover can use the
+       -- existing, space-authorized document read if an image is stored here.
+       CASE WHEN ?2='card' THEN (
+         SELECT json_object('name',substr(coalesce(json_extract(m.value,'$.title'),''),1,96),
+                            'embedded',coalesce(json_extract(m.value,'$.url') LIKE 'data:image/%',0))
+         FROM json_each(o.snapshot,'$.body.media') m
+         WHERE m.type='object' AND json_extract(m.value,'$.kind')='image'
+         ORDER BY coalesce(json_extract(m.value,'$.url') LIKE 'data:image/%',0) DESC, m.key
+         LIMIT 1
+       ) END AS image
 FROM (SELECT count(*) AS n FROM projects) totals
 LEFT JOIN page p ON 1=1
 LEFT JOIN history o ON o.space=?1 AND o.id=p.id AND o.revision=p.revision

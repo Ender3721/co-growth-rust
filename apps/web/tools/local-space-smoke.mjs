@@ -215,10 +215,128 @@ async function check(signedIn){
       await click("返回工作台");await click("其他功能");await click("自定义模块");
       await page.locator(".mm-tile").first().waitFor();
     }
+    if(signedIn)await onlineExamples(page,shot);
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
     console.log("PASS",signedIn?"signed-in UI (session fixture)":"guest","startup file, close to local space, reopen, copy, sync, stop, switch, discard, keep original");
   }catch(e){console.error(errors, (await page.locator("body").innerText()).slice(0,600));await shot("failure");throw e;}
   finally{await page.close();if(proc.exitCode===null){const end=once(proc,"exit");proc.kill();await end;}}
+}
+// No cloud account or user database is used. Fixture requests exercise the
+// same authenticated local shell and the packaged WebView assets.
+async function onlineExamples(page,shot){
+  const nav=name=>page.locator("#app-sidebar").getByRole("button",{name,exact:true}).click();
+  const button=name=>page.getByRole("button",{name,exact:true}).first();
+  const actions=[];
+  await page.unroute("**/api/session");
+  await page.route("**/api/session",r=>r.fulfill({json:{device:{id:"example-39",account:"test",
+    name:"小林",personal:true,resumable:true,online:true,until:Date.now()+86400000}}}));
+  await page.route("**/api/session/sync**",r=>{
+    const url=new URL(r.request().url());
+    if(url.pathname.endsWith("/progress"))return r.fulfill({body:"null",contentType:"application/json"});
+    actions.push(url.searchParams.get("direction")||"both");
+    return r.fulfill({json:{online:true,uploaded:0,downloaded:0,pending:0,favorites:0,skipped:0,protectedGraphs:2,
+      conflicts:[],copies:[],direction:actions.at(-1),lastSync:Date.now()}});
+  });
+  await page.route("**/api/runtime",async r=>{
+    const data=await (await r.fetch()).json();
+    data.enabled=[...new Set([...data.enabled,"device.sync","device.login","trace.square","online.gateway"])];
+    data.network=["device.sync","trace.square","online.gateway"];
+    await r.fulfill({json:data});
+  });
+  const activity=Array.from({length:29},(_,i)=>({day:new Date(Date.now()-i*11*86400000).toISOString().slice(0,10),count:i%8+1}));
+  await page.route("**/api/spaces/personal/catalog",async r=>{
+    const catalog=await (await r.fetch()).json();
+    await r.fulfill({json:{...catalog,activity:[{day:activity[0].day,count:38}],accountActivity:activity}});
+  });
+  await page.reload();
+  await nav("首页");
+  const summary=page.locator(".activity-summary");
+  await summary.getByText("29 个活跃日").waitFor();
+  await shot("activity");
+  await button("本机版本").click();await summary.getByText("1 个活跃日",{exact:true}).waitFor();
+  await button("个人活动").click();await summary.getByText("29 个活跃日").waitFor();
+  await nav("设置");
+  const settings=page.locator(".lc-account");
+  await settings.locator(".lc-protected").filter({hasText:"2 幅联图"}).waitFor();
+  assert.doesNotMatch(await settings.innerText(),/同步未完成/);
+  const modal=page.locator("dialog.lc-transfer-confirm");
+  for(const [label,direction,confirm] of [["上传到云端","upload","确认上传"],["下载到本机","download","确认下载"]]){
+    const n=actions.length;
+    await button(label).click();await modal.waitFor();
+    assert.match(await modal.innerText(),/只影响这一次操作/);
+    if(direction==="upload"){
+      await shot("risk");await modal.getByText("取消",{exact:true}).click();
+    }else await page.keyboard.press("Escape");
+    await modal.waitFor({state:"hidden"});assert.equal(actions.length,n);
+    await button(label).click();await button(confirm).click();
+    await modal.waitFor({state:"hidden"});
+    await page.waitForFunction(()=>!document.querySelector(".lc-sync-auto button").disabled);
+    assert.deepEqual(actions.slice(n),[direction]);
+  }
+  await button("立即同步").click();
+  await page.waitForFunction(()=>!document.querySelector(".lc-sync-auto button").disabled);
+  assert.equal(actions.at(-1),"both");
+  await shot("compare");
+  const picture=await page.evaluate(()=>{
+    const canvas=document.createElement("canvas");canvas.width=488;canvas.height=180;
+    const ctx=canvas.getContext("2d");ctx.fillStyle="#e5f5ef";ctx.fillRect(0,0,488,180);
+    ctx.strokeStyle="#158168";ctx.lineWidth=4;
+    for(const [label,x,y] of [["收集",95,90],["整理",246,48],["复习",392,117]]){
+      ctx.lineTo(x,y);ctx.stroke();
+    }
+    for(const [label,x,y] of [["收集",95,90],["整理",246,48],["复习",392,117]]){
+      ctx.fillStyle="#107563";ctx.fillRect(x-49,y-23,98,46);
+      ctx.fillStyle="white";ctx.font="22px sans-serif";ctx.fillText(label,x-22,y+7);
+    }
+    return canvas.toDataURL();
+  });
+  const examples=[
+    ["未命名卡片","![学习路径](attachment:photo-1)",{name:"学习路径",embedded:true}],
+    ["未命名卡片","from __future__ import annotations\n\ndef leaf(node):\n    return not node.children"],
+    ["花园观察","## 雨后第七天\n薄荷长出了第三对叶片。把每周的观察连起来，对比光照和浇水的影响。"],
+    ["通勤随记","![车窗外](https://example.invalid/external.png)\n下雨时的窗外。",{name:"车窗外",embedded:false}],
+    ["复习清单","- 核对上周的笔记\n- 补一张思维导图\n- 试着复述给朋友"],
+    ["未命名卡片","## 空间管理\n把不同课程的画布分开放。"]
+  ].map(([title,excerpt,image],i)=>({id:"note-"+i,title,excerpt,image,version:1,updated:Date.now()-i*86400000,locations:i%3,pinned:i===0,favorite:false,view:null}));
+  await page.route("**/api/spaces/personal/projects?kind=card*",r=>r.fulfill({json:{items:examples,total:examples.length,space:"personal",kind:"card",offset:0,limit:24}}));
+  await page.route("**/api/spaces/personal/projects/note-0",r=>r.fulfill({json:{...examples[0],space:"personal",kind:"card",nodes:[{id:"1",title:"图片",content:examples[0].excerpt,
+    media:[{id:"photo-1",title:"学习路径",kind:"image",url:picture}]}],edges:[]}}));
+  await nav("卡片");
+  await page.waitForFunction(()=>document.querySelector(".lc-card-cover img")?.naturalWidth>0);
+  const grid=page.locator(".lc-projects .canvas-project-grid");
+  const body=await grid.innerText();
+  assert.doesNotMatch(body,/未命名卡片|attachment:|!\[|example\.invalid/);
+  assert.match(body,/from __future__ import annotations/);
+  assert.equal(await grid.locator("pre").count(),1);
+  await shot("cards");
+  const nodes=["播种","萌芽","生长","开花"].map((title,i)=>({id:"n"+i,title,x:i*315,y:i%2*180,width:240,height:106,content:"**阶段 "+(i+1)+"**"}));
+  const edges=nodes.slice(1).map((n,i)=>({id:"e"+i,source:nodes[i].id,target:n.id}));
+  const preview={count:4,nodes,edges};
+  const posts=["植物生长的四个阶段","怎样整理笔记","我的第一座小花园"].map((title,i)=>({
+    title,id:"p"+i,kind:["canvas","graph","card"][i],available:true,author:["小林","南风","七月"][i],status:"published",
+    created_at:new Date(Date.now()-i*86400000).toISOString(),saved:false,save_count:i,introduction:"",
+    excerpt:["画布图形\n画布图形\n画布图形\n种子从哪里开始变化？","**小结**：用关系串起卡片，找出还没想明白的地方。","![花园](attachment:photo-1)\n每天记录窗台上的植物，看看它们如何生长。"][i],
+    preview:i===0?preview:i===1?{...preview,nodes:nodes.map((n,j)=>({...n,title:["阅读","摘录","整理","复述"][j],y:Math.abs(2-j)*126}))}:undefined
+  }));
+  await page.route("**/api/online",r=>{
+    const req=r.request().postDataJSON();
+    assert(["traces","trace"].includes(req.action));
+    return r.fulfill({json:req.action==="traces"?{posts,next:null}:{...posts[0],snapshot:{kind:"canvas",nodes,edges}}});
+  });
+  await nav("痕迹广场");
+  await page.locator(".lc-trace-open").first().waitFor();
+  const feed=page.locator(".lc-trace-list");
+  assert.doesNotMatch(await feed.innerText(),/画布图形|attachment:|!\[/);
+  assert.equal(await feed.locator(".canvas-preview-links line").count(),6);
+  await shot("traces");
+  await button("查看痕迹 "+posts[0].title).click();
+  await page.locator(".lc-trace-article .canvas-preview-geometry").waitFor();
+  await button("返回广场").click();
+  await page.setViewportSize({width:780,height:640});
+  await feed.waitFor();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.setViewportSize({width:1440,height:900});
+  console.log("PASS dated activity, independent sync confirmation and cancel, safe cards, trace previews and details (fixtures)");
 }
 try{await check(false);await check(true);}finally{model.close();await browser.close();}
 

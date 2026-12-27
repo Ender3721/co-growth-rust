@@ -52,11 +52,19 @@
 .lc-net-filters nav button{background:transparent;border:0;border-radius:6px;padding:9px 13px;color:var(--muted);font-size:14px}
 .lc-net-filters nav button[aria-pressed=true]{color:var(--teal);background:var(--teal-soft);font-weight:600}
 .lc-trace-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
-.lc-trace-list .lc-net-pane{grid-template-rows:auto 1fr auto}
-.lc-trace-open{border:0;background:none;padding:0;display:grid;gap:7px;text-align:left;color:var(--ink);align-content:start;overflow-wrap:anywhere}
-.lc-trace-open strong{font-size:18px}
-.lc-trace-open span{font-size:14px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.7}
-.lc-trace-open:hover strong{color:var(--teal)}
+.lc-trace-list .lc-net-pane{grid-template-rows:auto 1fr auto;gap:12px}
+.lc-trace-meta,.lc-trace-meta span{display:flex;align-items:center;gap:7px;font-size:.8rem}
+.lc-trace-meta{justify-content:space-between;color:var(--muted)}
+.lc-trace-meta span{color:var(--teal);font-weight:650}
+.lc-trace-open{border:0;background:none;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;text-align:left;color:var(--ink);align-content:start;overflow-wrap:anywhere}
+.lc-trace-open strong{font-size:1.13rem;line-height:1.5}
+.lc-trace-excerpt{font-size:.92rem;color:var(--muted);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.7}
+.lc-trace-open:enabled:hover strong{color:var(--teal)}
+.lc-trace-open .canvas-project-preview,.lc-trace-article .canvas-project-preview{border:1px solid var(--line);border-radius:7px;margin-bottom:4px}
+.lc-trace-article .canvas-project-preview{height:clamp(200px,35vh,390px)}
+.lc-trace-list .lc-net-bar{border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap}
+.lc-trace-author{flex:1 1 44px;min-width:0;font-size:.85rem;color:var(--muted);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.lc-trace-article .lc-net-reading img{max-width:100%;max-height:48vh;object-fit:contain;border-radius:6px}
 .lc-net-recycle{border-top:1px solid var(--line);padding-top:14px}
 .lc-net-recycle small{display:block;margin-top:4px}
 .app-shell .sidebar .nav-button:disabled:has(.lc-offline-tag){cursor:default;opacity:1;color:var(--muted)}

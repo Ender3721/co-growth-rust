@@ -351,6 +351,22 @@ try{
   console.log("PASS real runtime, references, dependency closure and list recovery, shared device configuration, separate libraries, guide persistence, generation, study, model switch and field consent");
   await click("返回工作台");
   const projects=page.locator(".lc-projects");
+  await page.locator("#app-sidebar").getByRole("button",{name:"空间",exact:true}).click();
+  const manager=page.locator(".lc-spaces");
+  await manager.getByRole("heading",{name:"空间管理"}).waitFor();
+  assert.equal(await page.locator(".lc-canvases,.workspace-switch-row").count(),0);
+  await manager.getByRole("button",{name:"重命名 另一个空间"}).click();
+  await manager.getByLabel("空间名称").fill("生物学习");
+  await manager.getByRole("button",{name:"保存名称"}).click();
+  await manager.getByRole("button",{name:"重命名 生物学习"}).waitFor();
+  await manager.getByRole("button",{name:"新建空间"}).click();
+  await manager.getByLabel("空间名称").fill("生物学习");
+  await manager.getByText("已有同名空间，请换一个名称。").waitFor();
+  assert(await manager.getByRole("button",{name:"创建空间"}).isDisabled());
+  await manager.getByRole("button",{name:"取消"}).click();
+  await shot("spaces");
+  await manager.getByRole("button",{name:"进入 个人空间"}).click();
+  await page.locator(".lc-spaces").waitFor({state:"hidden"});
   const nav=async(name,kind)=>{
     await page.locator("#app-sidebar").getByRole("button",{name,exact:true}).click();
     await page.locator('.lc-projects[data-kind="'+kind+'"] .canvas-project-grid[aria-busy=false]').waitFor({state:"attached"});
@@ -401,6 +417,8 @@ try{
   await page.keyboard.press("Escape");
   await cardReader.waitFor({state:"hidden"});
   await click("置顶种子");
+  assert.equal(await projects.locator(".canvas-project-preview").count(),0);
+  await projects.locator(".lc-card-summary").first().waitFor();
   await projects.locator("article").first().getByRole("heading",{name:"种子"}).waitFor();
   await shot("projects-card");
   const category=projects.getByLabel("分类");
@@ -424,7 +442,8 @@ try{
   await nav("卡片","card");
   await page.getByRole("button",{name:"取消收藏种子"}).waitFor();
   await spaces.selectOption("personal");
-  await page.locator(".lc-card-excerpt",{hasText:"第一张本地卡片"}).first().waitFor();
+  await projects.getByRole("heading",{name:"第一张本地卡片",exact:true}).waitFor();
+  await projects.locator(".lc-card-body",{hasText:"已在本机修改的草稿"}).waitFor();
   assert.equal(await projects.getByText("只保存在当前测试空间").count(),0);
   await click("首页");await page.locator(".lc-resume button").first().waitFor();
   console.log("PASS full project grids, space isolation, canvas return, actual graph and card creation, distinct pins and stars, reversible list removal");

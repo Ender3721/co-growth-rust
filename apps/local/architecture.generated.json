@@ -95,15 +95,15 @@
       "entry": "apps/web/src/local/online/Traces.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/online/Traces.tsx:53",
-        "返回广场 · apps/web/src/local/online/Traces.tsx:59",
-        "apps/web/src/local/online/Traces.tsx:66",
-        "搜索 · apps/web/src/local/online/Traces.tsx:73",
-        "apps/web/src/local/online/Traces.tsx:74",
-        "apps/web/src/local/online/Traces.tsx:82",
-        "查看详情 · apps/web/src/local/online/Traces.tsx:86",
-        "上一页 · apps/web/src/local/online/Traces.tsx:92",
-        "下一页 · apps/web/src/local/online/Traces.tsx:93"
+        "apps/web/src/local/online/Traces.tsx:79",
+        "返回广场 · apps/web/src/local/online/Traces.tsx:85",
+        "apps/web/src/local/online/Traces.tsx:92",
+        "搜索 · apps/web/src/local/online/Traces.tsx:99",
+        "apps/web/src/local/online/Traces.tsx:100",
+        "apps/web/src/local/online/Traces.tsx:111",
+        "查看详情 · apps/web/src/local/online/Traces.tsx:117",
+        "上一页 · apps/web/src/local/online/Traces.tsx:123",
+        "下一页 · apps/web/src/local/online/Traces.tsx:124"
       ],
       "role": "界面"
     },
@@ -590,16 +590,16 @@
       "entry": "apps/web/src/local/ProjectLibrary.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/local/ProjectLibrary.tsx:99",
-        "apps/web/src/local/ProjectLibrary.tsx:108",
-        "apps/web/src/local/ProjectLibrary.tsx:111",
+        "apps/web/src/local/ProjectLibrary.tsx:95",
+        "apps/web/src/local/ProjectLibrary.tsx:106",
+        "apps/web/src/local/ProjectLibrary.tsx:109",
+        "apps/web/src/local/ProjectLibrary.tsx:112",
         "apps/web/src/local/ProjectLibrary.tsx:114",
-        "apps/web/src/local/ProjectLibrary.tsx:116",
-        "apps/web/src/local/ProjectLibrary.tsx:133",
-        "重新读取 · apps/web/src/local/ProjectLibrary.tsx:138",
-        "查看全部 · apps/web/src/local/ProjectLibrary.tsx:143",
-        "上一页 · apps/web/src/local/ProjectLibrary.tsx:146",
-        "下一页 · apps/web/src/local/ProjectLibrary.tsx:148"
+        "apps/web/src/local/ProjectLibrary.tsx:131",
+        "重新读取 · apps/web/src/local/ProjectLibrary.tsx:136",
+        "查看全部 · apps/web/src/local/ProjectLibrary.tsx:141",
+        "上一页 · apps/web/src/local/ProjectLibrary.tsx:144",
+        "下一页 · apps/web/src/local/ProjectLibrary.tsx:146"
       ],
       "role": "界面"
     },
@@ -645,8 +645,8 @@
       "entry": "apps/web/src/PersonalActivityHeatmap.tsx",
       "layer": "extension",
       "actions": [
-        "个人活动 · apps/web/src/PersonalActivityHeatmap.tsx:70",
-        "本机版本 · apps/web/src/PersonalActivityHeatmap.tsx:71"
+        "个人活动 · apps/web/src/PersonalActivityHeatmap.tsx:75",
+        "本机版本 · apps/web/src/PersonalActivityHeatmap.tsx:76"
       ],
       "role": "界面"
     },
@@ -1024,7 +1024,7 @@
       "from": "projects.ui",
       "to": "canvas.drawing",
       "file": "apps/web/src/local/ProjectLibrary.tsx",
-      "line": 5,
+      "line": 6,
       "kind": "code"
     },
     {

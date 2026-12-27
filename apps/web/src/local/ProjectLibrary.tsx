@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {ArrowUpRight,ChevronLeft,ChevronRight,FileText,Link2,Maximize2,Pin,PinOff,Plus,RotateCcw,Star,Trash2} from "lucide-react";
+import {ArrowUpRight,ChevronLeft,ChevronRight,Link2,Maximize2,Pin,PinOff,Plus,RotateCcw,Star,Trash2} from "lucide-react";
+import {CardSummary,cardLabel} from "./CardSummary";
 import type {ObjectKind,ProjectCategory,ProjectPage,ProjectSummary} from "@co-growth/contracts/graph";
 import {CanvasProjectPreview} from "../CanvasProjectPreview";
 import {validDrawing,type CanvasObject} from "../canvasObjects";
@@ -28,10 +29,6 @@ type Props={
 };
 
 function Preview({item,kind}:{item:ProjectSummary;kind:ObjectKind}){
-  if(kind==="card")return <div className="canvas-project-preview lc-card-preview">
-    <div className="lc-card-excerpt"><FileText size={17}/><p>{item.excerpt?.trim()||item.title}</p></div>
-    <span className="canvas-preview-count">{item.locations} 个位置</span>
-  </div>;
   return <CanvasProjectPreview graph={kind==="graph"} canvas={{
     id:item.id,title:item.title,canvas_type:"knowledge_discovery",updated_at:new Date(item.updated).toISOString(),
     node_count:item.count??0,preview_edges:item.preview_edges??[],
@@ -40,7 +37,6 @@ function Preview({item,kind}:{item:ProjectSummary;kind:ObjectKind}){
 }
 
 function summary(item:ProjectSummary,kind:ObjectKind){
-  if(kind==="card")return item.locations+" 个位置";
   return item.count+" 个节点"+(kind==="graph"?" · "+item.lines+" 条连线":"");
 }
 
@@ -66,7 +62,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
         move({category,offset:Math.max(0,offset-page.limit)});
         return;
       }
-      show(page);
+      show(kind==="card"?{...page,items:page.items.map(item=>({...item,title:cardLabel(item)}))}:page);
     }).catch(e=>{if(!ctrl.signal.aborted)report(failure(e));})
       .finally(()=>{if(!ctrl.signal.aborted)wait(false);});
     return ()=>ctrl.abort();
@@ -98,11 +94,13 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
     return <article className="canvas-project-card" key={item.id}>
       <button className="canvas-project-open" aria-label={"打开"+label+" "+item.title} disabled={blocked}
         onClick={()=>view?open(view):kind==="canvas"?inspect(item.id):read(item.id)}>
+        {kind==="card"?<CardSummary item={item} repo={repo}/>:<>
         <Preview item={item} kind={kind}/>
         <div className="canvas-project-copy">
           <span>{label}</span><h3 title={item.title}>{item.title}</h3>
           <p>{summary(item,kind)} · 更新于<time title={new Date(item.updated).toLocaleString()}>{updated.format(item.updated)}</time></p>
         </div>
+        </>}
         <span className="canvas-open-hint">{view?<><Maximize2 size={15}/>打开全屏画布</>:<><ArrowUpRight size={15}/>查看{label}</>}</span>
       </button>
       {!removed&&<button className="canvas-project-action lc-pin" disabled={blocked} aria-pressed={item.pinned} title={pin} aria-label={pin}

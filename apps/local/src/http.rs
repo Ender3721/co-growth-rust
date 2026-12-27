@@ -138,11 +138,62 @@ async fn asset(State(_app): State<App>, req: Request) -> Result<Response> {
 }
 type Reply = Result<Json<Value>>;
 async fn catalog(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
+    let audience = a.audience();
     a.run(move |db| {
-        let store = Store::authorized(db, &space)?;
-        store.catalog()
+        Store::authorized(db, &space)?
+            .for_session(audience)
+            .catalog()
     })
     .await
+}
+#[cfg(test)]
+#[tokio::test]
+async fn catalog_exposes_synced_days_only_to_the_active_personal_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let (desktop, secret) = Accounts::open(dir.path().to_path_buf()).unwrap();
+    let session = |key: &str| {
+        desktop
+            .authorized(format!("Bearer {key}").as_bytes(), false)
+            .unwrap()
+    };
+    let guest = session(&secret);
+    let profile = serde_json::from_value(json!({
+        "id":"a".repeat(32),"name":"sample","account":id(),"personal":true,
+        "until":now()+60000,"token":format!("dv1.{}","b".repeat(43)),"offline":true
+    }))
+    .unwrap();
+    let login = desktop.switch(&guest, Some(profile)).unwrap();
+    let user = session(login["session"].as_str().unwrap());
+    let days = json!([{"day":"2026-01-14","count":3},{"day":"2026-02-22","count":8}]);
+    let parsed: Vec<crate::activity::Day> = serde_json::from_value(days.clone()).unwrap();
+    crate::activity::remember(&user.db.lock().unwrap(), &parsed).unwrap();
+    let page = catalog(Extension(user.clone()), Path("personal".into()))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(page["accountActivity"], days);
+    let other = service::execute(
+        &mut user.db.lock().unwrap(),
+        "personal",
+        &id(),
+        json!({"action":"newSpace","title":"local"}),
+    )
+    .unwrap();
+    let local = catalog(
+        Extension(user.clone()),
+        Path(other["space"].as_str().unwrap().into()),
+    )
+    .await
+    .unwrap()
+    .0;
+    assert!(local["accountActivity"].is_null());
+    let logout = desktop.switch(&user, None).unwrap();
+    let guest = session(logout["session"].as_str().unwrap());
+    let home = catalog(Extension(guest), Path("personal".into()))
+        .await
+        .unwrap()
+        .0;
+    assert!(home["accountActivity"].is_null());
 }
 async fn detail(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| {

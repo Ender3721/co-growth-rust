@@ -173,7 +173,12 @@ impl Command {
                 {
                     return Err(Error::Invalid);
                 }
-                query.extend([("tab", tab), ("kind", kind), ("q", q)]);
+                query.extend([
+                    ("tab", tab),
+                    ("kind", kind),
+                    ("q", q),
+                    ("preview", "1".into()),
+                ]);
                 if let Some(id) = before {
                     query.push(("before", uuid(&id)?));
                 }

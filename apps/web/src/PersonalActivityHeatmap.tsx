@@ -28,7 +28,7 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
     const cells = Array.from({ length: Math.round((gridEnd.getTime() - gridStart.getTime()) / DAY_MS) + 1 }, (_, index) => {
       const date = new Date(gridStart.getTime() + index * DAY_MS);
       const key = dayKey(date);
-      return { date, key, count: counts.get(key) || 0, future: date > today };
+      return { date, key, count: counts.get(key) || 0, future: date > today || date < firstVisibleDay };
     });
     const visibleCells = cells.filter((cell) => !cell.future && cell.date >= firstVisibleDay);
     const maxCount = Math.max(1, ...visibleCells.map((cell) => cell.count));
@@ -37,6 +37,11 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
     for (let week = 0; week < Math.ceil(cells.length / 7); week += 1) {
       const date = cells[week * 7]?.date;
       if (!date || date.getUTCMonth() === lastMonth) continue;
+      // Skip a short partial month at the left so adjacent labels don't overlap.
+      if (week === 0 && date.getUTCDate() > 20) {
+        lastMonth = date.getUTCMonth();
+        continue;
+      }
       lastMonth = date.getUTCMonth();
       months.push({ week, label: date.toLocaleDateString(intlLocale(), { month: "short", timeZone: "UTC" }) });
     }
@@ -64,7 +69,7 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
 
   return <section className="personal-activity-card">
     <div className="dashboard-activity-lead"><header className="section-title compact"><div><span>PERSONAL ACTIVITY</span><h2>{t("我的成长活动")}</h2>
-      <p>{personal?t("过去一年个人空间的活动，按网页版的实际日期统计，离线时显示上次同步的记录。"):t("过去一年当前空间保存的卡片、联图和画布版本，含同步到本机的版本。")}</p>
+      <p>{personal?t("过去一年个人空间的活动，日期与网页版一致。离线时显示上次同步的记录。"):t("过去一年本机保存的版本。同步下载的内容按下载日期统计。")}</p>
     </div></header>{children}</div>
     {accountActivity!=null&&<div className="lc-activity-source" role="group" aria-label="记录来源">
       <button aria-pressed={personal} onClick={()=>setShowLocal(false)}>个人活动</button>
@@ -79,7 +84,7 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
           {model.cells.map((cell) => <span
             className={cell.future ? "future" : `level-${level(cell.count)}`}
             key={cell.key}
-            title={cell.future ? "" : t("{0} · {1} 次活动", cell.date.toLocaleDateString(intlLocale(), { timeZone: "UTC" }), cell.count)}
+            title={cell.future ? "" : t(personal?"{0} · {1} 次活动":"{0} · {1} 次版本保存", cell.date.toLocaleDateString(intlLocale(), { timeZone: "UTC" }), cell.count)}
           />)}
         </div>
       </div>

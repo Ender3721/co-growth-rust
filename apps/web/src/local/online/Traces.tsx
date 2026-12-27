@@ -1,30 +1,56 @@
 import {useState} from "react";
-import {ArrowLeft,Bookmark,ChevronLeft,ChevronRight,Footprints,RefreshCw,Search} from "lucide-react";
+import {ArrowLeft,Bookmark,ChevronLeft,ChevronRight,FileText,Footprints,Network,RefreshCw,Search,Workflow} from "lucide-react";
+import {CanvasProjectPreview} from "../../CanvasProjectPreview";
+import {snippet} from "../snippet";
 import {useAction,useRead,date} from "./service";
 import {Status} from "./Status";
 import {Reading} from "./Reading";
 
 const tabs={all:"全部痕迹",saved:"我的收藏",mine:"我的发布"};
 const kinds={all:"全部类型",canvas:"画布",graph:"联图",card:"卡片"};
-type Post={id:string;title:string;introduction:string;excerpt:string;kind:keyof typeof kinds;author:string;created_at:string;
+type Point={id:string;title:string;x:number;y:number;width?:number|null;height?:number|null};
+type Preview={count:number;nodes:Point[];edges:{source:string;target:string}[]};
+type Post={id:string;title:string;introduction:string;excerpt:string;kind:"canvas"|"graph"|"card";author:string;created_at:string;preview?:Preview;
   saved:boolean;save_count:number;available:boolean;status:string;review_reason?:string};
 type Page={posts:Post[];next:string|null};
-type Snapshot={title:string;introduction:string;author:string;snapshot:{
-  nodes:{id:string;title:string;subtitle?:string;content:string;summary?:string}[];edges:{id:string;source:string;target:string;label?:string}[]
+type Snapshot={id:string;title:string;introduction:string;author:string;snapshot:{
+  kind:Post["kind"];nodes:(Point&{subtitle?:string;content:string;summary?:string;media?:{kind:string;id:string;url:string;title?:string}[]})[];
+  edges:{id:string;source:string;target:string;label?:string}[]
 }};
+
+function Geometry({title,kind,preview}:{title:string;kind:Post["kind"];preview?:Preview}){
+  if(!preview?.nodes.length||kind==="card")return null;
+  const nodes=preview.nodes.slice(0,80).filter(n=>Number.isFinite(n.x)&&Number.isFinite(n.y)).map(n=>({
+    id:n.id,title:snippet(n.title||"").body.slice(0,96),type:"note" as const,
+    x:n.x,y:n.y,width:n.width||240,height:n.height||130
+  }));
+  if(!nodes.length)return null;
+  return <CanvasProjectPreview graph={kind==="graph"} canvas={{
+    id:"public-preview",title,canvas_type:"knowledge_discovery",updated_at:"",
+    node_count:preview.count,preview_nodes:nodes,preview_edges:preview.edges.slice(0,160)
+  }}/>;
+}
+
+function description(post:Post){
+  const intro=snippet(post.introduction||"");
+  const saved=snippet(post.excerpt||"");
+  return intro.body||saved.body||intro.image||saved.image||
+    (post.preview?post.preview.count+" 个节点 · 查看完整"+kinds[post.kind]:"打开查看分享内容");
+}
 
 function Article({id}:{id:string}){
   const result=useRead<Snapshot>({action:"trace",id});
   const {data}=result;
-  const titles=new Map(data?.snapshot.nodes.map(n=>[n.id,n.title]));
+  const titles=new Map(data?.snapshot.nodes.map(n=>[n.id,snippet(n.title).body||"图形"]));
   return <article className="lc-net-pane lc-trace-article">
     <Status {...result}/>
     {data&&<>
-      <div><small>{data.author}</small><h2>{data.title}</h2><p>{data.introduction}</p></div>
-      {data.snapshot.nodes.map(n=><section key={n.id}>
+      <div><small>{data.author}</small><h2>{data.title}</h2><p>{snippet(data.introduction||"").body}</p></div>
+      <Geometry title={data.title} kind={data.snapshot.kind} preview={{...data.snapshot,count:data.snapshot.nodes.length}}/>
+      {data.snapshot.nodes.filter(n=>n.title!=="画布图形"||n.content||n.subtitle||n.summary).map(n=><section key={n.id}>
         {n.title!==data.title&&<h3>{n.title}</h3>}
         {n.subtitle&&<small>{n.subtitle}</small>}
-        <Reading body={n.content||n.summary||""}/>
+        <Reading body={n.content||n.summary||""} media={n.media}/>
       </section>)}
       {data.snapshot.edges.length>0&&<details>
         <summary>查看 {data.snapshot.edges.length} 条关系</summary>
@@ -78,11 +104,16 @@ export function Traces(){
     {list.data&&!list.data.posts.length&&<div className="lc-net-empty lc-net-pane"><Footprints size={30}/>
       {tab==="saved"?"还没有收藏的痕迹":tab==="mine"?"还没有发布的痕迹":"没有找到匹配的痕迹"}</div>}
     <div className="lc-trace-list">{list.data?.posts.map(p=><article key={p.id} className="lc-net-pane">
-      <small>{kinds[p.kind]} · {p.author} · {date(p.created_at)}</small>
-      <button className="lc-trace-open" disabled={!p.available} onClick={()=>open(p.id)}>
-        <strong>{p.title}</strong><span>{p.introduction||p.excerpt}</span>
+      <div className="lc-trace-meta">
+        <span>{p.kind==="canvas"?<Workflow size={16}/>:p.kind==="graph"?<Network size={16}/>:<FileText size={16}/>}{kinds[p.kind]}</span>
+        <time dateTime={p.created_at}>{date(p.created_at)}</time>
+      </div>
+      <button className="lc-trace-open" aria-label={"查看痕迹 "+p.title} disabled={!p.available} onClick={()=>open(p.id)}>
+        {p.available&&<Geometry title={p.title} kind={p.kind} preview={p.preview}/>}
+        <strong>{p.title}</strong><span className="lc-trace-excerpt">{description(p)}</span>
       </button>
       <div className="lc-net-bar">
+        <span className="lc-trace-author" title={p.author}>{p.author||"用户"}</span>
         {p.available?<button className="lc-text" onClick={()=>open(p.id)}>查看详情<ChevronRight size={14}/></button>:
           <small>{p.status==="pending"?"审核中":p.review_reason||"暂不可查看"}</small>}
         {save(p)}

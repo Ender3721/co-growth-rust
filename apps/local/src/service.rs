@@ -144,14 +144,18 @@ pub fn execute_as(
             let v = Store::authorized(&tx, &id)?.new_canvas("第一幅画布")?;
             json!({"space":id,"view":v.id})
         }
-        Command::RenameSpace { id, previous, title: name } => {
+        Command::RenameSpace {
+            id,
+            previous,
+            title: name,
+        } => {
             if id == "personal" || name.trim().is_empty() || name.chars().count() > 120 {
                 return Err(Error::Invalid);
             }
             Store::authorized(&tx, &id)?;
             let changed = tx.execute(
                 "UPDATE spaces SET title=?1 WHERE id=?2 AND title=?3 AND owner='device'",
-                rusqlite::params![name.trim(),id,previous],
+                rusqlite::params![name.trim(), id, previous],
             )?;
             if changed != 1 {
                 return Err(Error::Conflict);

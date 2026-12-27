@@ -12,6 +12,82 @@ fn page(db: &Connection, kind: &str, category: &str, offset: u32) -> Value {
 }
 
 #[test]
+fn rename_a_device_space_keeps_its_contents_and_rejects_stale_edits() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let made = execute(
+        &mut db,
+        "personal",
+        &id(),
+        json!({"action":"newSpace","title":"复习"}),
+    )
+    .unwrap();
+    let workspace = made["space"].as_str().unwrap();
+    let view = made["view"].as_str().unwrap();
+    let before = Store::authorized(&db, workspace)
+        .unwrap()
+        .detail(view)
+        .unwrap();
+    let op = json!({"action":"renameSpace","id":workspace,"previous":"复习","title":"复习笔记"});
+    let key = id();
+    let receipt = execute(&mut db, "personal", &key, op.clone()).unwrap();
+    assert_eq!(
+        execute(&mut db, "personal", &key, op.clone()).unwrap(),
+        receipt
+    );
+    assert!(matches!(
+        execute(&mut db, "personal", &id(), op),
+        Err(Error::Conflict)
+    ));
+    assert!(matches!(
+        execute(
+            &mut db,
+            "personal",
+            &id(),
+            json!({"action":"renameSpace","id":"personal","previous":"个人空间","title":"其他"})
+        ),
+        Err(Error::Invalid)
+    ));
+    let catalog = store(&db).catalog().unwrap();
+    let space = catalog["spaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == workspace)
+        .unwrap();
+    assert_eq!(space["title"], "复习笔记");
+    assert_eq!(space["canvases"], 1);
+    assert_eq!(
+        Store::authorized(&db, workspace)
+            .unwrap()
+            .detail(view)
+            .unwrap(),
+        before
+    );
+}
+
+#[test]
+fn card_list_marks_local_covers_without_sending_images_or_external_links() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "图片");
+    let mut draft = read(&db, &v);
+    draft["nodes"] = json!([node("photo", 0.), node("remote", 410.)]);
+    let remote = json!({"id":"photo","kind":"image","title":"remote.png","url":"https://example.invalid/img.png"});
+    draft["nodes"][0]["media"] = json!([remote,{"id":"sample","kind":"image","title":"photo.png","url":"data:image/png;base64,AAAA"}]);
+    draft["nodes"][1]["media"] = json!([remote]);
+    save(&mut db, &v, &draft);
+    let result = page(&db, "card", "all", 0);
+    assert!(!result.to_string().contains("base64"));
+    assert!(!result.to_string().contains("example.invalid"));
+    let rows = result["items"].as_array().unwrap();
+    assert!(rows
+        .iter()
+        .any(|r| r["image"] == json!({"name":"photo.png","embedded":true})));
+    assert!(rows
+        .iter()
+        .any(|r| r["image"] == json!({"name":"remote.png","embedded":false})));
+}
+
+#[test]
 fn projects_follow_the_real_graph_and_card_without_creating_a_canvas() {
     let mut db = db::open(":memory:".as_ref()).unwrap();
     let req = json!({"action":"newGraph","title":"生长","members":["种子","发芽","长叶"]});

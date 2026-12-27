@@ -291,7 +291,7 @@
     "from": "projects.ui",
     "to": "canvas.drawing",
     "file": "apps/web/src/local/ProjectLibrary.tsx",
-    "line": 5
+    "line": 6
   },
   {
     "from": "source.manual",
