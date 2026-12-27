@@ -36,9 +36,11 @@
 
 小地图上方可选「极速」「引领」「工程」。极速问答和生成学习步骤需要已连接的本机模型。未配置模型也能手动填写步骤并放入画布。
 
+画布工具栏和「文件 → 导出为其他格式」可以打开[图导出面板](docs/Graph-export.md)。可预览并下载 JSON Canvas、GraphML、DOT、Draw.io 或 CSV，支持仅导出选区与隐藏正文。
+
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.9/Co-Growth-Local-0.3.9-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.9)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.10/Co-Growth-Local-0.3.10-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.10)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
