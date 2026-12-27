@@ -2,8 +2,10 @@
 //! SQLite transactions. A dropped acknowledgement is replayed with the same
 //! operation id and body. No local or cloud deletions are inferred.
 mod compare;
+mod confirmation;
 mod import;
 mod placements;
+pub(crate) mod privacy;
 mod progress;
 pub(crate) mod projects;
 pub(crate) use progress::{read as progress_snapshot, Progress};
@@ -24,7 +26,7 @@ use rusqlite::{Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Entry {
     kind: String,
     id: String,
@@ -38,6 +40,7 @@ struct Manifest {
     favorites: Vec<String>,
     #[serde(default)]
     protected_graphs: usize,
+    privacy: Option<privacy::Privacy>,
     activity: Option<Vec<crate::activity::Day>>,
 }
 #[derive(Default, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -66,6 +69,8 @@ struct Summary {
     favorites: usize,
     pending: usize,
     protected_graphs: usize,
+    verification: Option<confirmation::Verification>,
+    privacy_changed: bool,
     activity_changed: bool,
     conflicts: Vec<String>,
     copies: Vec<Value>,
@@ -281,28 +286,30 @@ async fn transfer(
         updates.publish(Stage::Comparing, 0, 0, &result);
         index = manifest(client, d, download).await?;
     }
-    result.protected_graphs = index.protected_graphs;
-    if let Some(days) = index.activity.filter(|_| download) {
+    if let Some(days) = index.activity.take().filter(|_| download) {
         result.activity_changed = local(a, move |db| crate::activity::remember(db, &days)).await?;
     }
-    let pull = local(a, move |db| {
+    let (mut index, pull, privacy_changed) = local(a, move |db| {
         let mut need = Vec::new();
         if direction == Direction::Upload {
-            return Ok(need);
+            return Ok((index, need, false));
         }
-        for item in index.items {
-            if !queue::lookup(db, &item)?.is_some_and(|r| r.stamp == item.stamp && !r.refresh) {
-                need.push(item);
+        // Save labels before any downloads become visible in the library.
+        let changed = privacy::remember(db, index.privacy.as_ref())?;
+        for item in &index.items {
+            if !queue::lookup(db, item)?.is_some_and(|r| r.stamp == item.stamp && !r.refresh) {
+                need.push(item.clone());
             }
         }
-        Ok(need)
+        Ok((index, need, changed))
     })
     .await?;
+    result.privacy_changed = privacy_changed;
     // One linked edit advances multiple server views. Resolve acknowledgements
     // and rejected writes before importing their clean siblings. Otherwise a
     // sibling that sorts first by UUID still sees an unconfirmed local edit
     // and must skip its download. Preserve manifest order within each group.
-    let total = pull.len();
+    let total_pulls = pull.len();
     let pulls = pull.into_iter().map(|item| {
         let conflict = conflicts.contains(&(item.kind.clone(), item.id.clone()));
         (item, conflict)
@@ -310,7 +317,7 @@ async fn transfer(
     // At each boundary the previous transaction is committed. Skipped
     // items count as processed, but never as material available locally.
     for (i, (item, conflict)) in prioritize(pulls).enumerate() {
-        updates.publish(Stage::Download, i, total, &result);
+        updates.publish(Stage::Download, i, total_pulls, &result);
         let (kind, key) = (item.kind.clone(), item.id.clone());
         let body = json!({"kind":item.kind,"id":item.id});
         let data =
@@ -324,7 +331,7 @@ async fn transfer(
                         match e {
                             Error::Rule(message) => message,
                             Error::Conflict => "云端版本已变化，下次同步重试",
-                            _ => "云端没有可用版本，请检查是否已移除或锁定",
+                            _ => "云端没有可用版本，请检查项目是否已移除或访问权限是否有变化",
                         },
                     );
                     continue;
@@ -377,10 +384,8 @@ async fn transfer(
         }
     }
     updates.publish(Stage::Favorites, 0, 0, &result);
-    let changes = local(a, move |db| {
-        import::favorites(db, &index.favorites, direction)
-    })
-    .await?;
+    let stars = index.favorites.clone();
+    let changes = local(a, move |db| import::favorites(db, &stars, direction)).await?;
     let total = changes.len();
     for (i, (id, favorite)) in changes.into_iter().enumerate() {
         updates.publish(Stage::Favorites, i, total, &result);
@@ -405,10 +410,27 @@ async fn transfer(
         }
     }
     updates.publish(Stage::Finishing, 0, 0, &result);
-    result.pending = local(a, |db| Ok(queue::dirty(db)?.len())).await?;
-    result.copies = local(a, import::copies).await?;
-    result.last_sync = now();
-    Ok(result)
+    // A long download can span another device's save. Compare the committed
+    // receipts with a fresh manifest before reporting a two-way success.
+    let recheck = direction == Direction::Both && (total_pulls > 0 || result.favorites > 0);
+    if recheck {
+        index = manifest(client, d, false).await?;
+    }
+    local(a, move |db| {
+        result.protected_graphs = index.protected_graphs;
+        if recheck {
+            result.privacy_changed |= privacy::remember(db, index.privacy.as_ref())?;
+        }
+        let pending = queue::dirty(db)?;
+        result.pending = pending.len();
+        if direction == Direction::Both {
+            result.verification = Some(confirmation::verify(db, &index, pending)?);
+        }
+        result.copies = import::copies(db)?;
+        result.last_sync = now();
+        Ok(result)
+    })
+    .await
 }
 pub async fn synchronize(
     State(app): State<App>,

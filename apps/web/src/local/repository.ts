@@ -5,7 +5,7 @@ export type View={id:string;object:string;title:string;count:number;updated:numb
 type ActivityDay={day:string;count:number};
 export type Catalog={activity:ActivityDay[];accountActivity?:ActivityDay[]|null;counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string;canvases?:number|null}[];views:View[]};
 export type DocumentNode={id:string;title:string;content:string;comment?:string;subtitle?:string;sourceTerm?:string;x:number;y:number;media?:CanvasMedia[]};
-export type ProjectDocument={canInclude:boolean;id:string;space:string;version:number;kind:"graph"|"card";title:string;
+export type ProjectDocument={canInclude:boolean;privacyLocked?:boolean;id:string;space:string;version:number;kind:"graph"|"card";title:string;
   nodes:DocumentNode[];edges:import("@co-growth/contracts/graph").LinkedGraphEdge[]};
 export type Filter=ObjectKind|"favorites";
 export type LocalObject=SpaceObjectDetail&{parent?:string;reason?:string};

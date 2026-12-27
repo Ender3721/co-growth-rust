@@ -41,7 +41,7 @@ pub(super) fn plan(
                     "upload",
                     &kind,
                     &key,
-                    "云端项目已移除或受保护，已保留本机修改",
+                    "云端项目已移除或不再可访问，已保留本机修改",
                 );
                 continue;
             };

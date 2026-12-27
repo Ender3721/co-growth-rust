@@ -33,6 +33,8 @@ pub(super) enum Command {
     },
     Ask {
         question: String,
+        #[serde(default, rename = "allowOutbound")]
+        allow_outbound: bool,
     },
     History {
         cursor: Option<String>,
@@ -142,7 +144,14 @@ impl Command {
                 format!("/friends/{}/read", uuid(&id)?),
                 Some(json!({"through":message(through)?})),
             ),
-            Ask { question } => (
+            Ask {
+                allow_outbound: false,
+                ..
+            } => return Err(Error::Rule("请先确认本次发送给第三方模型的内容。")),
+            Ask {
+                question,
+                allow_outbound: true,
+            } => (
                 QA,
                 "/knowledge-qa".into(),
                 Some(json!({"question":text(&question,8000)?})),
@@ -226,7 +235,9 @@ mod tests {
             json!({"action":"trace","id":"../auth/me"}),
             json!({"action":"respond","id":id,"decision":"remove","version":1}),
             json!({"action":"messages","id":id,"after":"1&before=2"}),
-            json!({"action":"ask","question":"  "}),
+            json!({"action":"ask","question":"test"}),
+            json!({"action":"ask","question":"test","allowOutbound":false}),
+            json!({"action":"ask","question":"  ","allowOutbound":true}),
             json!({"action":"purge","id":id}),
         ] {
             assert!(serde_json::from_value::<Command>(v)
@@ -234,6 +245,13 @@ mod tests {
                 .and_then(|c| c.call().ok())
                 .is_none());
         }
+        let permitted = serde_json::from_value::<Command>(json!({
+            "action":"ask","question":"本次问题","allowOutbound":true
+        }))
+        .unwrap()
+        .call()
+        .unwrap();
+        assert_eq!(permitted.body, Some(json!({"question":"本次问题"})));
         let v = Command::Bookmark {
             id: id.clone(),
             saved: true,

@@ -24,7 +24,7 @@ const previewNode=z.object({
 });
 export const projectSummarySchema=objectVersionSchema.extend({
   title:z.string(),pinned:z.boolean(),favorite:z.boolean(),locations:revision,view:id.nullable(),updated:revision,
-  excerpt:z.string().optional(),count:revision.optional(),lines:revision.optional(),
+  excerpt:z.string().optional(),privacyLocked:z.boolean().optional(),count:revision.optional(),lines:revision.optional(),
   image:z.object({name:z.string(),embedded:z.boolean()}).optional(),
   preview_nodes:z.array(previewNode).max(80).optional(),
   preview_edges:z.array(z.object({source:id,target:id})).max(160).optional()

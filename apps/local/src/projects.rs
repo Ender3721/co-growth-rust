@@ -33,6 +33,11 @@ impl Store<'_> {
         {
             return Err(Error::Invalid);
         }
+        let locked = if q.kind == "card" {
+            crate::sync::privacy::cards(*self)?
+        } else {
+            Default::default()
+        };
         let mut stmt = self.db.prepare_cached(include_str!("projects.sql"))?;
         let mut rows = stmt.query(params![self.space, q.kind, q.category, PAGE, q.offset])?;
         let mut items = vec![];
@@ -51,6 +56,11 @@ impl Store<'_> {
             });
             let body = row.get::<_, Option<String>>(8)?.unwrap_or_default();
             if q.kind == "card" {
+                if locked.contains(&key) {
+                    item["privacyLocked"] = json!(true);
+                    items.push(item);
+                    continue;
+                }
                 item["excerpt"] = json!(body);
                 if let Some(image) = row.get::<_, Option<String>>(10)? {
                     let meta: Value = serde_json::from_str(&image)?;

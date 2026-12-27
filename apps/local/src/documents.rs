@@ -51,6 +51,9 @@ impl Store<'_> {
         doc["space"] = json!(self.space);
         doc["version"] = json!(object.version);
         doc["canInclude"] = json!(crate::sync::projects::offer(*self, &object)?);
+        if object.kind == "card" && crate::sync::privacy::cards(*self)?.contains(id) {
+            doc["privacyLocked"] = json!(true);
+        }
         Ok(doc)
     }
 }

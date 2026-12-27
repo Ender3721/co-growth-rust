@@ -1,6 +1,7 @@
-import {useState} from "react";
+import {useContext,useEffect,useState} from "react";
 import {ChevronLeft,ChevronRight,RefreshCw,Send,Sparkles} from "lucide-react";
-import {useAction,useRead,date} from "./service";
+import {Connection,useAction,useRead,date} from "./service";
+import {t} from "../../i18n";
 import {Status} from "./Status";
 import {Reading} from "./Reading";
 
@@ -8,6 +9,9 @@ type History={items:{id:string;question_preview:string;image_count:number;create
 type Answer={question:string;answer:string;model?:string;history_saved?:boolean;history_id?:string};
 export function KnowledgeQA(){
   const [question,type]=useState("");
+  const {device,offline}=useContext(Connection)!;
+  const [approved,approve]=useState(false);
+  useEffect(()=>approve(false),[device?.id,offline]);
   const [pages,move]=useState<string[]>([]);
   const [selected,select]=useState("");
   const [latest,received]=useState<Answer>();
@@ -17,9 +21,10 @@ export function KnowledgeQA(){
   const answer=selected?detail.data:latest;
   const next=history.data?.next_cursor;
   function ask(){
-    if(!question.trim()||action.busy)return;
+    if(!question.trim()||action.busy||offline||!approved)return;
+    approve(false);
     void action.run(async send=>{
-      const result=await send<Answer>({action:"ask",question:question.trim()});
+      const result=await send<Answer>({action:"ask",question:question.trim(),allowOutbound:true});
       received(result);select("");type("");move([]);history.reload();
     });
   }
@@ -44,11 +49,15 @@ export function KnowledgeQA(){
       <h3><Sparkles size={18}/>向我的知识库提问</h3>
       <form onSubmit={e=>{e.preventDefault();ask();}} className="lc-net-question">
         <textarea aria-label="问题" rows={4} value={question} maxLength={8000} disabled={action.busy}
-          placeholder="例如，我最近在研究哪些问题？" onChange={e=>{type(e.target.value);action.clear();}}
+          placeholder="例如，我最近在研究哪些问题？" onChange={e=>{approve(false);type(e.target.value);action.clear();}}
           onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();ask();}}}/>
+        <label className="lc-net-permission">
+          <input type="checkbox" checked={approved} disabled={!question.trim()||action.busy} onChange={e=>approve(e.target.checked)}/>
+          <span>{t("我同意本次把上面的问题和账号允许引用的资料发送给第三方模型。")}</span>
+        </label>
         <div className="lc-net-bar">
-          <small>问题提交到云端，使用账号设置中的资料来源。尚未同步的本机内容不会用于回答。</small>
-          <button className="primary-button inline" disabled={!question.trim()||action.busy}><Send size={15}/>{action.busy?"回答中…":"提问"}</button>
+          <small>{t("加锁卡片不会自动附带。你粘贴到问题里的内容会一起发送。")}</small>
+          <button className="primary-button inline" disabled={!question.trim()||!approved||action.busy}><Send size={15}/>{action.busy?"回答中…":"提问"}</button>
         </div>
       </form>
       <Status {...action}/>

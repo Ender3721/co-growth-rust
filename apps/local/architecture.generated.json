@@ -79,11 +79,11 @@
       "entry": "apps/web/src/local/online/KnowledgeQA.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/online/KnowledgeQA.tsx:29",
-        "apps/web/src/local/online/KnowledgeQA.tsx:32",
-        "上一页 · apps/web/src/local/online/KnowledgeQA.tsx:39",
-        "下一页 · apps/web/src/local/online/KnowledgeQA.tsx:40",
-        "apps/web/src/local/online/KnowledgeQA.tsx:51"
+        "apps/web/src/local/online/KnowledgeQA.tsx:34",
+        "apps/web/src/local/online/KnowledgeQA.tsx:37",
+        "上一页 · apps/web/src/local/online/KnowledgeQA.tsx:44",
+        "下一页 · apps/web/src/local/online/KnowledgeQA.tsx:45",
+        "apps/web/src/local/online/KnowledgeQA.tsx:60"
       ],
       "role": "界面"
     },
@@ -471,13 +471,13 @@
       "entry": "apps/web/src/local/Explain.tsx",
       "layer": "extension",
       "actions": [
-        "切换实现 · apps/web/src/local/Explain.tsx:52",
-        "使用云端解词 · DeepSeek · apps/web/src/local/Explain.tsx:53",
-        "使用本机模型 · apps/web/src/local/Explain.tsx:54",
-        "保存到当前画布 · apps/web/src/local/Explain.tsx:61",
-        "修改输入 · apps/web/src/local/Explain.tsx:62",
-        "apps/web/src/local/Explain.tsx:73",
-        "停止等待 · apps/web/src/local/Explain.tsx:74"
+        "切换实现 · apps/web/src/local/Explain.tsx:53",
+        "使用云端解词 · DeepSeek · apps/web/src/local/Explain.tsx:54",
+        "使用本机模型 · apps/web/src/local/Explain.tsx:55",
+        "保存到当前画布 · apps/web/src/local/Explain.tsx:62",
+        "修改输入 · apps/web/src/local/Explain.tsx:63",
+        "apps/web/src/local/Explain.tsx:75",
+        "停止等待 · apps/web/src/local/Explain.tsx:76"
       ],
       "role": "服务"
     },
@@ -769,28 +769,28 @@
       "from": "device.sync",
       "to": "card.content",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 12,
+      "line": 14,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "device.login",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 12,
+      "line": 14,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "identity",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 12,
+      "line": 14,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "space.access",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 12,
+      "line": 14,
       "kind": "code"
     },
     {

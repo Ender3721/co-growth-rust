@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {api,post,session} from "../api";
+import {t} from "../i18n";
 import {failure} from "./repository";
 
 export type Direction="both"|"upload"|"download";
@@ -8,11 +9,25 @@ type Identity={session?:string;device:Device|null;revoked?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
-type Report={direction?:Direction;protectedGraphs?:number;activityChanged?:boolean;issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
+type Verification={total:number;matched:number;cards:number;graphs:number;canvases:number;stored:number;lockedCards?:number|null;favoriteDifferences:number};
+type Report={direction?:Direction;protectedGraphs?:number;activityChanged?:boolean;privacyChanged?:boolean;verification?:Verification|null;
+  issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
 type Page="opening"|"welcome"|"authorizing"|"initial"|"work"|"locked";
-const time=(n:number)=>new Date(n).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+const time=(n:number)=>new Date(n).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+function describe(report:Report){
+  const v=report.verification;
+  const changed=v&&(v.matched!==v.total||v.favoriteDifferences>0);
+  const label=report.skipped?t("部分项目需处理"):report.pending?t("有本机修改待上传"):
+    report.direction==="upload"?t("已检查上传"):report.direction==="download"?t("已检查下载"):
+    changed?t("两端仍有差异"):report.protectedGraphs?t("部分联图不可用"):
+    report.conflicts.length?t("已保留冲突副本"):v?t("同步成功"):t("已完成同步检查");
+  return [label,time(report.lastSync),v&&t("版本一致 {0}/{1} 项",v.matched,v.total),
+    report.direction!=="download"&&t("上传 {0}",report.uploaded),report.direction!=="upload"&&t("下载 {0}",report.downloaded),
+    report.pending>0&&t("待上传 {0}",report.pending),report.skipped>0&&t("暂未同步 {0}",report.skipped),
+    !!v?.favoriteDifferences&&t("收藏差异 {0}",v.favoriteDifferences)].filter(Boolean).join(" · ");
+}
 export function useAccount(){
   const [page,show]=useState<Page>("opening");
   const [device,setDevice]=useState<Device|null>(null);
@@ -108,7 +123,7 @@ export function useAccount(){
       if(disconnected.current){lost();return false;}
       setOffline(false);
       record(value);if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
-      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||requested)){
+      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||value.privacyChanged||requested)){
         if(value.downloaded||value.conflicts.length)mark(true);
         refreshLibrary(n=>n+1);
       }
@@ -282,10 +297,8 @@ export function useAccount(){
     }finally{wait(false);}
   }
   const manualOffline=!!device?.manualOffline;
-  const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
-    [time(report.lastSync)+(report.skipped?" 部分项目需处理":report.direction==="upload"?" 已检查上传":report.direction==="download"?" 已检查下载":report.pending?" 有本机修改待同步":" 已同步"),
-      report.direction==="download"?"":"上传 "+report.uploaded,report.direction==="upload"?"":"下载 "+report.downloaded,
-      report.pending?"待上传 "+report.pending:"",report.skipped?"暂未同步 "+report.skipped:""].filter(Boolean).join(" · "):"");
+  const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":
+    syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?describe(report):"");
   return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),
     guest,login,cancel,logout,manualOffline,changingMode,setManualOffline,
     sync:(direction:Direction="both")=>refresh(false,true,direction),skip:()=>{early.current=true;show("work");}};

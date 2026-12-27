@@ -17,7 +17,7 @@ type Write=
   | {action:"respond";id:string;decision:"accept"|"decline"|"cancel";version:number}
   | {action:"read";id:string;through:string}
   | {action:"send";id:string;client:string;body:string}
-  | {action:"ask";question:string}
+  | {action:"ask";question:string;allowOutbound:true}
   | {action:"bookmark";id:string;saved:boolean}
   | {action:"restore";id:string};
 

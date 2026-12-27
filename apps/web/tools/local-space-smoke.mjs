@@ -229,6 +229,7 @@ async function onlineExamples(page,shot){
   const nav=name=>page.locator("#app-sidebar").getByRole("button",{name,exact:true}).click();
   const button=name=>page.getByRole("button",{name,exact:true}).first();
   const actions=[];
+  let scenario="success";
   await page.unroute("**/api/session");
   await page.route("**/api/session",r=>r.fulfill({json:{device:{id:"example-39",account:"test",
     name:"小林",personal:true,resumable:true,online:true,until:Date.now()+86400000}}}));
@@ -236,13 +237,17 @@ async function onlineExamples(page,shot){
     const url=new URL(r.request().url());
     if(url.pathname.endsWith("/progress"))return r.fulfill({body:"null",contentType:"application/json"});
     actions.push(url.searchParams.get("direction")||"both");
-    return r.fulfill({json:{online:true,uploaded:0,downloaded:0,pending:0,favorites:0,skipped:0,protectedGraphs:2,
-      conflicts:[],copies:[],direction:actions.at(-1),lastSync:Date.now()}});
+    const direction=actions.at(-1);
+    const verification=direction==="both"?{cards:12,graphs:2,canvases:3,stored:0,total:17,lockedCards:2,
+      matched:scenario==="drift"?16:17,favoriteDifferences:scenario==="favorite"?1:0}:null;
+    const issues=scenario==="skip"?[{kind:"graph",key:"1001",direction:"download",reason:"暂时无法下载"}]:[];
+    return r.fulfill({json:{online:true,uploaded:0,downloaded:0,pending:scenario==="pending"?1:0,favorites:0,
+      skipped:issues.length,protectedGraphs:0,issues,verification,conflicts:[],copies:[],direction,lastSync:Date.now()}});
   });
   await page.route("**/api/runtime",async r=>{
     const data=await (await r.fetch()).json();
-    data.enabled=[...new Set([...data.enabled,"device.sync","device.login","trace.square","online.gateway"])];
-    data.network=["device.sync","trace.square","online.gateway"];
+    data.enabled=[...new Set([...data.enabled,"device.sync","device.login","trace.square","online.gateway","knowledge.qa"])];
+    data.network=["device.sync","trace.square","online.gateway","knowledge.qa"];
     await r.fulfill({json:data});
   });
   const activity=Array.from({length:29},(_,i)=>({day:new Date(Date.now()-i*11*86400000).toISOString().slice(0,10),count:i%8+1}));
@@ -270,9 +275,12 @@ async function onlineExamples(page,shot){
     Object.defineProperty(navigator,"onLine",{value:true,configurable:true});
     window.dispatchEvent(new Event("online"));
   });
-  await settings.locator(".lc-protected").filter({hasText:"2 幅联图"}).waitFor();
+  const status=settings.locator(".lc-sync-result");
+  await status.filter({hasText:"同步成功"}).waitFor();
   assert.deepEqual(actions,["both"],"Reconnect must start a two-way comparison");
-  assert.doesNotMatch(await settings.innerText(),/同步未完成/);
+  assert.match(await status.innerText(),/17\/17 项.*上传 0.*下载 0/);
+  assert.doesNotMatch(await settings.innerText(),/同步未完成|暂未同步|查看未同步原因|受保护/);
+  assert.equal(await settings.locator(".lc-protected").isVisible(),false);
   const modal=page.locator("dialog.lc-transfer-confirm");
   for(const [label,direction,confirm] of [["上传到云端","upload","确认上传"],["下载到本机","download","确认下载"]]){
     const n=actions.length;
@@ -286,9 +294,26 @@ async function onlineExamples(page,shot){
     await modal.waitFor({state:"hidden"});
     await page.waitForFunction(()=>!document.querySelector(".lc-sync-auto button").disabled);
     assert.deepEqual(actions.slice(n),[direction]);
+    assert.doesNotMatch(await status.innerText(),/同步成功|版本一致/);
+    assert.match(await status.innerText(),direction==="upload"?/已检查上传/:/已检查下载/);
   }
+  for(const [state,message] of [["drift","16/17"],["favorite","收藏差异 1"],["pending","待上传 1"],["skip","暂未同步 1"]]){
+    scenario=state;
+    await button("立即同步").click();
+    await status.filter({hasText:message}).waitFor();
+    assert.equal(await status.getAttribute("data-warning"),"true");
+    assert.doesNotMatch(await status.innerText(),/同步成功/);
+  }
+  await settings.getByText("查看未同步原因").click();
+  await settings.getByText(/暂时无法下载/).waitFor();
+  scenario="success";
   await button("立即同步").click();
-  await page.waitForFunction(()=>!document.querySelector(".lc-sync-auto button").disabled);
+  await status.filter({hasText:"同步成功"}).waitFor();
+  assert.equal(await status.getAttribute("data-warning"),"false");
+  await settings.locator(".lc-verification summary").click();
+  await settings.locator(".lc-protected").filter({hasText:"2 张卡片保留隐私锁"}).waitFor();
+  assert.match(await settings.innerText(),/12 张卡片、2 幅联图和 3 幅画布/);
+  assert.doesNotMatch(await settings.innerText(),/暂未同步|查看未同步原因/);
   assert.equal(actions.at(-1),"both");
   await shot("compare");
   const picture=await page.evaluate(()=>{
@@ -312,6 +337,10 @@ async function onlineExamples(page,shot){
     ["复习清单","- 核对上周的笔记\n- 补一张思维导图\n- 试着复述给朋友"],
     ["未命名卡片","## 空间管理\n把不同课程的画布分开放。"]
   ].map(([title,excerpt,image],i)=>({id:"note-"+i,title,excerpt,image,version:1,updated:Date.now()-i*86400000,locations:i%3,pinned:i===0,favorite:false,view:null}));
+  const locked={...examples[2],id:"locked",title:"私密笔记",privacyLocked:true,excerpt:"仅在主动打开后阅读"};
+  examples.push(locked);
+  await page.route("**/api/spaces/personal/projects/locked",r=>r.fulfill({json:{...locked,space:"personal",kind:"card",
+    nodes:[{id:"1",title:locked.title,content:locked.excerpt}],edges:[]}}));
   await page.route("**/api/spaces/personal/projects?kind=card*",r=>r.fulfill({json:{items:examples,total:examples.length,space:"personal",kind:"card",offset:0,limit:24}}));
   await page.route("**/api/spaces/personal/projects/note-0",r=>r.fulfill({json:{...examples[0],space:"personal",kind:"card",nodes:[{id:"1",title:"图片",content:examples[0].excerpt,
     media:[{id:"photo-1",title:"学习路径",kind:"image",url:picture}]}],edges:[]}}));
@@ -322,7 +351,13 @@ async function onlineExamples(page,shot){
   assert.doesNotMatch(body,/未命名卡片|attachment:|!\[|example\.invalid/);
   assert.match(body,/from __future__ import annotations/);
   assert.equal(await grid.locator("pre").count(),1);
+  assert.match(body,/隐私已锁/);
+  assert(!body.includes(locked.excerpt));
   await shot("cards");
+  await grid.getByText("打开卡片查看正文").click();
+  await page.locator(".card-reader-document").getByText(locked.excerpt,{exact:true}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".lc-reader").waitFor({state:"hidden"});
   const nodes=["播种","萌芽","生长","开花"].map((title,i)=>({id:"n"+i,title,x:i*315,y:i%2*180,width:240,height:106,content:"**阶段 "+(i+1)+"**"}));
   const edges=nodes.slice(1).map((n,i)=>({id:"e"+i,source:nodes[i].id,target:n.id}));
   const preview={count:4,nodes,edges};
@@ -332,8 +367,14 @@ async function onlineExamples(page,shot){
     excerpt:["画布图形\n画布图形\n画布图形\n种子从哪里开始变化？","**小结**：用关系串起卡片，找出还没想明白的地方。","![花园](attachment:photo-1)\n每天记录窗台上的植物，看看它们如何生长。"][i],
     preview:i===0?preview:i===1?{...preview,nodes:nodes.map((n,j)=>({...n,title:["阅读","摘录","整理","复述"][j],y:Math.abs(2-j)*126}))}:undefined
   }));
+  const sent=[];
   await page.route("**/api/online",r=>{
     const req=r.request().postDataJSON();
+    if(req.action==="history")return r.fulfill({json:{items:[],next_cursor:null}});
+    if(req.action==="ask"){
+      sent.push(req);
+      return r.fulfill({json:{question:req.question,answer:"这是演示回答。"}});
+    }
     assert(["traces","trace"].includes(req.action));
     return r.fulfill({json:req.action==="traces"?{posts,next:null}:{...posts[0],snapshot:{kind:"canvas",nodes,edges}}});
   });
@@ -350,7 +391,26 @@ async function onlineExamples(page,shot){
   await feed.waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.setViewportSize({width:1440,height:900});
-  console.log("PASS dated activity, independent sync confirmation and cancel, safe cards, trace previews and details (fixtures)");
+  await nav("知我问答");
+  const question=page.getByRole("textbox",{name:"问题",exact:true});
+  const agree=page.locator(".lc-net-permission input");
+  await question.fill("练习题");
+  assert(await button("提问").isDisabled());
+  await question.press("Control+Enter");
+  await agree.check();
+  assert(await button("提问").isEnabled());
+  await question.fill("如何整理笔记？");
+  assert(!await agree.isChecked());
+  await shot("qa-consent");
+  await question.press("Control+Enter");
+  assert.deepEqual(sent,[]);
+  await agree.check();
+  await question.press("Control+Enter");
+  await page.locator(".lc-net-answer").getByText("这是演示回答。").waitFor();
+  await question.fill("下一个问题");
+  assert(!await agree.isChecked()&&await button("提问").isDisabled());
+  assert.deepEqual(sent,[{action:"ask",question:"如何整理笔记？",allowOutbound:true}]);
+  console.log("PASS dated activity, verified sync, manual warnings, locked previews, traces and per-request model consent (fixtures)");
 }
 try{await check(false);await check(true);}finally{model.close();await browser.close();}
 

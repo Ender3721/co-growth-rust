@@ -1,8 +1,8 @@
 //! Both providers yield text only. Persisting a card is a separate user action.
 mod cloud;
 mod local;
-pub use local::{canvas, CanvasRequest};
 use crate::{db::Store, model::*};
+pub use local::{canvas, CanvasRequest};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -103,6 +103,38 @@ pub async fn execute(a: &crate::account::Active, space: Id, request: Request) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn enabling_hosted_provider_does_not_approve_individual_requests() {
+        use crate::runtime::{control, Audience};
+        let mut db = crate::db::open(":memory:".as_ref()).unwrap();
+        let mut change =
+            json!({"revision":0, "operation":{"op":"connect","slot":"model","id":"ai.hosted"}});
+        let preview = control(
+            &mut db,
+            Audience::Personal,
+            serde_json::from_value(change.clone()).unwrap(),
+        )
+        .unwrap();
+        change["confirm"] = preview["token"].clone();
+        change["outbound"] = json!(true);
+        control(
+            &mut db,
+            Audience::Personal,
+            serde_json::from_value(change).unwrap(),
+        )
+        .unwrap();
+        let store = Store::authorized(&db, "personal")
+            .unwrap()
+            .for_session(Audience::Personal);
+        let mut payload = json!({"provider":"ai.hosted","key":uuid::Uuid::new_v4().to_string(),"input":{"term":"example"}});
+        let check = |value| allowed(&store, &serde_json::from_value(value).unwrap());
+        assert!(matches!(check(payload.clone()), Err(Error::Rule(_))));
+        payload["allowOutbound"] = json!(true);
+        check(payload.clone()).unwrap();
+        payload["allowOutbound"] = json!(false);
+        assert!(matches!(check(payload), Err(Error::Rule(_))));
+    }
+
     #[test]
     fn outbound_is_minimal() {
         let i: Input = serde_json::from_value(json!({"term":"细胞"})).unwrap();

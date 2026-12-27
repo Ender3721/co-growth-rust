@@ -217,8 +217,13 @@ async fn projects(
     Path(space): Path<Id>,
     Query(q): Query<crate::projects::ProjectQuery>,
 ) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.projects(q))
-        .await
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .for_session(audience)
+            .projects(q)
+    })
+    .await
 }
 async fn list(
     Extension(a): Extension<Active>,

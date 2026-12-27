@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {Braces,FileText,Image as Picture} from "lucide-react";
+import {Braces,FileText,Image as Picture,LockKeyhole} from "lucide-react";
+import {t} from "../i18n";
 import type {ProjectSummary} from "@co-growth/contracts/graph";
 import {safeImageUrl} from "../inlineImages";
 import type {Repository} from "./repository";
@@ -34,6 +35,7 @@ function Cover({item,name,repo}:{item:ProjectSummary;name:string;repo:Repository
 // A label for lists, action buttons and the reader only. Never rename the stored object.
 export function cardLabel(item:ProjectSummary){
   const original=item.title.trim();
+  if(item.privacyLocked)return original&&original!=="未命名卡片"?original:t("加锁卡片");
   if(original&&original!=="未命名卡片")return original;
   const {image,code,language,body}=snippet(item.excerpt??"");
   const name=snippet(item.image?.name||image).body;
@@ -47,8 +49,8 @@ export function CardSummary({item,repo}:{item:ProjectSummary;repo:Repository}){
   const {image,code,language,body}=snippet(item.excerpt??"");
   const name=snippet(item.image?.name||image).body;
   const photo=!!image||!!item.image;
-  const Icon=photo?Picture:code?Braces:FileText;
-  const label=photo?"图片":code?(language||"代码"):"卡片";
+  const Icon=item.privacyLocked?LockKeyhole:photo?Picture:code?Braces:FileText;
+  const label=item.privacyLocked?t("隐私已锁"):photo?"图片":code?(language||"代码"):"卡片";
   const title=item.title,first=body.split("\n")[0];
   const text=!code&&title===first.replace(/^[-*] /,"")?body.slice(first.length).trim():body;
   return <div className="lc-card-summary">
@@ -60,8 +62,8 @@ export function CardSummary({item,repo}:{item:ProjectSummary;repo:Repository}){
     </div>
     <h3 title={title}>{title}</h3>
     <div className={"lc-card-body"+(photo&&text?" with-image":"")}>
-      {photo&&<Cover item={item} name={name||title} repo={repo}/>}
-      {code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
+      {!item.privacyLocked&&photo&&<Cover item={item} name={name||title} repo={repo}/>}
+      {item.privacyLocked?<p className="lc-card-blank">{t("打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
         <p className="lc-card-blank">暂无正文</p>}
     </div>
     <div className="lc-card-locations">{item.locations?item.locations+" 个使用位置":"尚未放置"}</div>

@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {Cloud,CloudDownload,CloudOff,CloudUpload,LockKeyhole,LogOut,RefreshCw,UserRound} from "lucide-react";
+import {Cloud,CheckCircle2,CloudDownload,CloudOff,CloudUpload,LockKeyhole,LogOut,RefreshCw,UserRound} from "lucide-react";
+import {t} from "../i18n";
 import {Consent} from "./online/Consent";
 import {NetworkMode} from "./NetworkMode";
 import {SyncProgress} from "./SyncProgress";
@@ -35,7 +36,10 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
   const [choice,choose]=useState<Manual>();
   useEffect(()=>choose(undefined),[d?.id]);
   const blocked=disabled||a.offline;
-  const issues=a.report?.issues;
+  const report=d?.personal&&!a.syncing&&!a.manualOffline&&!a.notice?a.report:undefined;
+  const issues=report?.issues,v=report?.verification;
+  const difference=v&&(v.matched!==v.total||v.favoriteDifferences>0);
+  const warning=!!(a.notice||difference||report?.skipped||report?.pending||report?.protectedGraphs||report?.conflicts.length);
   const names:Record<string,string>={card:"卡片",graph:"联图",canvas:"画布",stored:"库内对象",favorite:"收藏"};
   const missing=!available("device.login")?"device.login":d?.personal&&!available("device.sync")?"device.sync":"";
   const paused=missing&&<button disabled={disabled} onClick={()=>configure(missing)}>在构建空间恢复{missing==="device.login"?"登录":"同步"}</button>;
@@ -50,14 +54,22 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
     <p>{missing?"账号连接或同步已暂停。之前的内容保存在本机。":d.personal?"个人空间自动双向同步。其他空间只保存在本机。":"已登录。本机库不同步，可以使用已授权的在线功能。"}</p>
     <p className="lc-muted">{d.resumable?"离线授权至 "+new Date(d.until).toLocaleString():"本次运行有效，关闭程序后需重新登录。"} · 设备 {d.id.slice(-6).toUpperCase()}</p>
     {!missing&&d.personal&&a.syncing&&!a.manualOffline&&<SyncProgress progress={a.progress}/>}
-    {!missing&&a.summary&&(!d.personal||!a.syncing)&&<p className="lc-sync-result" role="status">{a.notice?<CloudOff size={16}/>:<Cloud size={16}/>}{a.summary}</p>}
+    {!missing&&a.summary&&(!d.personal||!a.syncing)&&<p className="lc-sync-result" role="status" data-warning={warning}>
+      {a.notice||a.manualOffline?<CloudOff size={16}/>:v&&!warning?<CheckCircle2 size={16}/>:<Cloud size={16}/>}{a.summary}</p>}
     {!missing&&!a.syncing&&!a.manualOffline&&!!issues?.length&&<details className="lc-issues">
       <summary>查看未同步原因</summary>
       <ul>{issues.map((item,i)=><li key={i}>{item.direction==="upload"?"上传":"下载"} · {names[item.kind]||"内容"} {item.title?"「"+item.title+"」":"尾号 "+item.key} · {item.reason}</li>)}</ul>
       {a.report!.skipped>issues.length&&<p>仅显示前 {issues.length} 项。</p>}
     </details>}
-    {!missing&&!!a.report?.protectedGraphs&&<p className="lc-protected"><LockKeyhole size={15}/>
-      {a.report.protectedGraphs} 幅联图含受保护或不可用的卡片，暂不参与同步。恢复访问后会自动重试。</p>}
+    {!missing&&v&&<details className="lc-issues lc-verification">
+      <summary>{t("同步详情")}</summary>
+      <p>{t("本次核对了 {0} 张卡片、{1} 幅联图和 {2} 幅画布。",v.cards,v.graphs,v.canvases)}
+        {v.stored>0&&t("另有 {0} 个独立库对象。",v.stored)}</p>
+      {!!v.lockedCards&&<p className="lc-protected"><LockKeyhole size={15}/>
+        {t("其中 {0} 张卡片保留隐私锁。同步不会把内容发给第三方模型。",v.lockedCards)}</p>}
+      {difference&&!report?.skipped&&!report?.pending&&<p>{t("同步期间内容有变化，请再点一次「立即同步」核对。")}</p>}
+    </details>}
+    {!missing&&!!report?.protectedGraphs&&<p>{t("{0} 幅联图引用了已删除或无权访问的卡片，请在网页端检查。",report.protectedGraphs)}</p>}
     {paused||d.personal&&sync!=="hidden"&&<div className="lc-sync-options">
       <div className="lc-sync-auto">
         <button className="lc-primary" disabled={blocked} onClick={()=>void a.sync()}><RefreshCw size={15}/>立即同步{sync==="offline"&&<OfflineLabel/>}</button>

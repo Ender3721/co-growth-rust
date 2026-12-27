@@ -34,6 +34,8 @@
 .lc-net-empty{min-height:clamp(230px,50dvh,600px);display:grid;place-content:center;justify-items:center;gap:12px;color:var(--muted)}
 .lc-net-empty svg{color:var(--teal)}
 .lc-net-compose,.lc-net-question{display:grid;gap:12px}
+.lc-net-permission{display:flex;gap:9px;align-items:flex-start;font-size:14px;line-height:1.6;cursor:pointer}
+.lc-net-permission input[type=checkbox]{flex:none;width:16px;height:16px;margin:3px 0 0;padding:0;accent-color:var(--teal)}
 .lc-net-compose button{justify-self:end}
 .lc-messages{height:clamp(210px,calc(100dvh - 480px),660px);border-block:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;gap:14px;padding:12px 6px;overscroll-behavior:contain}
 .lc-message{max-width:86%;align-self:flex-start;display:grid;gap:4px;justify-items:start}

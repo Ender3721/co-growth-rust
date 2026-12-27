@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {post} from "../api";
+import {t} from "../i18n";
 import {failure} from "./repository";
 import type {Commit} from "./draft";
 import {definitionInput,definitionCard,type DefinitionCard} from "@co-growth/contracts/explain";
@@ -25,7 +26,7 @@ export function Explain({canUseCloud,canUseLocal,switchProvider,offline,lost,log
   const cloud=provider==="ai.hosted", local=provider==="ai.local";
   const available=cloud&&logged&&!offline||local;
   useEffect(()=>{if(cloud&&offline)agree(false);},[cloud,offline]);
-  useEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider]);
+  useEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider,space,logged,selection.source]);
   useEffect(()=>()=>controller.current?.abort(),[]);
   async function choose(id:"ai.hosted"|"ai.local"){
     if(switching||running||busy)return;
@@ -67,7 +68,8 @@ export function Explain({canUseCloud,canUseLocal,switchProvider,offline,lost,log
       <label className="lc-choice"><input type="checkbox" checked={addHint} disabled={running} onChange={e=>includeHint(e.target.checked)}/>附带提示</label>
       {addHint&&<label className="lc-field">补充提示<input value={hint} maxLength={500} disabled={running} onChange={e=>prompt(e.target.value)}/></label>}
       {cloud&&offline?<p className="lc-muted">当前离线，已保留输入。联网后请重新确认发送，或切换为本机模型。</p>:cloud&&!logged?<p className="lc-muted">请先在基础设置中登录。只想用解词时，可在确认页取消勾选“同步个人空间”。</p>:cloud?<label className="lc-choice"><input type="checkbox" disabled={running} checked={consent} onChange={e=>agree(e.target.checked)}/>
-        允许本次将词句{include&&context.trim()?"、上下文":""}{addHint&&hint.trim()?"、提示":""}发送到 Co-Growth 云端和解词模型</label>:
+        {t("我同意本次将{0}经 Co-Growth 云端发给第三方解词模型（默认 DeepSeek）。",
+          [t("词句"),include&&context.trim()&&t("上下文"),addHint&&hint.trim()&&t("补充提示")].filter(Boolean).join(t("、")))}</label>:
         <p className="lc-muted">{local?"仅请求本机配置的模型。连接失败时可保留输入、手动切换。":"请先接入可用的解词实现。"}</p>}
       {error&&<p role="alert">{error}</p>}
       <button className="lc-primary" disabled={!term.trim()||!available||cloud&&!consent||running||switching} onClick={()=>void request()}>{running?"正在解词…":"生成解释草稿"}</button>

@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS sync_projects(
 );
 CREATE INDEX IF NOT EXISTS sync_local_bindings ON sync_bindings(local);
 CREATE INDEX IF NOT EXISTS sync_local_items ON sync_items(local);
+-- Display metadata only. It never changes a saved revision or grants consent.
+CREATE TABLE IF NOT EXISTS sync_privacy(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), labels TEXT NOT NULL
+);
 -- Opening an older standalone project must not scan all saved operations.
 CREATE INDEX IF NOT EXISTS sync_creation_receipt ON receipts(space,json_extract(result,'$.object'))
  WHERE json_extract(result,'$.version')=1 AND json_extract(result,'$.view') IS NULL;

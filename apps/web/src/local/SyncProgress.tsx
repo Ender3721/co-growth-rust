@@ -2,7 +2,7 @@ import type {TransferProgress} from "./useAccount";
 import "./sync-progress.css";
 
 const phases={checking:"正在核对登录",upload:"上传本机改动",comparing:"正在比对个人空间",
-  download:"下载到本机",favorites:"更新收藏",finishing:"正在整理本机内容"};
+  download:"下载到本机",favorites:"更新收藏",finishing:"正在核对同步结果"};
 export function SyncProgress({progress,compact=false}:{progress?:TransferProgress;compact?:boolean}){
   const title=phases[progress?.stage??"checking"];
   const total=progress?.total??0;
