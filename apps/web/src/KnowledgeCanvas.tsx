@@ -356,8 +356,13 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const editingTextSessionRef = useRef<CanvasObjectTextSession | null>(null);
   const [inspectingNodeId,setInspectingNodeId]=useState<string|null>(null);
   const [readingMode,setReadingMode]=useState(()=>{try{return localStorage.getItem("cg.canvas.reading-mode")==="true";}catch{return false;}});
-  const [minimapVisible, setMinimapVisible] = useState(() => { if (narrowGuest) return false; try { return localStorage.getItem("cg.canvas.minimap-visible") !== "false"; } catch { return true; } });
+  const [studyMap, setMinimapVisible] = useState(() => { if (narrowGuest) return false; try { return localStorage.getItem("cg.canvas.minimap-visible") !== "false"; } catch { return true; } });
+  // An inspection view has its own temporary map preference. Don't hide the
+  // reader's regular minimap when they return to the editing workflow.
+  const [inspectionMap,showInspectionMap]=useState(false);
+  const minimapVisible=host?.file?.inspectRelation?inspectionMap:studyMap;
   const changeMinimapVisible = (visible: boolean) => {
+    if(host?.file?.inspectRelation){showInspectionMap(visible);return;}
     setMinimapVisible(visible);
     try { localStorage.setItem("cg.canvas.minimap-visible", String(visible)); } catch { /* View changes still work when browser storage is unavailable. */ }
   };
@@ -1745,6 +1750,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   // The opening placeholder lasts until the first paint. Only the viewport
   // policy can defer off-screen editors once the canvas is interactive.
   const fileCanvas = Boolean(host?.file);
+  const inspectRelation=host?.file?.inspectRelation;
   const virtualize = visibleCanvasNodes.length >= 100;
   const deferFirstDetail = Boolean(onFirstPaint && !virtualize && visibleCanvasNodes.length > 1);
 
@@ -2002,7 +2008,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     const source = reversed ? item.target : item.source, target = reversed ? item.source : item.target;
     const sourceSelected = edgeSelection.has(source), targetSelected = edgeSelection.has(target);
     const highlighted = sourceSelected || targetSelected;
-    const editable = canEdit && !growth.active;
+    const editable = canEdit && !growth.active && !inspectRelation;
     const parallel=lanes.has(item.id);
     const stroke = anchorsToText ? "var(--blue)" : parallel ? "var(--teal)" : "var(--canvas-edge-color, #9ca9a5)";
     const arrowAtSource = childToParentArrows !== reversed;
@@ -2018,7 +2024,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       type: anchorsToText ? "textCanvas" : readingMode ? "compactCanvas" : "adaptiveCanvas",
       data: {
         sourceSelected, targetSelected, cuttable: editable,lane:lanes.get(item.id),
-        relation: editable ? { editing: !fileCanvas&&item.description===undefined&&editingEdgeId === item.id, start: startRelationLabel,
+        relation: inspectRelation ? { inspect:true,editing:false,start:inspectRelation,finish:finishRelationLabel,description:item.description }
+          : editable ? { editing: !fileCanvas&&item.description===undefined&&editingEdgeId === item.id, start: startRelationLabel,
           finish: finishRelationLabel, register: registerEditorCommit,description:item.description } : undefined,
         conciseAction: editable && anchorsToText && conciseCandidates.get(target) === source
           ? {busy:conciseBusyIds.includes(target),disabled:conciseBusy || !canUseAi,onClick:()=>void simplifyChildren([target],true)} : undefined
@@ -2030,7 +2037,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       deletable: editable,
       selectable: editable
     };
-  }), [fileCanvas, lanes, cutPreview, growth.active, growth.frame, edgeSelection, canEdit, canUseAi, conciseBusy, conciseBusyIds, conciseCandidates, simplifyChildren, canvasEdges, textHandlesByEdge, visibleNodeIds, readingMode, canvasNodesById, readOnlyRestored, reversedPaths, childToParentArrows, editingEdgeId, startRelationLabel, finishRelationLabel, registerEditorCommit]);
+  }), [fileCanvas, inspectRelation, lanes, cutPreview, growth.active, growth.frame, edgeSelection, canEdit, canUseAi, conciseBusy, conciseBusyIds, conciseCandidates, simplifyChildren, canvasEdges, textHandlesByEdge, visibleNodeIds, readingMode, canvasNodesById, readOnlyRestored, reversedPaths, childToParentArrows, editingEdgeId, startRelationLabel, finishRelationLabel, registerEditorCommit]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasFlowNode>(flowNodes);
   const displayedFlowNodes = useMemo(() => projectCardEnvelopes(nodes), [nodes]);
@@ -2835,8 +2842,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         onBeforeDelete={async () => { if (!fileImportScope.current.canEdit) return false; flushPendingEditors(); commitPendingHistory(); return true; }}
         onEdgesDelete={deleteEdges}
         onConnect={connectNodes}
-        onEdgeDoubleClick={(_event, edge) => startRelationLabel(edge.id)}
-        onEdgeContextMenu={canEdit && !growth.active ? canvasMenu.bindings.edge : undefined}
+        onEdgeDoubleClick={inspectRelation?undefined:(_event, edge) => startRelationLabel(edge.id)}
+        onEdgeContextMenu={canEdit && !growth.active && !inspectRelation ? canvasMenu.bindings.edge : undefined}
         onInit={(instance) => {
           flowInstanceRef.current = instance;
           setFlowReady(true);
@@ -2903,7 +2910,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           onMove={moveEnvelope} onFold={()=>foldGroup(activeEnvelope.group.representative.id)}/>}
 
         {!growth.active && <CanvasAnnotationLinks onRestore={restoreConcise} restored={readOnlyRestored} nodes={visibleCanvasNodes} />}
-        {canEdit && !growth.active && <CanvasEdgeCutTrail onPreview={setCutPreview} onCut={cutCrossedEdges}/>}
+        {canEdit && !growth.active && !inspectRelation && <CanvasEdgeCutTrail onPreview={setCutPreview} onCut={cutCrossedEdges}/>}
         {canEdit&&!growth.active&&editingRelation&&<RelationDialog key={editingRelation.id}
           edge={editingRelation} creating={!!pendingRelation} register={registerEditorCommit} finish={finishRelationLabel}
           from={canvasNodesById.get(editingRelation.source)?.title||editingRelation.source}
@@ -2928,7 +2935,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           disabled={!canExplain}
           onClick={() => setInstantExplainEnabled((enabled) => !enabled)}
         ><Sparkles size={14} />{t("划词即解")}{host?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
-        {drawingEnabled && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
+        {drawingEnabled && (!inspectRelation||interactionMode==="draw") && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
         </div>}
 
         <div ref={rightDockRef} className="canvas-right-dock nodrag nopan nowheel">

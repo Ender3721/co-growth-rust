@@ -6,16 +6,22 @@ A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold sev
 
 ## Run a live graph
 
-In the Windows app, open **Local files → New live graph example**, choose an example and save it. Select **Run**. The local Rust engine processes the current draft. Values then travel along the original connections in recorded order. Dashed orange connections carry feedback for the next round. Opening a file or its settings never starts a run.
+In the Windows app, open **Local files → New live graph example**, choose **Weekly review** and save it. In **Live** view, select **Run · Action list** above the meeting notes. The first structure filters four lines and removes duplicates to leave two tasks. Run **Feedback priorities** below it to rank three issues.
+
+Data and feedback connections define each structure. A relationship used only for context keeps the structures independent. Each structure has a Run button above its input and a frame button to fit its cards in view. The local Rust engine reads just the selected structure's inputs. The canvas then plays the recorded steps. Opening a file or its settings never starts a run.
+
+Click a line or its label to inspect its direction, description and delivered values. Use the menu to switch between connections linking the same two cards. Dashed orange lines carry feedback to the next round. Press Esc or click the background to close the panel. In **Study** view, click a line to cut it, drag across lines to cut several or click a label to edit its description.
 
 Pause, step, scrub or adjust playback speed on the bottom bar. Pausing stops playback only. Choose the node name to frame the current step. **Details** shows the full messages and lets you copy results. Long lists on connections show just the first few items.
 
-While the bar is open, edits to input cards trigger a fresh run after you stop typing. Ctrl+S saves changes to the word picker. The **Feedback** switch only affects the current session. Close the bar with × to stop automatic updates. The document stores no run history.
+While the bar is open, edits to the active structure's inputs trigger a fresh run after you stop typing. Once playback finishes or you open **Details**, switching structures leaves the previous outputs visible for comparison. Editing those earlier inputs clears their old results without rerunning the active structure. Ctrl+S saves changes to the word picker. The **Feedback** switch only affects the current session. Close the bar with × to stop automatic updates. The document stores no run history.
 
+- [Weekly review](../examples/weekly-review.en.cgraphx) has two independent structures. Change the filter to `[Done]` or replace the issue tags. Inspect **Review together** to see why the lists are related.
+- [Combine registrations](../examples/roster.en.cgraphx) merges two lists and produces a check-in list and seat count. Enter one registration per line. Identical lines count once. Use unique registration IDs if two people share a name.
 - [Topics from tags](../examples/topic-flow.en.cgraphx) sends names and counts from A to B on separate connections. B sends the selected word back so A skips it next round. Switch B to **Least frequent**. Ties follow first appearance. Separate words with spaces or punctuation.
 - [Simulate a review workflow](../examples/signal-flow.en.cgraphx) sends a draft message down two paths. Both replies must arrive before the next step can fire. Set the return connection from **Check sources** to **Relationship only** and inspect the missing condition. This example only processes text.
 
-Choose the settings button next to **Run** to inspect **Nodes and connections**. Regular cards and relationships stay idle. Use **Apply and run** to try a change, Ctrl+S to save the document and **Copy results** to take the output elsewhere. To count distinct names, connect three cards with two **Data** arrows. Choose **Input text**, **Remove duplicates** and **Count items** in order. Enter one name per line in the first card.
+Use the settings button beside the view switch to open **Nodes and connections**. If you have several structures, select one at the bottom of the panel. Regular cards and relationships stay idle. Use **Apply and run** to try a change, Ctrl+S to save the document and **Copy results** to take the output elsewhere. To count distinct names, connect three cards with two **Data** arrows. Choose **Input text**, **Remove duplicates** and **Count items** in order. Enter one name per line in the first card.
 
 | Operation | Behavior |
 | --- | --- |

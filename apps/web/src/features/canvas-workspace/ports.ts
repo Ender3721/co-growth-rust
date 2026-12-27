@@ -29,6 +29,8 @@ export type CanvasHost = {
     relationKind?:(id:string)=>string|undefined;exportOpen?:(open:boolean)=>void;
     viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void;
     onDraft?:(draft:CanvasDraft)=>void;
+    /** Replace destructive edge gestures with read-only relation inspection. */
+    inspectRelation?:(id:string)=>void;
   };
   compact?:boolean;
   explanation?:"available"|"offline"|"hidden";

@@ -89,7 +89,7 @@ export function ContextualEditorToolbar({ ownerId, getEditor, getAnchor, revisio
       const boundary = surface ? intersect(viewportBounds, rect(surface.getBoundingClientRect())) : viewportBounds;
       if (!boundary) { element.style.visibility = "hidden"; return; }
       const obstacleRoot = editor.closest<HTMLDialogElement>("dialog[open]") ?? document;
-      const obstacles = Array.from(obstacleRoot.querySelectorAll<HTMLElement>(".canvas-editor-toolbar,.canvas-top-notices,.canvas-left-dock,.canvas-right-dock > *,.react-flow__controls,.card-reader-toolbar,.canvas-layer-toolbar")).filter(item => item.getClientRects().length).map(item => rect(item.getBoundingClientRect()));
+      const obstacles = Array.from(obstacleRoot.querySelectorAll<HTMLElement>(".canvas-editor-toolbar,.canvas-top-notices,.canvas-left-dock,.canvas-right-dock > *,.react-flow__controls,.card-reader-toolbar,.canvas-layer-toolbar,[data-editor-obstacle]")).filter(item => item.getClientRects().length).map(item => rect(item.getBoundingClientRect()));
       const scrollLeft = element.scrollLeft;
       // Placement reserves its own gap inside the viewport boundary.
       const availableWidth = Math.max(48, boundary.right - boundary.left - 16);

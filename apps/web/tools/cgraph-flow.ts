@@ -6,12 +6,50 @@ import {flowKey,flowInput,readPlan,scope} from "../src/local/cgraph/flow";
 import {readDocument,encodeDocument,insertion} from "../src/local/cgraph/document";
 import {text,unpack} from "../src/local/cgraph/archive";
 import {setUiLanguage} from "../src/i18n";
-import {timeline,frameAt} from "../src/local/cgraph/timeline";
+import {timeline,frameAt,deliveries} from "../src/local/cgraph/timeline";
+import {flowView} from "../src/local/cgraph/flowStructures";
+import {roster,weeklyReview} from "../src/local/cgraph/practicalExamples";
 
 const raw=(data:Uint8Array)=>text(unpack(data).get("graph.txt")!);
 const normalized=(data:Uint8Array)=>raw(data).replace(/^(?:文档|Document|Created|Modified|创建时间|修改时间) = .+$/gm,"");
 for(const syntax of ["zh","en"] as const){
   setUiLanguage(syntax==="zh"?"zh-CN":"en");
+  for(const [name,create] of [["weekly-review",weeklyReview],["roster",roster]] as const){
+    const generated=await create(syntax);
+    const path=new URL("../../../examples/"+name+"."+(syntax==="zh"?"zh-CN":"en")+".cgraphx",import.meta.url);
+    if(process.argv.includes("--examples")||process.argv.includes("--structure-examples"))await writeFile(path,generated);
+    const shipped=await readFile(path);
+    assert.equal(normalized(generated),normalized(shipped));
+    const doc=await readDocument(shipped);
+    const draft=scope(insertion(doc,false));
+    const plan=readPlan(doc.graph)!;
+    const view=flowView(draft,plan);
+    assert.equal(view.groups.length,name==="roster"?1:2);
+    assert(draft.edges.every(e=>e.description?.trim()));
+    if(name==="roster"){
+      assert.deepEqual(view.groups[0].plan,plan);
+      assert.equal(plan.nodes.filter(n=>n.op==="collect").length,2);
+      continue;
+    }
+    assert.deepEqual(view.groups.map(g=>g.root),["notes","tags"]);
+    const tasks=flowInput(draft,view.groups[0].plan);
+    assert.deepEqual(tasks.nodes.map(n=>n.id),["notes","keyword","distinct","actions"]);
+    assert.deepEqual(tasks.edges.map(e=>e.id),["entries","matches","tasks"]);
+    assert.deepEqual(flowInput(draft,view.groups[1].plan).edges.map(e=>e.port),["names","counts","feedback","data"]);
+    assert.equal(view.ports.has("context"),false);
+    assert.equal(view.edges.has("context"),true);
+    // Identical names, edited labels and other inputs do not change identity.
+    draft.nodes.find(n=>n.id==="priorities")!.title=draft.nodes.find(n=>n.id==="actions")!.title;
+    draft.nodes.find(n=>n.id==="tags")!.content="private ".repeat(10000);
+    assert.deepEqual(flowInput(draft,flowView(draft,plan).roots.get("notes")!.plan),tasks);
+    assert.throws(()=>flowInput(draft,view.groups[1].plan));
+    assert.equal(flowView(draft,{...plan,edges:[...plan.edges,{id:"context",port:"data"}]}).groups.length,1);
+    assert.equal(flowView(draft,{...plan,edges:plan.edges.filter(e=>e.id!=="entries")}).groups.length,3);
+    const incomplete=flowView(draft,{...plan,nodes:plan.nodes.filter(n=>n.id!=="keyword")});
+    assert.equal(incomplete.groups[0].plan.edges.length,3);
+    assert.equal(incomplete.groups[1].root,"tags");
+    assert.equal(flowView(draft,undefined).groups.length,0);
+  }
   const bytes=await flowExample(syntax);
   const signals=await signalExample(syntax);
   const signalPath=new URL("../../../examples/signal-flow."+(syntax==="zh"?"zh-CN":"en")+".cgraphx",import.meta.url);
@@ -89,6 +127,12 @@ const events=timeline({
   ],outputs:[{id:"done",values:[...ids,"go"]}],stop:"complete"}
 });
 assert.equal(events.steps.length,10);
+assert.deepEqual(deliveries(events,"a",0,false),[]);
+assert.deepEqual(deliveries(events,"a",1,false),[{round:1,values:["one"]}]);
+assert.deepEqual(deliveries(events,"a",3,true),[{round:1,values:ids}]);
+assert.deepEqual(deliveries(events,"b",6,false),[]);
+assert.deepEqual(deliveries(events,"b",6,true),[{round:1,values:["go"]}]);
+assert.deepEqual(deliveries(events,"a",9,true),[{round:2,values:["go"]},{round:1,values:ids}]);
 assert.equal(events.steps[0].packets.size,2);
 assert.equal(frameAt(events,0,false).cards.get("gate")?.incoming,undefined);
 assert.equal(frameAt(events,0,true).cards.get("gate")?.incoming?.[0].text,"one");

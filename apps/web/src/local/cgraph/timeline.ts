@@ -52,6 +52,19 @@ export function timeline({request,result}:Recording):Timeline{
   return {steps,ops,wires,result};
 }
 
+// Inspect only what has reached this particular lane at the playhead.
+// The fourth packet may represent the rest of a large batch.
+export function deliveries(play:Timeline,id:string,index:number,delivered:boolean){
+  const counts=new Map<number,number>();
+  for(let i=0;i<play.steps.length&&(i<index||i===index&&delivered);i++){
+    const step=play.steps[i],packet=step.packets.get(id);
+    if(packet)counts.set(step.round,step.offset+1+packet.remaining);
+  }
+  return Array.from(counts,([r,count])=>({
+    round:r+1,values:play.result.rounds[r].edges.find(e=>e.id===id)!.values.slice(0,count)
+  })).reverse();
+}
+
 export type CardFrame={
   op:FlowOp;active:boolean;values?:string[];waiting?:string[];excluded?:string[];
   incoming?:{port:FlowPort;text:string}[];

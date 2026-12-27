@@ -4,17 +4,17 @@ import type {CardFrame} from "./timeline";
 import {opName,portName} from "./flowLabels";
 
 export type PickOrder=(id:string,op:"highest"|"lowest")=>void;
-export function FlowCard({card,id,choose,saving}:{card:CardFrame;id:string;choose:PickOrder;saving:boolean}){
+export function FlowCard({card,id,choose,saving,previous}:{card:CardFrame;id:string;choose:PickOrder;saving:boolean;previous?:boolean}){
   const {op,active,waiting,values,excluded,incoming}=card;
   const sink=op==="collect";
   const status=active?"sending":incoming?"receiving":waiting?.length?"waiting":values?"ready":"idle";
-  const state=waiting?.length?t("还在等待"):opName(op);
+  const state=previous?t("上次结果"):waiting?.length?t("还在等待"):opName(op);
   const preview=card.pairs??(waiting?.length?waiting:values);
   const short=preview?.slice(sink?-4:0,sink?undefined:4);
-  return <div className="cg-card-live" data-run-node={id} data-stage={status} data-op={op}>
+  return <div className="cg-card-live" data-run-node={previous?undefined:id} data-previous-node={previous?id:undefined} data-stage={status} data-op={op}>
     <div className="cg-card-op">
       {status==="waiting"?<Hourglass/>:active?<ArrowUpRight/>:incoming?<ArrowDownLeft/>:values?<Check/>:null}
-      {op==="highest"||op==="lowest"?
+      {!previous&&(op==="highest"||op==="lowest")?
         <select className="nodrag nopan nokey" value={op} disabled={saving}
           aria-label={t("节点 {0} 的操作",id)} onChange={e=>choose(id,e.target.value as "highest"|"lowest")}
           onPointerDown={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}

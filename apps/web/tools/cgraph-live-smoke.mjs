@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {exerciseStructures} from "./cgraph-structures-smoke.mjs";
 import {readFile,writeFile} from "node:fs/promises";
 import {strToU8,unzipSync,zipSync} from "fflate";
 
@@ -26,8 +27,8 @@ export async function exerciseLiveGraph({exercise,input,raw}){
   };
   // Capture only the native save dialog boundary. The sample generator and all
   // subsequent opens, writes and Rust computations use the packaged application.
-  const [sample,signals]=await exercise(input,"cgraphx",async({page,runs})=>{
-    await open(page);
+  const [sample,signals,weekly,roster]=await exercise(input,"cgraphx",async({page,runs})=>{
+    await page.locator(".cg-run-setup").click();
     await node(page,"A").waitFor();
     assert.equal(runs.length,0);
     await close(page);
@@ -41,7 +42,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
       await route.fulfill({json:null});
     });
     const files=[];
-    for(const [title,count] of [["从标签提取主题",4],["推演文稿流程",7]]){
+    for(const [title,count] of [["从标签提取主题",4],["推演文稿流程",7],["周会复盘",7],["整理报名名单",6]]){
       await create.click();
       await Promise.all([page.waitForResponse(r=>r.url().endsWith("/cgraph/files/copy")),button(page,title).click()]);
       assert.equal(plan(data).edges.length,count);
@@ -49,6 +50,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
     }
     return files;
   });
+  await exerciseStructures({weekly,roster,exercise,raw});
   await exercise(signals,"cgraphx",async({page,shot,runs})=>{
     await page.locator(".cg-run-setup").click();
     assert.equal(await node(page,"D").inputValue(),"when");
@@ -341,7 +343,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
   });
   const earlierX=await editEarlier(process.env.CG_PREVIOUS_X_CLIENT,restored,"cgraphx","静态版编辑过的输入");
   await exercise(earlierX,"cgraphx",async({page,shot,runs})=>{
-    await button(page,"Run").waitFor();
+    await page.getByRole("button",{name:/^Run .+/}).first().waitFor();
     assert.equal(runs.length,0);
     assert.equal(await page.locator(".cg-file-editor .graph-relation-label").count(),4);
     assert.equal(plan(earlierX).edges.length,4);
@@ -359,7 +361,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
   };
   const blank=rewrite(s=>s.replace(/^CoGrowth\.Flow = .+$/m,""));
   await exercise(blank,"cgraphx",async({page,runs,shot,save})=>{
-    await open(page);
+    await page.locator(".cg-run-setup").click();
     assert.equal(runs.length,0);
     await node(page,"A").selectOption("input");
     await node(page,"B").selectOption("split");
@@ -375,7 +377,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
   });
   const future=rewrite(s=>s.replace('"version":1','"version":3'));
   await exercise(future,"cgraphx",async({page,runs,save})=>{
-    await open(page);
+    await page.locator(".cg-run-setup").click();
     await panel(page).getByRole("alert").filter({hasText:"无法识别"}).waitFor();
     assert.equal(runs.length,0);
     await close(page);

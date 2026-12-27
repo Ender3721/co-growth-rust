@@ -5,10 +5,14 @@ import {t} from "../../i18n";
 import {FlowCard,type PickOrder} from "./FlowCard";
 import {FlowWire,Progress,arrival,midpoint} from "./FlowWire";
 import {frameAt,timeline} from "./timeline";
-import type {LiveRun} from "./useFlowRun";
+import type {LiveRun,Recording} from "./useFlowRun";
+import {StructureTools,FlowRelation} from "./FlowStructureTools";
+import {opName} from "./flowLabels";
+import type {FlowView} from "./flowStructures";
 import "./flowCanvas.css";
 
 type Props={
+  view?:FlowView;run:(root:string)=>void;seen:(recording:Recording)=>void;relation?:string;selectRelation:(id?:string)=>void;
   children:ReactNode;live?:LiveRun;blocked:boolean;saving:boolean;
   close:()=>void;inspect:(round:number)=>void;settings:()=>void;
   choose:PickOrder;toggle:()=>void;locate:(ids:string[])=>void;
@@ -16,7 +20,9 @@ type Props={
 const rates=[.5,1,2,4] as const;
 const reduced=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function FlowCanvas({live,children,blocked,saving,choose,close,inspect,settings,toggle,locate}:Props){
+export function FlowCanvas({view,run,seen,relation,selectRelation,live,children,blocked,saving,choose,close,inspect,settings,toggle,locate}:Props){
+  const [highlighted,highlight]=useState<string>();
+  const selected=relation&&view?.edges.get(relation);
   const recording=live?.recording;
   const play=useMemo(()=>recording?timeline(recording):null,[recording]);
   const [cursor,seek]=useState({play,index:0,running:false,finished:false,delivered:false});
@@ -57,28 +63,46 @@ export function FlowCanvas({live,children,blocked,saving,choose,close,inspect,se
     return ()=>cancelAnimationFrame(id);
   },[play,step,count,index,clock,running,speed,blocked]);
   useEffect(()=>{
-    if(!live||blocked)return;
+    if((!live&&!selected)||blocked)return;
     const escape=(e:KeyboardEvent)=>{
       if(e.key!=="Escape"||e.defaultPrevented||e.isComposing||document.querySelector("dialog[open]"))return;
       if((e.target as HTMLElement)?.closest?.("textarea,select,input,[contenteditable=true],[role=menu]"))return;
-      close();
+      if(selected)selectRelation();else close();
     };
     window.addEventListener("keydown",escape);
     return ()=>window.removeEventListener("keydown",escape);
-  },[live,blocked,close]);
+  },[live,blocked,close,selected,selectRelation]);
 
-  const layer=useMemo(()=>!play||!frame?null:{
+  useEffect(()=>{
+    if(recording&&play===cursor.play&&finished)seen(recording);
+  },[recording,play,cursor.play,finished,seen]);
+  const previous=useMemo(()=>new Map(live?.previous.flatMap(p=>p.outputs.map(out=>[out.id,out.values] as const))),[live?.previous]);
+  const active=live?.attempt.root;
+  const layer=useMemo(()=>!view?null:{
     card(id:string){
-      const card=frame.cards.get(id);
-      return card?<FlowCard card={finished?{...card,active:false,incoming:undefined,pairs:undefined}:card}
-        id={id} choose={choose} saving={saving}/>:null;
+      const group=view.roots.get(id),op=view.actions.get(id),card=frame?.cards.get(id);
+      const kept=previous.get(id);
+      const focused=selected?selected.source===id||selected.target===id:highlighted&&highlighted===view.members.get(id);
+      return <>
+        {group&&<StructureTools group={group} run={run} saving={saving} active={active===id} locate={locate} highlight={highlight}/>}
+        {focused&&<i hidden className="cg-member-focus"/>}
+        {card?<FlowCard card={finished?{...card,active:false,incoming:undefined,pairs:undefined}:card}
+          id={id} choose={choose} saving={saving}/>:op&&kept?
+            <FlowCard previous card={{op,active:false,values:kept}} id={id} choose={choose} saving={saving}/>:op&&<small className="cg-operation" data-operation={op}>{opName(op)}</small>}
+      </>;
     },
     wire(geometry:WireGeometry){
-      const line=play.wires.get(geometry.id);
-      if(!line)return null;
-      return <FlowWire {...geometry} line={line} clock={clock} packet={finished?undefined:frame.step.packets.get(geometry.id)}/>;
+      const {id,path}=geometry;
+      const line=play?.wires.get(id),edge=view.edges.get(id),port=view.ports.get(id);
+      const focused=selected?selected.id===id:highlighted&&edge&&port&&highlighted===view.members.get(edge.source);
+      return <>
+        {focused&&<path className="cg-lane-focus" d={path} pointerEvents="none" fill="none" vectorEffect="non-scaling-stroke"/>}
+        {line?<FlowWire {...geometry} line={line} clock={clock} packet={finished?undefined:frame?.step.packets.get(id)}/>:
+          edge&&port&&edge.directed!==false&&<FlowWire {...geometry} preview clock={clock}
+            line={{id,source:edge.source,target:edge.target,port,directed:true}}/>}
+      </>;
     }
-  },[play,frame,choose,saving,clock,finished]);
+  },[view,active,previous,highlighted,selected,run,locate,play,frame,choose,saving,clock,finished]);
 
   const round=frame?.step.round??0;
   const current=frame?.step;
@@ -87,7 +111,10 @@ export function FlowCanvas({live,children,blocked,saving,choose,close,inspect,se
   const limited=play?.result.stop==="limit";
   return <CanvasLayer.Provider value={layer}>
     {children}
-    {live&&<aside className="cg-player" aria-label={t("活图运行")} data-paused={!running||blocked} data-finished={finished}
+    {view&&selected&&<FlowRelation id={selected.id} view={view} select={selectRelation}
+      play={play} index={index} delivered={delivered} disabled={!!live&&!live.attempt.feedback&&
+        live.attempt.plan.edges.some(e=>e.id===selected.id&&e.port==="feedback")}/>}
+    {live&&<aside data-editor-obstacle="" data-playing-root={active} className="cg-player" aria-label={t("活图运行")} data-paused={!running||blocked} data-finished={finished}
       onKeyDown={e=>{if(e.key!=="Escape")e.stopPropagation();}}>
       {play&&frame?<div className="cg-player-controls">
         <button className="cg-play" aria-label={label} onClick={()=>{
@@ -120,7 +147,7 @@ export function FlowCanvas({live,children,blocked,saving,choose,close,inspect,se
           disabled={saving} onClick={toggle} title={t("仅在本次运行中启用反馈，不更改接线。")}>
           <i aria-hidden="true"/>{t("反馈")}
         </button>}
-        <button className="cg-trace" aria-label={t("运行详情")} title={t("运行详情")} onClick={()=>{seek({...cursor,running:false});inspect(round);}}>
+        <button className="cg-trace" aria-label={t("运行详情")} title={t("运行详情")} onClick={()=>{seek({...cursor,running:false});if(recording)seen(recording);inspect(round);}}>
           <ListTree/><span>{t("详情")}</span>
         </button>
       </div>:live.error?<><span role="alert">{live.error}</span>

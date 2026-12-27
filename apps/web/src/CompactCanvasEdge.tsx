@@ -20,6 +20,7 @@ const positions = { left: Position.Left, right: Position.Right, top: Position.To
 
 // Use live card bounds while retaining the highlighted source line in text links.
 export function CompactCanvasEdge(props: EdgeProps) {
+  const relation=props.data?.relation as RelationLabelActions|undefined;
   const gradientId = useId();
   const source = cardBounds(useInternalNode(props.source));
   const target = cardBounds(useInternalNode(props.target));
@@ -84,9 +85,13 @@ export function CompactCanvasEdge(props: EdgeProps) {
     vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-cut-edge={props.id}>
       <title>{t("单击剪断此连线，按住拖动可连续剪线")}</title>
     </path>}
+    {relation?.inspect&&<path className="nodrag nopan" d={path} fill="none" stroke="transparent"
+      vectorEffect="non-scaling-stroke" strokeWidth={18} pointerEvents="stroke" data-inspect-edge={props.id}
+      onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();relation.start(props.id);}}
+      onDoubleClick={e=>e.stopPropagation()}/>}
     <WireLayer id={props.id} path={path} source={props.source} target={props.target}/>
     <RelationLabel id={props.id} x={labelX} y={labelY} label={String(props.label ?? "")} labelStyle={props.labelStyle}
-      limit={CANVAS_RELATION_LABEL_LIMIT} actions={props.data?.relation as RelationLabelActions | undefined}
+      limit={CANVAS_RELATION_LABEL_LIMIT} actions={relation}
       maxWidth={group?(ports?.source.side==="top"||ports?.source.side==="bottom"?110:Math.min(165,Math.max(38,Math.abs(endpoints.targetX-endpoints.sourceX)-12))):undefined}/>
     {action && <EdgeLabelRenderer><button type="button" className="canvas-edge-concise-button nodrag nopan"
     aria-busy={!!action.busy} data-concise-target={props.target} disabled={action.disabled} title="将这张子卡切换为简洁标注"

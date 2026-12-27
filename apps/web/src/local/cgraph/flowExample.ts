@@ -2,6 +2,13 @@ import type {FlowPlan} from "@co-growth/contracts/graph";
 import type {CanvasDraft} from "../../types";
 import {emptyDocument,encodeDocument} from "./document";
 import type {Syntax} from "./format";
+import {roster,weeklyReview} from "./practicalExamples";
+
+export const examples={example:flowExample,signals:signalExample,weekly:weeklyReview,roster};
+export type ExampleName=keyof typeof examples;
+export function isExample(value:string):value is ExampleName{
+  return Object.prototype.hasOwnProperty.call(examples,value);
+}
 
 // This is ordinary, editable CGraphX. The runtime never checks sample IDs,
 // titles or labels. Use the exact same encoder for a new file and a re-save.

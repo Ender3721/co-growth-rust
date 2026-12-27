@@ -17,14 +17,14 @@ const browser=await chromium.launch({headless:true,...(process.platform==="win32
 const body='Co-Growth CGraphX/1-draft.1\n文档 = "ab"\n图名 = "导师与学生"\n[关系]\n[细节]\n@ A | "A · 导师"\n  正文 = "提供研究指导和项目经费。"\n@ B | "B · 学生"\n  正文 = "做实验，记录结果和疑问。"\n';
 const layout={version:1,nodes:{A:{pos:[-430,-110],size:[270,220]},B:{pos:[160,-110],size:[270,220]}}};
 const input=zipSync({"graph.txt":strToU8(body),"layout.json":strToU8(JSON.stringify(layout))});
-async function exercise(bytes,ext,run,app=exe,locale="zh-CN"){
+async function exercise(bytes,ext,run,app=exe,locale="zh-CN",touch=false){
   const data=await mkdtemp(join(out,"cx-")),file=join(data,"AB."+ext);
   await writeFile(file,bytes);
   const env={...process.env,CO_GROWTH_PORT:"0",CO_GROWTH_NO_OPEN:"1",CO_GROWTH_DATA:data};
   if(!process.env.CG_DESKTOP_CLIENT&&app===exe)env.CO_GROWTH_WEB=join(root,"apps/web/dist");
   else delete env.CO_GROWTH_WEB;
   const child=spawn(app,[file],{env,cwd:data,windowsHide:true,stdio:["ignore","pipe","inherit"]});
-  const page=await browser.newPage({viewport:{width:1366,height:820},locale});
+  const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:1366,height:820},hasTouch:touch,locale});
   const errors=[],runs=[];
   page.on("request",r=>{if(r.url().includes("/api/session/cgraph/run/"))runs.push(r.postDataJSON());});
   page.setDefaultTimeout(9000);
@@ -43,7 +43,7 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN"){
     }
     assert(url);
     await page.goto(url);
-    await page.locator('[data-id="A"] input.node-title-input').waitFor();
+    await page.locator(".cg-file-editor .react-flow__node input.node-title-input").first().waitFor();
     await page.waitForFunction(()=>document.fonts.status==="loaded");
     const labels=page.locator(".cg-file-editor .graph-relation-label");
     const modal=page.locator("dialog.graph-relation-dialog");

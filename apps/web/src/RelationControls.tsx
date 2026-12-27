@@ -9,6 +9,7 @@ import type { RelationAction } from "./graphRelation";
 import "./graphRelation.css";
 
 export type RelationLabelActions = {
+  inspect?: boolean;
   editing: boolean;
   start(id: string): void;
   finish(id: string, label?: string, description?:string): void;
@@ -108,7 +109,7 @@ export function RelationLabel(props: LabelProps) {
   const visible=shortLabel(text,props.maxWidth);
   return <g>{(actions.description||visible!==text)&&<title>{[text,actions.description].filter(Boolean).join("\n")}</title>}
     <EdgeText x={x} y={y} label={visible} labelStyle={labelStyle} className="graph-relation-label nodrag nopan"
-    role="button" tabIndex={0} aria-label={t("编辑关系描述：{0}", text)}
+    role="button" tabIndex={0} aria-label={actions.inspect?t("查看关系 {0}",text):t("编辑关系描述：{0}", text)}
     onClick={event => { event.stopPropagation(); actions.start(id); }}
     onKeyDown={event => {
       if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); actions.start(id); }

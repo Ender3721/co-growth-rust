@@ -65,6 +65,12 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
     </div>
     {samples&&<Prompt title={t("新建活图示例")} cancel={()=>choose(false)}>
       <div className="cg-flow-samples">
+        <button aria-label={t("周会复盘")} onClick={()=>{choose(false);files.example("weekly");}}>
+          <strong>{t("周会复盘")}</strong><small>{t("分别整理待办、给反馈排优先级。点线查看每一步传了什么。")}</small>
+        </button>
+        <button aria-label={t("整理报名名单")} onClick={()=>{choose(false);files.example("roster");}}>
+          <strong>{t("整理报名名单")}</strong><small>{t("合并两份报名记录，去重后生成签到名单和座位数。")}</small>
+        </button>
         <button aria-label={t("从标签提取主题")} onClick={()=>{choose(false);files.example("example");}}>
           <strong>{t("从标签提取主题")}</strong><small>{t("用两条线传名称和次数，每轮选出一个新词。")}</small>
         </button>

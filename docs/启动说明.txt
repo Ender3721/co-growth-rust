@@ -1,4 +1,4 @@
-Co-Growth 本地版 0.3.16 · Windows 10 / 11 x64
+Co-Growth 本地版 0.3.17 · Windows 10 / 11 x64
 
 1. 先保存并关闭旧版。解压后双击 Co-Growth.exe，默认打开 Tauri 独立窗口。再次双击会回到原窗口。
    在工作台关闭窗口即可退出，程序会先保存编辑中的画布。升级前请备份整个数据目录。
@@ -8,14 +8,15 @@ Co-Growth 本地版 0.3.16 · Windows 10 / 11 x64
    在浏览器模式下请保留程序窗口。按回车重新打开页面，保存后按 Ctrl+C 退出。
 3. 选择「暂不登录，直接使用」就能离线创建和编辑画布。只加载本机功能，免登录库不会自动上传。
    选择「打开图文档」或将 .cgraph 和 .cgraphx 文件拖到 Co-Growth.exe 上。新建文件默认跟随界面语言。
-   在「本地空间」点「新建 .cgraphx」。同一对节点可以重复连线或反向连线。点线上的名称修改这一条的说明。
-   点「新建活图示例」，选择「从标签提取主题」或「推演文稿流程」，保存后点「运行」。在原画布看各条线传递的值。
+   在「本地空间」点「新建 .cgraphx」。同一对节点可以重复连线或反向连线。「梳理」中点线剪断，点名称修改说明。
+   点「新建活图示例」并保存。「周会复盘」可分别运行待办清单和反馈优先级，「整理报名名单」可同时得到名单和人数。
+   在「活图」中，点起点卡片上方的「运行」。点线看说明和每轮传过的值。传值线和反馈线把节点连成一组，普通关系不传值。
    底部可暂停、单步、拖动进度和调整速度。点「详情」查看完整结果。反馈开关仅影响本次试算。
-   运行期间编辑输入，停笔后会自动重算。点播放条的 × 退出。单独打开文件不会运行。
+   运行期间编辑本组输入，停笔后会自动重算。跑完再运行另一组可以对照结果。点播放条的 × 退出。打开文件不会运行。
    在「节点与连线」设置每张卡片的操作和每条线传的值。保存文件会保留设置。另存为 .cgraph 后设置休眠，转回 .cgraphx 即可运行。
-   New live graph example → Topics from tags or Simulate a review workflow → Save → Run.
-   Watch values on the canvas. Pause, step or scrub the recording. Details shows the full output.
-   Editing input reruns the graph while the controls are open. Select × to stop. Opening a file never runs it.
+   New live graph example → Weekly review or Combine registrations → Save. Choose Run above an input in Live view.
+   Click a line to inspect its description and delivered values. In Study view, click a line to cut it or a label to edit it.
+   Edit an active input to rerun that structure. Details shows the full output. Select × to stop.
    The runner uses built-in Rust operations on this device. Opening a document never starts a run.
    「画布结构 → 复制关系描述」可复制文字。点「另存为」选择副本格式和语法。给 0.3.7 和 0.3.8 用户选 .cgraph 和中文。
    Open .cgraph or .cgraphx files offline. Click a relationship name to edit its description. Choose Save as to convert a copy. Ctrl+S keeps the current format and language.

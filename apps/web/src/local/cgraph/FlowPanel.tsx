@@ -1,9 +1,10 @@
-import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {Play,RotateCw,Save,Settings2,Workflow,X} from "lucide-react";
 import {flowPlanSchema,type FlowFailure,type FlowPlan} from "@co-growth/contracts/graph";
 import {t} from "../../i18n";
 import type {CanvasDraft} from "../../types";
 import {currentPlan} from "./flow";
+import {flowView,type FlowStructure} from "./flowStructures";
 import type {Recording} from "./useFlowRun";
 import {FlowSettings} from "./FlowSettings";
 import {FlowTrace} from "./FlowTrace";
@@ -11,13 +12,16 @@ import "./flow.css";
 
 type Props={
   draft:CanvasDraft;initial:FlowPlan|undefined;close:()=>void;recording?:Recording;round?:number;
-  run:(plan:FlowPlan)=>void;issue?:{error?:string;problem?:FlowFailure};
+  activeRoot?:string;run:(group:FlowStructure)=>void;issue?:{error?:string;problem?:FlowFailure};
   apply:(plan:FlowPlan)=>void;save:()=>Promise<boolean>;modified:boolean;saving:boolean;
 };
-export function FlowPanel({draft,initial,close,apply,save,modified,saving,recording,round,run,issue}:Props){
+export function FlowPanel({draft,initial,close,apply,save,modified,saving,recording,round,run,activeRoot,issue}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   const [plan,setPlan]=useState<FlowPlan>(()=>initial?currentPlan(initial,draft):{version:1,nodes:[],edges:[]});
   const [report,setReport]=useState(recording);
+  const [root,pick]=useState(activeRoot);
+  const view=useMemo(()=>flowView(draft,plan),[draft,plan]);
+  const selected=(root&&view.roots.get(view.members.get(root)??root))||view.groups[0];
   const [error,tell]=useState(issue?.error??""),[problem,identify]=useState(issue?.problem);
   const [note,notify]=useState("");
   const changed=!!initial&&JSON.stringify(currentPlan(initial,draft))!==JSON.stringify(plan);
@@ -32,8 +36,8 @@ export function FlowPanel({draft,initial,close,apply,save,modified,saving,record
     return true;
   }
   function execute(){
-    if(!commit())return;
-    run(plan);
+    if(!selected||!commit())return;
+    run(selected);
   }
   async function saveFile(){
     if(saving||!commit())return;
@@ -66,13 +70,20 @@ export function FlowPanel({draft,initial,close,apply,save,modified,saving,record
           <fieldset className="cg-flow-fields" disabled={saving}><FlowSettings draft={draft} plan={plan} change={value=>{setPlan(value);tell("");notify("");identify(undefined);}} problem={problem}/></fieldset>}
     </div>
     {error&&<p className="cg-flow-error" role="alert">{error}</p>}
+    {view.groups.length>1&&<div className="cg-flow-scope">
+      {report?<strong>{selected.name}</strong>:<label>{t("运行结构")}
+        <select value={selected.root} disabled={saving} onChange={e=>pick(e.target.value)}>
+          {view.groups.map((group,i)=><option key={group.root} value={group.root}>{i+1} · {group.name}</option>)}
+        </select>
+      </label>}
+    </div>}
     <footer>
       <span role="status">{saving?t("正在保存…"):note||((modified||changed)?t("未保存"):"")}</span>
       {initial&&<>
         {(modified||changed)&&<button disabled={saving} onClick={()=>void saveFile()}><Save size={15}/>{t("保存文件")}</button>}
         {report?<button disabled={saving} onClick={()=>{setReport(undefined);notify("");}}><Settings2 size={16}/>{t("节点与连线")}</button>:
           <button disabled={saving} onClick={()=>{if(commit())close();}}>{changed?t("应用并返回"):t("返回画布")}</button>}
-        {!!draft.nodes.length&&<button disabled={saving||!plan.nodes.length} className="cg-primary" onClick={execute}>
+        {!!draft.nodes.length&&<button disabled={saving||!selected} className="cg-primary" onClick={execute}>
           {report?<RotateCw size={15}/>:<Play size={15}/>}{report?t("重新运行"):changed?t("应用并运行"):t("运行")}
         </button>}
       </>}

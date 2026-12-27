@@ -18,7 +18,7 @@ export class Progress{
 type Props=WireGeometry&{
   line:FlowRequest["edges"][number];
   packet?:{text:string;remaining:number};
-  clock:Progress;
+  clock:Progress;preview?:boolean;
 };
 
 function brief(text:string,length:number){
@@ -28,7 +28,7 @@ function brief(text:string,length:number){
 
 // Sample the canvas' exact SVG, including parallel lanes, self loops and
 // reversed text anchors. Only active SVG groups move on animation frames.
-export function FlowWire({line,path,source,packet,clock}:Props){
+export function FlowWire({line,path,source,packet,clock,preview}:Props){
   const wire=useRef<SVGPathElement>(null),pulse=useRef<SVGPathElement>(null);
   const head=useRef<SVGGElement>(null),tail=useRef<SVGGElement>(null),chip=useRef<SVGGElement>(null);
   const text=useRef<SVGTextElement>(null),box=useRef<SVGRectElement>(null);
@@ -75,7 +75,7 @@ export function FlowWire({line,path,source,packet,clock}:Props){
     clock.listeners.add(paint);
     return ()=>{clock.listeners.delete(paint);};
   },[path,packet,clock,source,line.source]);
-  return <g className="cg-wire" data-wire={line.id} data-channel={line.port} data-transit={!!packet}
+  return <g className={preview?"cg-route":"cg-wire"} data-wire={line.id} data-channel={line.port} data-transit={!!packet}
     aria-hidden="true" pointerEvents="none">
     <path ref={wire} d={path} className="cg-wire-line" vectorEffect="non-scaling-stroke"/>
     {packet&&<path ref={pulse} d={path} className="cg-wire-pulse" vectorEffect="non-scaling-stroke"/>}

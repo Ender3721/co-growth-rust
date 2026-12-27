@@ -1,7 +1,8 @@
 import {CanvasModes} from "../CanvasModes";
 import type {FlowPlan} from "@co-growth/contracts/graph";
 import {currentPlan,readPlan,scope} from "./flow";
-import {flowExample,signalExample} from "./flowExample";
+import {examples,isExample,type ExampleName} from "./flowExample";
+import {flowView,type FlowStructure} from "./flowStructures";
 import {FlowPanel} from "./FlowPanel";
 import {FlowCanvas} from "./FlowCanvas";
 import {useFlowRun,type Recording} from "./useFlowRun";
@@ -9,9 +10,9 @@ import {runtimeRepo} from "../runtime";
 import {useAccount,type AccountControls} from "../useAccount";
 import {localLibrary,failure,type Catalog} from "../repository";
 import {reopen,transferDraft,visit,updateFile,type Entry} from "./space";
-import {ArrowLeft,ArrowLeftRight,HardDrive,Play,Settings2} from "lucide-react";
+import {ArrowLeft,ArrowLeftRight,HardDrive,Settings2,Workflow,BookOpen} from "lucide-react";
 import {flushSync} from "react-dom";
-import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {Check,ChevronDown,Download,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
 import {KnowledgeCanvas} from "../../KnowledgeCanvas";
 import type {CanvasAccess,CanvasHost} from "../../features/canvas-workspace";
@@ -28,7 +29,7 @@ import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:t("图文档操作失败。");
 type Opened={entry?:Entry;requestedNode?:string;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
-type Commands={refreshPreview:(id:string)=>Promise<Entry>;account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string,term?:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:"example"|"signals")=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Commands={refreshPreview:(id:string)=>Promise<Entry>;account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string,term?:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:ExampleName)=>void;leave:{current:(()=>Promise<boolean>)|null}};
 type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
 type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
@@ -63,13 +64,13 @@ export function FileHost({children}:{children:ReactNode}){
     const {bytes}=await encodeDocument(doc,insertion(doc,false));
     return saveFile(bytes,format);
   }
-  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|"example"|"signals",idToOpen?:string,term?:string){
+  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|ExampleName,idToOpen?:string,term?:string){
     if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
     let ref:FileRef|null=null;
     try{
-      ref=mode==="example"||mode==="signals"?await saveFile(await (mode==="example"?flowExample:signalExample)(newFileSyntax()),"cgraphx"):
+      ref=isExample(mode)?await saveFile(await examples[mode](newFileSyntax()),"cgraphx"):
         mode==="cgraph"||mode==="cgraphx"?await blank(mode):mode==="recent"?await reopen(idToOpen!):await selectFile(mode);
       if(!ref)return;
       const {id}=ref;
@@ -238,38 +239,69 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   const [canvasChanged,dirty]=useState(false),[saving,writing]=useState(false),[notice,tell]=useState("");
   const [flow,showFlow]=useState<{draft:CanvasDraft;recording?:Recording;round?:number}>();
   const [modules,setModules]=useState<string[]>([]);
-  const runnable=doc.graph.format==="cgraphx"&&modules.includes("graph.run");
-  const runner=useFlowRun(opened.ref,runnable);
+  const extended=doc.graph.format==="cgraphx";
+  const runnable=extended&&modules.includes("graph.run");
+  const [mode,changeMode]=useState<"live"|"study">(()=>readPlan(doc.graph)?.nodes.length?"live":"study");
+  const viewing=extended&&mode==="live";
+  const runner=useFlowRun(opened.ref,viewing&&runnable);
+  const [relation,showRelation]=useState<string>();
+  const [snapshot,setSnapshot]=useState(()=>scope({title:doc.detail.canvas.title,nodes:doc.detail.nodes,edges:doc.detail.edges}));
+  const onDraft=useCallback((next:CanvasDraft)=>{
+    const draft=scope(next);
+    runner.onDraft?.(draft);
+    // The presentation layer only needs captions and routes. Don't rebuild
+    // the partition while a card moves or the user edits an input.
+    setSnapshot(old=>old.edges.length===draft.edges.length&&old.edges.every((e,i)=>e===draft.edges[i])&&
+      old.nodes.length===draft.nodes.length&&old.nodes.every((n,i)=>n.id===draft.nodes[i].id&&n.title===draft.nodes[i].title)?old:draft);
+  },[runner.onDraft]);
+  function switchMode(next:"live"|"study"){
+    if(next==="study")runner.stop();
+    showRelation(undefined);
+    changeMode(next);
+  }
   const pendingPlan=useRef<FlowPlan|null>(null);
   const [planDraft,setPlanDraft]=useState<FlowPlan|null>(null);
   const modified=canvasChanged||!!planDraft;
-  function applyPlan(next:FlowPlan,draft:CanvasDraft){
+  const view=useMemo(()=>viewing?flowView(snapshot,runnable?planDraft??readPlan(doc.graph):undefined):undefined,
+    [viewing,runnable,snapshot,planDraft,doc.graph]);
+  function applyPlan(next:FlowPlan,draft:CanvasDraft,restarting=false){
     const original=readPlan(doc.graph);
     const changed=!original||JSON.stringify(currentPlan(original,draft))!==JSON.stringify(next);
-    runner.stop();
+    if(!restarting)runner.stop();
     pendingPlan.current=changed?next:null;
     opened.dirty=changed||canvasChanged;
     setPlanDraft(pendingPlan.current);
   }
-  function openFlow(settings:boolean,round?:number){
+  function openFlow(round?:number){
     const state=access.current?.document?.();
     if(!state||state.saving||writingFile.current)return;
+    tell("");showRelation(undefined);
+    showFlow({draft:scope(state.draft),round,recording:round===undefined?undefined:runner.live?.recording});
+  }
+  function start(draft:CanvasDraft,group:FlowStructure,feedback=true){
+    tell("");showFlow(undefined);switchMode("live");
+    runner.start(draft,group,feedback);
+  }
+  function runStructure(root:string){
+    const state=access.current?.document?.();
+    if(!state||!runnable||!viewing||state.saving||writingFile.current)return;
     const draft=scope(state.draft);
-    const plan=pendingPlan.current??readPlan(doc.graph);
-    tell("");
-    if(!settings&&plan&&currentPlan(plan,draft).nodes.length){
-      runner.start(draft,plan,runner.live?.attempt.feedback);
-    }else showFlow({draft,round,recording:round===undefined?undefined:runner.live?.recording});
+    const group=flowView(draft,pendingPlan.current??readPlan(doc.graph)).roots.get(root);
+    if(group)start(draft,group,runner.live?.attempt.root===root?runner.live.attempt.feedback:true);
   }
   function quickRun(choice?:{id:string;op:"highest"|"lowest"}){
     const state=access.current?.document?.(),live=runner.live;
     if(!live||!state||state.saving||writingFile.current)return;
-    const draft=scope(state.draft),plan=currentPlan(live.attempt.plan,draft);
+    const settings=pendingPlan.current??readPlan(doc.graph);
+    if(!settings)return;
+    // Write back the whole document plan, but send only this structure.
+    const draft=scope(state.draft),plan=currentPlan(settings,draft);
     if(choice){
       plan.nodes=plan.nodes.map(n=>n.id===choice.id?choice:n);
-      applyPlan(plan,draft);
+      applyPlan(plan,draft,true);
     }
-    runner.start(draft,plan,choice?live.attempt.feedback:!live.attempt.feedback);
+    const group=flowView(draft,plan).roots.get(live.attempt.root);
+    if(group)start(draft,group,choice?live.attempt.feedback:!live.attempt.feedback);
   }
   const [confirming,ask]=useState(false),[assets,inspect]=useState(false);
   const [entry,record]=useState(opened.entry);
@@ -323,7 +355,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     void runtimeRepo().read().then(r=>{if(live)setModules(r.enabled);}).catch(()=>{});
     return ()=>{live=false;};
   },[account.device?.id]);
-  const host:CanvasHost={file:{status,onDraft:runner.onDraft,viewport:opened.viewport,relationKind:id=>doc.graph.edges.get(id)?.kind,exportOpen:setExporting},
+  const host:CanvasHost={file:{status,onDraft:viewing?onDraft:undefined,inspectRelation:viewing?showRelation:undefined,
+    viewport:opened.viewport,relationKind:id=>doc.graph.edges.get(id)?.kind,exportOpen:setExporting},
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={modules.includes("ai.local")} guide={modules.includes("guide.tasks")}/>,
     enabled:key=>["canvas.workspace","canvas.interaction"].includes(key)||
       ["canvas.drawing","canvas.layout","canvas.engineering","graph.export"].includes(key)&&modules.includes(key),
@@ -411,7 +444,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     window.addEventListener("keydown",key,true);return ()=>window.removeEventListener("keydown",key,true);
   });
   return <WorkbenchFrame collapsed wide={false} width={260} layout={defaultLayout}>
-    <section className="canvas-fullscreen lc-shell cg-file-editor">
+    <section className="canvas-fullscreen lc-shell cg-file-editor" data-flow-view={viewing?"live":"study"}>
       <header className="canvas-fullscreen-head lc-header">
         <div className="lc-left"><button aria-label={t("关闭图文档")} title={files.length===1?t("关闭并返回本地空间"):t("关闭图文档")} onClick={async()=>{if(await beforeExit())close();}}>{files.length===1?<><ArrowLeft size={17}/><span>{t("返回工作台")}</span></>:<X size={17}/>}</button>
           <button aria-label={t("打开图文档")} title={t("打开其他图文档")} onClick={open}><FolderOpen size={17}/></button>
@@ -419,9 +452,12 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         </div>
         <div className="canvas-title-slot" ref={target}/>
         <div className="lc-right">
-          {runnable&&<div className="cg-run-tools">
-            <button className="cg-run" disabled={saving} onClick={()=>openFlow(false)}><Play size={15}/>{runner.live?t("重跑"):t("运行")}</button>
-            <button className="cg-run-setup" disabled={saving} aria-label={t("节点与连线")} title={t("节点与连线")} onClick={()=>openFlow(true)} aria-haspopup="dialog"><Settings2 size={16}/></button>
+          {extended&&<div className="cg-run-tools">
+            <div className="cg-view-switch" role="group" aria-label={t("图文档视图")}>
+              <button aria-pressed={!viewing} title={t("梳理时可单击或拖动剪线")} onClick={()=>switchMode("study")}><BookOpen size={15}/>{t("梳理")}</button>
+              <button aria-pressed={viewing} title={t("按结构运行，点线查看关系")} onClick={()=>switchMode("live")}><Workflow size={15}/>{t("活图")}</button>
+            </div>
+            {runnable&&<button className="cg-run-setup" disabled={saving} aria-label={t("节点与连线")} title={t("节点与连线")} onClick={()=>openFlow()} aria-haspopup="dialog"><Settings2 size={16}/></button>}
           </div>}
           <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
@@ -441,9 +477,11 @@ function DocumentEditor({opened,close,files,focus,editor}:{
           </button>;
         })}
       </nav>}
-      <div className="canvas-fullscreen-stage">
-        <FlowCanvas live={runner.live} blocked={!!(flow||assets||confirming||transfer||preferences||exporting)}
-          saving={saving} close={runner.stop} inspect={round=>openFlow(true,round)} settings={()=>openFlow(true)}
+      <div className="canvas-fullscreen-stage" onPointerDownCapture={e=>{
+        if(relation&&(e.target as Element).closest(".react-flow__pane"))showRelation(undefined);
+      }}>
+        <FlowCanvas view={view} run={runStructure} seen={runner.seen} relation={relation} selectRelation={showRelation} live={runner.live} blocked={!!(flow||assets||confirming||transfer||preferences||exporting)}
+          saving={saving} close={runner.stop} inspect={openFlow} settings={()=>openFlow()}
           choose={(id,op)=>quickRun({id,op})} toggle={()=>quickRun()} locate={ids=>access.current?.frame?.(ids)}>
           <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}
             requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)}/>
@@ -454,7 +492,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     {flow&&<FlowPanel draft={flow.draft} initial={planDraft??readPlan(doc.graph)} issue={runner.live}
       recording={flow.recording} round={flow.round}
       apply={plan=>applyPlan(plan,flow.draft)} close={()=>showFlow(undefined)}
-      run={plan=>{showFlow(undefined);runner.start(flow.draft,plan);}}
+      activeRoot={runner.live?.attempt.root} run={group=>start(flow.draft,group)}
       save={()=>persist()} modified={modified} saving={saving}/>}
     {transfer&&<Prompt title={t("复制或同步")} cancel={()=>{if(!working)showTransfer(false);}}>
       <strong>{name}</strong><p>{t("原文件保留在本地。目标空间的修改不会写回原文件。")}</p>

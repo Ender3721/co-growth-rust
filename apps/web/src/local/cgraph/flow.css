@@ -1,8 +1,19 @@
-.cg-file-editor .lc-right .cg-run-tools{display:inline-flex;align-items:stretch;gap:1px}
-.cg-file-editor .lc-right .cg-run-tools button{color:var(--teal);background:var(--teal-soft);font-weight:600}
-.cg-file-editor .lc-right .cg-run-tools .cg-run{border-radius:8px 0 0 8px}
-.cg-file-editor .lc-right .cg-run-tools .cg-run-setup{border-radius:0 8px 8px 0;padding-inline:8px}
-.cg-file-editor .lc-right .cg-run-tools button:hover{background:var(--teal);color:white}
+.cg-file-editor .lc-right .cg-run-tools,.cg-view-switch{display:inline-flex;align-items:center;gap:2px}
+.cg-file-editor .lc-right .cg-view-switch{padding:2px;background:var(--teal-soft);border-radius:9px}
+.cg-file-editor .lc-right .cg-view-switch button{height:30px;font-size:13px;padding-inline:10px;gap:5px;color:var(--muted);background:transparent;border-radius:7px;font-weight:560}
+.cg-file-editor .lc-right .cg-view-switch button:hover{color:var(--teal)}
+.cg-file-editor .lc-right .cg-view-switch [aria-pressed=true]{background:var(--paper,#fff);color:var(--teal);box-shadow:0 1px 4px #15483620}
+.cg-file-editor .lc-right .cg-run-tools .cg-run-setup{padding-inline:7px;color:var(--teal)}
+.cg-flow-scope{border-top:1px solid var(--line);padding:10px 22px;min-width:0}
+.cg-flow-scope label{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;white-space:nowrap}
+.cg-flow-scope select{flex:1;min-width:0;font:inherit;color:var(--ink);padding:7px;background:var(--paper);border:1px solid var(--line);border-radius:7px;text-overflow:ellipsis}
+.cg-flow-scope strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--teal)}
+@media(max-width:720px){
+  .cg-file-editor .lc-right .cg-view-switch button{padding-inline:7px}
+  .cg-view-switch button svg{display:none}
+  .cg-flow-scope{padding:8px 14px}
+  .cg-flow footer{flex-wrap:wrap}
+}
 .cg-flow-samples{display:grid;gap:10px}
 .cg-file-prompt .cg-flow-samples button{display:grid;text-align:left;gap:5px;padding:14px;background:var(--paper,#fff);border:1px solid var(--line)}
 .cg-file-prompt .cg-flow-samples button:hover,.cg-file-prompt .cg-flow-samples button:focus-visible{background:var(--teal-soft);border-color:var(--teal)}
