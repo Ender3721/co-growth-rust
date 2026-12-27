@@ -24,6 +24,7 @@ export const firstPage:ProjectPosition={category:"all",offset:0};
 type Props={
   kind:ObjectKind; space:string; repo:Repository; stars:boolean; canEdit:boolean; canCreate:boolean;
   busy:boolean; revision:number; position:ProjectPosition; move:(next:ProjectPosition)=>void;
+  searchFocus?:{node?:string;unplaced?:boolean};
   reading?:string;read:(key?:string)=>void;personal:boolean;syncAvailable:boolean;
   createCanvas:()=>void; created:()=>void; inspect:(id:string)=>void; open:(view:string)=>void;
 };
@@ -40,7 +41,7 @@ function summary(item:ProjectSummary,kind:ObjectKind){
   return item.count+" 个节点"+(kind==="graph"?" · "+item.lines+" 条连线":"");
 }
 
-export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,personal,syncAvailable}:Props){
+export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable}:Props){
   const label=projectNames[kind];
   const category=!stars&&position.category==="starred"?"all":position.category;
   const {offset}=position;
@@ -145,7 +146,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
       <span>{offset/data.limit+1} / {Math.ceil(data.total/data.limit)}</span>
       <button disabled={blocked||offset+data.limit>=data.total} onClick={()=>change(category,offset+data.limit)}>下一页<ChevronRight size={16}/></button>
     </nav>}
-    {reading&&kind!=="canvas"&&<ProjectReader syncAvailable={syncAvailable} id={reading} kind={kind} repo={repo} items={data?.items??[]}
+    {reading&&kind!=="canvas"&&<ProjectReader searchFocus={searchFocus} syncAvailable={syncAvailable} id={reading} kind={kind} repo={repo} items={data?.items??[]}
       select={read} close={()=>read()} details={id=>{read();inspect(id);}}/>}
     {composing&&kind!=="canvas"&&<ProjectComposer personal={personal} kind={kind} repo={repo} close={()=>compose(false)}
       created={()=>{compose(false);change("all");refresh(v=>v+1);created();}}/>}

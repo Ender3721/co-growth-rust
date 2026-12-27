@@ -10,12 +10,14 @@ import "../linkedGraph.css";
 import "./reader.css";
 
 type Props={
+  searchFocus?:{node?:string;unplaced?:boolean};
   syncAvailable:boolean; id:string; kind:"graph"|"card"; repo:Repository;
   items:readonly {id:string;title:string}[]; select:(id:string)=>void;
   close:()=>void; details:(id:string)=>void;
 };
-function Graph({doc}:{doc:ProjectDocument}){
-  const [selected,select]=useState(doc.nodes[0].id);
+function Graph({doc,node}:{doc:ProjectDocument;node?:string}){
+  const focus=node&&doc.nodes.some(n=>n.id===node)?node:undefined;
+  const [selected,select]=useState(focus??doc.nodes[0].id);
   const [error,report]=useState("");
   const nodes=useMemo<LinkedGraphNode[]>(()=>doc.nodes.map(n=>({
     ...n,summary:n.subtitle??"",tags:[],card_type:"knowledge"
@@ -23,7 +25,8 @@ function Graph({doc}:{doc:ProjectDocument}){
   const comment=doc.nodes.find(n=>n.id===selected)?.comment;
   return <>
     {error&&<p role="alert" className="form-error">{error}</p>}
-    <GraphEditor reading disabled nodes={nodes} edges={doc.edges} selected={selected} onSelect={select}
+    {node&&!focus&&<p role="status">{t("搜索结果中的节点已删除，请重新搜索。")}</p>}
+    <GraphEditor reading disabled initialView={{selected:focus,detailsOpen:!!focus}} nodes={nodes} edges={doc.edges} selected={selected} onSelect={select}
       extraFields={comment&&<p className="lc-reader-comment">{comment}</p>}
       onError={report} onChange={()=>{}}/>
   </>;
@@ -57,7 +60,7 @@ function IncludeProject({doc,repo}:{doc:ProjectDocument;repo:Repository}){
     {error&&<span role="alert">{error}</span>}
   </div>;
 }
-export function ProjectReader({id,kind,repo,items,select,close,details,syncAvailable}:Props){
+export function ProjectReader({id,kind,repo,items,select,close,details,syncAvailable,searchFocus}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   const [loaded,read]=useState<ProjectDocument>();
   const [problem,report]=useState("");
@@ -98,9 +101,9 @@ export function ProjectReader({id,kind,repo,items,select,close,details,syncAvail
           {doc&&<small>{doc.nodes.length} 个节点 · {doc.edges.length} 条连线</small>}</div>
         <div className="linked-graph-workspace-actions">{actions}</div>
       </header>
-      {doc?<Graph key={id} doc={doc}/>:status}
+      {doc?<Graph key={id} doc={doc} node={searchFocus?.node}/>:status}
     </section>:<>
-      <header className="card-reader-toolbar">{back}{actions}</header>
+      <header className="card-reader-toolbar">{back}{searchFocus?.unplaced&&<small className="lc-muted">{t("尚未放置")}</small>}{actions}</header>
       <div className="card-reader-layout">
         {current&&items.length>1&&<aside className="card-reader-sidebar">
           <div className="card-reader-list-heading"><strong>本页卡片</strong><span>{items.length} 张</span></div>

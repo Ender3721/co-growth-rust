@@ -4,6 +4,7 @@
 mod compare;
 mod confirmation;
 mod import;
+pub(crate) mod locations;
 pub(crate) mod pins;
 mod placements;
 pub(crate) mod privacy;
@@ -40,6 +41,7 @@ struct Manifest {
     items: Vec<Entry>,
     favorites: Vec<String>,
     card_pins: Option<Vec<String>>,
+    card_locations: Option<Vec<locations::Location>>,
     #[serde(default)]
     protected_graphs: usize,
     privacy: Option<privacy::Privacy>,
@@ -426,6 +428,9 @@ async fn transfer(
         result.protected_graphs = index.protected_graphs;
         if recheck {
             result.privacy_changed |= privacy::remember(db, index.privacy.as_ref())?;
+        }
+        if direction != Direction::Upload {
+            locations::remember(db, &index)?;
         }
         let pending = queue::dirty(db)?;
         result.pending = pending.len();

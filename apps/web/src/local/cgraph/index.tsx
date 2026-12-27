@@ -25,8 +25,8 @@ import type {GraphFormat} from "./format";
 import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:t("图文档操作失败。");
-type Opened={entry?:Entry;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
-type Commands={account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:"example"|"signals")=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Opened={entry?:Entry;requestedNode?:string;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
+type Commands={refreshPreview:(id:string)=>Promise<Entry>;account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string,term?:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:"example"|"signals")=>void;leave:{current:(()=>Promise<boolean>)|null}};
 type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
 type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
@@ -61,7 +61,7 @@ export function FileHost({children}:{children:ReactNode}){
     const {bytes}=await encodeDocument(doc,insertion(doc,false));
     return saveFile(bytes,format);
   }
-  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|"example"|"signals",idToOpen?:string){
+  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|"example"|"signals",idToOpen?:string,term?:string){
     if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
@@ -74,6 +74,11 @@ export function FileHost({children}:{children:ReactNode}){
       const existing=files.find(f=>f.ref.id===id);
       if(existing){focus(existing);return;}
       const next:Opened=await loadFile(ref);
+      if(term){
+        const matches=next.doc.detail.nodes.filter(n=>next.doc.graph.nodes.has(n.id)&&n.title.toLowerCase().includes(term));
+        const exact=matches.filter(n=>n.title.trim().toLowerCase()===term);
+        if(matches.length===1||exact.length===1)next.requestedNode=(exact[0]??matches[0]).id;
+      }
       if(exiting.current||(editor.current?!editor.current.pause():leave.current&&!await leave.current())){
         await closeFile(ref);return;
       }
@@ -84,6 +89,20 @@ export function FileHost({children}:{children:ReactNode}){
     }catch(e){if(ref)await closeFile(ref);tell(errorText(e));}
     finally{
       busy.current=false;ready(true);
+      if(pending.current){pending.current=false;setTimeout(()=>window.dispatchEvent(new Event("cg-document-open")),0);}
+    }
+  }
+  async function refreshPreview(id:string){
+    if(!session.token||busy.current||exiting.current||active)throw Error(t("请稍后重试。"));
+    busy.current=true;
+    let ref:FileRef|undefined;
+    try{
+      ref=await reopen(id);
+      const saved=await loadFile(ref);
+      return await visit(saved.ref,saved.doc,id);
+    }finally{
+      if(ref)await closeFile(ref);
+      busy.current=false;
       if(pending.current){pending.current=false;setTimeout(()=>window.dispatchEvent(new Event("cg-document-open")),0);}
     }
   }
@@ -111,7 +130,7 @@ export function FileHost({children}:{children:ReactNode}){
     if(!started)launch();
     return ()=>window.removeEventListener("cg-document-open",launch);
   });
-  return <Context.Provider value={{account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:id=>void choose("recent",id),leave}}>
+  return <Context.Provider value={{refreshPreview,account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:(id,term)=>void choose("recent",id,term),leave}}>
     {active?<FileWindows exit={exit}>
       {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
         <DocumentEditor opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
@@ -207,6 +226,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   opened:Opened;close:()=>void;files:Opened[];focus:(file:Opened)=>void;editor:Current
 }){
   const {doc}=opened;
+  const [requested,locate]=useState(opened.requestedNode);
   const language=useUiLanguage(),choice=useUiLanguagePreference();
   const [exporting,setExporting]=useState(false);
   const [preferences,configure]=useState(false);
@@ -402,7 +422,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         })}
       </nav>}
       <div className="canvas-fullscreen-stage">
-        <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}/>
+        <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}
+          requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)}/>
         {notice&&<div className="cg-file-error" role="alert">{notice}<button onClick={()=>tell("")} aria-label={t("关闭提示")}><X/></button></div>}
       </div>
     </section>

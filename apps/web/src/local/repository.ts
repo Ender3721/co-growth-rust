@@ -1,5 +1,5 @@
 import {api,post} from "../api";
-import {spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
+import {projectSearchSchema,spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
 import type {CanvasDetail,CanvasDraft,CanvasMedia} from "../types";
 export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
 type ActivityDay={day:string;count:number};
@@ -47,8 +47,11 @@ export function localLibrary(space:string) {
     read:(view:string)=>api<CanvasDetail>(root+"/views/"+encodeURIComponent(view)),
     recentStars:async(signal:AbortSignal)=>spaceObjectListSchema.parse(
       await api(objects+"?favorites=1&kind=card",{signal})).items.slice(0,6),
-    search:async(term:string,signal:AbortSignal)=>spaceObjectListSchema.parse(
-      await api(objects+"?q="+encodeURIComponent(term),{signal})),
+    search:async(term:string,signal:AbortSignal)=>{
+      const result=projectSearchSchema.parse(await api(objects+"?q="+encodeURIComponent(term),{signal}));
+      if(result.items.some(item=>item.teamId!==space))throw Error("空间已切换，请重新打开。");
+      return result;
+    },
     list:async(filter:Filter,offset:number,signal:AbortSignal)=>{
       const q=filter==="favorites"?"favorites=1":"kind="+filter;
       return spaceObjectListSchema.parse(await api(objects+"?"+q+"&offset="+offset,{signal}));

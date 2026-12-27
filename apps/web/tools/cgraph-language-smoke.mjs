@@ -106,7 +106,7 @@ try{
       assert.deepEqual(await readFile(file),written);
       await page.keyboard.press("Control+w");
       const space=page.locator(".cg-local-space");
-      await space.locator(".cg-reopen .cg-structure rect").first().waitFor();
+      await space.locator(".cg-reopen .cg-structure .canvas-preview-title-face").first().waitFor();
       await shot("space");
       const create=()=>space.locator(".primary-button").click();
       await copy(create,syntax);

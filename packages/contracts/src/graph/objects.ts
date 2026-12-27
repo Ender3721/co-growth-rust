@@ -17,6 +17,14 @@ export const spaceObjectSchema = objectVersionSchema.extend({
   origins:z.array(objectVersionSchema), locations:z.number().int().nonnegative()
 });
 export const spaceObjectListSchema = z.object({items:z.array(spaceObjectSchema),more:z.boolean()});
+// A result can be placed in several canvases or in a standalone linked graph.
+// A missing node means to open the whole canvas.
+export const searchTargetSchema=z.object({kind:z.enum(["canvas","graph"]),id,title:z.string(),node:id.optional()});
+export const projectSearchSchema=spaceObjectListSchema.extend({
+  items:spaceObjectSchema.extend({targets:searchTargetSchema.array()}).array()
+});
+export type SearchTarget=z.infer<typeof searchTargetSchema>;
+export type SearchHit=z.infer<typeof projectSearchSchema>["items"][number];
 export const projectCategorySchema=z.enum(["all","pinned","starred","placed","unplaced","removed"]);
 const previewNode=z.object({
   id,title:z.string(),x:z.number().finite(),y:z.number().finite(),width:z.number().positive(),height:z.number().positive(),

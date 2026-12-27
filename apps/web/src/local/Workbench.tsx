@@ -110,6 +110,7 @@ export function Workbench({account}:{account:AccountControls}){
   const [panel,setPanel]=useState<Panel|undefined>(files.landing?"library":undefined);
   const [chosen,choose]=useState<string>();
   const [reading,readProject]=useState<string>();
+  const [searchFocus,setSearchFocus]=useState<{id:string;node?:string;unplaced?:boolean}>();
   const [requested,locate]=useState<string>();
   const [stamp,mount]=useState(0);
   const [busy,wait]=useState(false);
@@ -152,7 +153,7 @@ export function Workbench({account}:{account:AccountControls}){
   const favorites=useSpaceFavorites(space,current?.id||"",enabled("favorites")&&!!current&&!locked);
   const spaceName=catalog?.spaces.find(s=>s.id===space)?.title||"个人空间";
   const closeDetail=()=>{choose(undefined);report("");refreshProjects(v=>v+1);};
-  const close=()=>{setPanel(undefined);readProject(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
+  const close=()=>{setPanel(undefined);readProject(undefined);setSearchFocus(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
   const accept=(value:CanvasDetail|undefined)=>{
     revision.current=value?.canvas.version??0;
     live.current=value;setDetail(value);
@@ -162,7 +163,8 @@ export function Workbench({account}:{account:AccountControls}){
     const source=localLibrary(target);
     const [data,config]=await Promise.all([source.catalog(),runtimeRepo().read()]);
     const last=view||localStorage.getItem(remember(target));
-    const found=data.views.find(v=>v.id===last)??data.views[0];
+    const found=data.views.find(v=>v.id===last)??(!view?data.views[0]:undefined);
+    if(view&&!found)throw Error(t("画布已移除，请重新搜索。"));
     const next=found&&config.enabled.includes("canvas.library")?await source.read(found.id):undefined;
     const targetObject=open&&config.enabled.includes("object.operations")?await source.object(open).catch(e=>{
       if((e as {status?:number})?.status===404)return undefined;
@@ -512,6 +514,11 @@ export function Workbench({account}:{account:AccountControls}){
         await load(id);
         if(projectPage){move(firstPage);filterBy(projectKind);setPanel("library");}
       })} selectView={(view,feature)=>selectView(view,undefined,feature)} page={page}
+      locate={selectView} searchRead={(kind,id,node,unplaced)=>{
+        if(busy)return;
+        page("library",kind,id);
+        setSearchFocus({id,node,unplaced});
+      }}
       connected={slot=>!!runtime.report.bound[slot]?.length} detail={detail} build={()=>enterBuilder("all")}>
       {(!panel||projectPage&&!chosen)&&error&&<p className="form-error" role="alert">{error}</p>}
       {account.changed&&space!=="personal"&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
@@ -523,7 +530,8 @@ export function Workbench({account}:{account:AccountControls}){
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
       </section>}
       {projectPage&&!localPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
-        reading={reading} read={readProject} syncAvailable={accessPolicy.usable("device.sync")} personal={!!account.device?.personal&&space==="personal"}
+        reading={reading} read={key=>{setSearchFocus(undefined);readProject(key);}}
+        searchFocus={searchFocus?.id===reading?searchFocus:undefined} syncAvailable={accessPolicy.usable("device.sync")} personal={!!account.device?.personal&&space==="personal"}
         stars={projectStars} canEdit={projectEditor}
         canCreate={projectKind==="canvas"?projectEditor:projectSlot(projectKind==="graph"?"projectGraphs":"projectCards")}
         busy={busy} revision={projectRevision+stamp} position={browse} move={move} inspect={choose}

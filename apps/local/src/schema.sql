@@ -59,4 +59,10 @@ CREATE TABLE IF NOT EXISTS file_links(
  target TEXT NOT NULL, version INTEGER NOT NULL, synced TEXT NOT NULL,
  PRIMARY KEY(owner,document)
 );
+-- Only the current account (or guest) can see short preview labels. The
+-- shared local_files catalogue remains free of node names and card bodies.
+CREATE TABLE IF NOT EXISTS file_preview_titles(
+ viewer TEXT NOT NULL, file_key TEXT NOT NULL, saved_revision TEXT NOT NULL, labels TEXT NOT NULL,
+ PRIMARY KEY(viewer,file_key)
+);
 PRAGMA user_version=5;

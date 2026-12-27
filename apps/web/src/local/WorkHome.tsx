@@ -1,8 +1,8 @@
 import {LOCAL_FILES} from "./cgraph/space";
 import {t,useUiLanguage} from "../i18n";
-import {useEffect,useState,type ReactNode} from "react";
+import {useState,type ReactNode} from "react";
 import {Footprints,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
-import type {ObjectKind,SpaceObject} from "@co-growth/contracts/graph";
+import type {ObjectKind} from "@co-growth/contracts/graph";
 import {CanvasIcon,CardIcon,FriendIcon,LinkedGraphIcon} from "../ConceptIcons";
 import {SidebarResizeHandle} from "../SidebarResizeHandle";
 import {onlineModules,onlinePanel,names,type OnlinePanel} from "./online/features";
@@ -14,7 +14,8 @@ import {PersonalActivityHeatmap} from "../PersonalActivityHeatmap";
 import {PersonalPlans} from "../PersonalPlans";
 import {QuickStart} from "./QuickStart";
 import type {CanvasDetail} from "../types";
-import {failure,type Catalog,type Filter,type Repository,type View} from "./repository";
+import {LibrarySearch} from "./LibrarySearch";
+import {type Catalog,type Filter,type Repository,type View} from "./repository";
 import "./home.css";
 
 export const localSidebarWidth=234;
@@ -30,47 +31,10 @@ type Props={
   busy:boolean; enabled:(k:string)=>boolean; offline:boolean; explainVisible:boolean; connection:AccountControls; children?:ReactNode;
   detail?:CanvasDetail; connected:(slot:string)=>boolean;
   createCanvas:()=>void; selectSpace:(id:string)=>void; selectView:(id:string,feature?:"guide"|"engineering"|"card")=>void;
+  locate:(view:string,node?:string)=>void;
+  searchRead:(kind:ObjectKind,id:string,node?:string,unplaced?:boolean)=>void;
   page:(panel?:Panel,filter?:Filter,id?:string)=>void; build:()=>void;
 };
-
-function LibrarySearch({repo,catalog,page,canRead,selectView,canEdit}:Pick<Props,"repo"|"catalog"|"page"|"selectView">&{canRead:boolean;canEdit:boolean}){
-  const [query,type]=useState(""),[open,show]=useState(false);
-  const [results,found]=useState<SpaceObject[]>(),[error,report]=useState("");
-  const term=query.trim().toLowerCase();
-  const views=catalog.views.filter(v=>v.title.toLowerCase().includes(term));
-  useEffect(()=>{
-    found(undefined);report("");
-    if(!term||!canRead||!open)return;
-    const abort=new AbortController();
-    const timer=setTimeout(()=>void repo.search(term,abort.signal).then(data=>{
-      if(!abort.signal.aborted)found(data.items);
-    }).catch(e=>{if(!abort.signal.aborted)report(failure(e));}),160);
-    return ()=>{clearTimeout(timer);abort.abort();};
-  },[repo,term,canRead,open,catalog]);
-  const close=()=>{show(false);type("");};
-  function choose(item:SpaceObject){
-    const v=canEdit&&item.kind==="canvas"&&catalog.views.find(v=>v.object===item.id);
-    close();if(v)selectView(v.id);else page("library",item.kind,item.id);
-  }
-  return <div className="library-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))show(false);}}
-    onKeyDown={e=>{if(e.key==="Escape")close();}}>
-    <label className="global-search"><Search size={17}/>
-      <input type="search" aria-label="搜索当前空间" placeholder={canRead?"搜索画布、联图、卡片或正文":"搜索画布"}
-        maxLength={120} value={query} onChange={e=>{type(e.target.value);show(true);}} onFocus={()=>show(true)}
-        onKeyDown={e=>{if(e.key==="Enter"&&open&&term){
-          if(canRead&&results?.[0])choose(results[0]);
-          else if(!canRead&&views[0]){close();selectView(views[0].id);}
-        }}}/>
-    </label>
-    {open&&term&&<div className="library-search-results" aria-live="polite">
-      {canRead?error?<p role="alert">{error}</p>:!results?<p>正在查找…</p>:results.length?
-        results.map(item=>{const Icon=icons[item.kind];return <button key={item.id} onClick={()=>choose(item)}>
-          <Icon size={18}/><span>{item.title}</span><small>{labels[item.kind]}</small></button>;}):
-        <p>没有找到匹配的内容</p>:views.length?views.map(v=><button key={v.id} onClick={()=>{close();selectView(v.id);}}>
-          <CanvasIcon size={18}/><span>{v.title}</span></button>):<p>没有找到匹配的画布</p>}
-    </div>}
-  </div>;
-}
 
 function Overview({current,catalog,createCanvas,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
   const counts=catalog.counts;
@@ -165,7 +129,7 @@ export function WorkHome(props:Props){
     <main className="main-area lc-desktop">
       <header className="topbar">
         <button className="icon-button menu-button" aria-label="打开导航" onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
-        {props.localPage?<div className="library-search"><label className="global-search"><Search size={17}/><input type="search" aria-label={t("搜索本地空间")} placeholder={t("搜索本地文件或画布")} value={props.localQuery} onChange={e=>props.searchLocal(e.target.value)}/></label></div>:<LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>}
+        {props.localPage?<div className="library-search"><label className="global-search"><Search size={17}/><input type="search" aria-label={t("搜索本地空间")} placeholder={t("搜索文件名、图名或节点标题")} value={props.localQuery} onChange={e=>props.searchLocal(e.target.value)}/></label></div>:<LibrarySearch key={space} repo={props.repo} catalog={catalog} read={props.searchRead} canRead={canRead} canEdit={canEdit} locate={props.locate}/>}
         {connection.device?<NetworkMode account={connection} settings={()=>page("settings")}/>:
           <button className="lc-device" title="账号设置" onClick={()=>page("settings")}><span>本地版</span></button>}
       </header>

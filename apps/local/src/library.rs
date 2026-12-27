@@ -1,3 +1,4 @@
+mod search;
 use crate::{db::Store, model::*};
 use rusqlite::params;
 use serde::Deserialize;
@@ -28,7 +29,9 @@ impl Store<'_> {
             AND (?3=0 OR f.id IS NOT NULL)
             AND (?5='' OR instr(lower(o.title),lower(?5))>0
                 OR (o.kind='card' AND instr(lower(json_extract(o.snapshot,'$.body.content')),lower(?5))>0))
-            ORDER BY CASE WHEN ?3=1 THEN f.rowid ELSE o.created END DESC,o.id LIMIT 101 OFFSET ?4")?;
+            ORDER BY CASE WHEN ?5='' THEN 0 WHEN lower(o.title)=lower(?5) THEN 0
+                     WHEN instr(lower(o.title),lower(?5))>0 THEN 1 ELSE 2 END,
+                     CASE WHEN ?3=1 THEN f.rowid ELSE o.created END DESC,o.id LIMIT 101 OFFSET ?4")?;
         let mut rows = query.query(params![
             self.space,
             kind,
@@ -46,6 +49,9 @@ impl Store<'_> {
         }
         let more = items.len() > 100;
         items.truncate(100);
+        if !term.is_empty() && !items.is_empty() {
+            search::attach(*self, &mut items)?;
+        }
         Ok(json!({"items":items,"more":more}))
     }
     pub fn positions(&self, oid: &str) -> Result<Vec<Value>> {

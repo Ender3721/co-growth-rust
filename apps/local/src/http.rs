@@ -230,8 +230,10 @@ async fn list(
     Path(space): Path<Id>,
     Query(q): Query<Filter>,
 ) -> Reply {
+    let audience = a.audience();
     a.run(move |db| {
         Store::authorized(db, &space)?
+            .for_session(audience)
             .require(if q.favorites == Some(1) {
                 "favorites"
             } else {

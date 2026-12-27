@@ -64,17 +64,42 @@ async function check(signedIn){
     await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===5);
     await page.keyboard.press("Control+z");
     await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===2);
+    // Simulate an older recent-file entry with geometry but no saved titles.
+    let legacy;
+    const path="**/api/cgraph/recent";
+    if(!signedIn)await page.route(path,async route=>{
+      const response=await route.fetch();
+      const rows=await response.json();
+      legacy=rows[0];
+      await route.fulfill({response,json:rows.map(({previewTitles,...row})=>row)});
+    });
     await click("关闭图文档");
     if(await page.getByRole("dialog",{name:"保存对文件的修改？"}).isVisible())await click("放弃修改");
     await workspace.waitFor();
     assert.equal(await workspace.inputValue(),"local-files");
     await page.getByRole("button",{name:"打开 "+name}).waitFor();
+    if(!signedIn){
+      await page.unroute(path);
+      const refresh=page.getByRole("button",{name:"补齐缩略图"});
+      await refresh.waitFor();
+      const [updated]=await Promise.all([
+        page.waitForResponse(r=>r.url().includes("/cgraph/workspace/")&&r.request().postDataJSON()?.refresh===legacy.id),
+        refresh.click()
+      ]);
+      const current=await updated.json();
+      assert.equal(current.opened,legacy.opened,"refresh preserves the recent-file ordering");
+      assert.deepEqual(current.previewTitles,legacy.previewTitles);
+      assert.deepEqual(await readFile(file),Buffer.from(graph),"refresh never changes the file");
+      await refresh.waitFor({state:"detached"});
+    }
     const thumbnail=page.locator(".cg-reopen .cg-structure");
-    await thumbnail.getByRole("img",{name:"本地画布图结构缩略图"}).waitFor();
-    const checkStructure=async()=>{
-      assert.equal(await thumbnail.locator("rect").count(),2);
+    await page.locator(".cg-reopen").getByRole("img",{name:"本地画布图结构缩略图"}).waitFor();
+    const checkStructure=async(first="起点")=>{
+      assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),2);
+      assert.deepEqual(await thumbnail.locator(".canvas-overview-title span").allTextContents(),[first,"终点"]);
+      assert.equal((await thumbnail.locator(".canvas-preview-count").innerText()).trim(),"2 个节点");
       assert.equal(await thumbnail.locator("line").count(),1);
-      assert(!/本地内容|起点|终点|丢弃/.test(await thumbnail.innerHTML()));
+      assert(!/本地内容|丢弃/.test(await thumbnail.innerHTML()));
     };
     await checkStructure();
     await page.getByRole("button",{name:"新建 .cgraph",exact:true}).waitFor();
@@ -100,6 +125,11 @@ async function check(signedIn){
     await page.setViewportSize({width:1440,height:900});
     await page.getByLabel("搜索本地空间").fill("没有结果");
     await page.getByText("没有匹配的本地文件").waitFor();
+    await page.getByLabel("搜索本地空间").fill("终点");
+    await thumbnail.waitFor();
+    await click("打开 "+name);
+    await page.locator('.react-flow__node.selected[data-id="b"]').waitFor();
+    await click("关闭图文档");await workspace.waitFor();
     await page.getByLabel("搜索本地空间").clear();
     await click("打开 "+name);
     await click("复制或同步");await click("复制到空间");await status("已复制到");
@@ -109,7 +139,7 @@ async function check(signedIn){
     await Promise.all([page.waitForResponse(r=>r.url().includes("/cgraph/workspace/")&&r.request().postDataJSON()?.action==="push"&&r.ok()),page.keyboard.press("Control+s")]);
     await page.locator(".cg-file-name",{hasText:"已同步"}).waitFor();
     await click("关闭图文档");await workspace.selectOption("personal");
-    const cards=page.locator(".canvas-project-card",{hasText:"本地画布"});
+    const cards=page.locator(".lc-projects[data-kind=canvas] .canvas-project-card",{hasText:"本地画布"});
     await cards.first().waitFor();assert.equal(await cards.count(),2);
     assert.equal(await cards.filter({hasText:"同步后的内容"}).count(),1);
     await workspace.selectOption("local-files");await click("打开 "+name);
@@ -122,7 +152,7 @@ async function check(signedIn){
     await page.keyboard.press("Control+w");await workspace.waitFor();
     await click("打开 "+name);await title.waitFor();await windowClose();await workspace.waitFor();
     assert.equal(await workspace.inputValue(),"local-files");
-    await thumbnail.waitFor();await checkStructure();
+    await thumbnail.waitFor();await checkStructure("同步后的内容");
     if(!signedIn){
       await click("设置");
       const tab=name=>page.getByRole("tab",{name,exact:true});
@@ -172,7 +202,7 @@ async function check(signedIn){
       r.request().postDataJSON()?.action==="visit"&&r.ok()),page.keyboard.press("Control+s")]);
     await page.locator(".cg-file-name",{hasText:"本地空间 · 本地"}).waitFor();
     await page.keyboard.press("Control+w");
-    await thumbnail.waitFor();assert.equal(await thumbnail.locator("rect").count(),4);
+    await thumbnail.waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
     await click("打开 "+name);await title.waitFor();
     await click("引领");
     await page.getByLabel("学习目标").fill("测试放弃");
@@ -180,7 +210,7 @@ async function check(signedIn){
     await click("放入画布");
     await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===5);
     await page.keyboard.press("Control+w");await click("放弃修改");
-    await thumbnail.waitFor();assert.equal(await thumbnail.locator("rect").count(),4);
+    await thumbnail.waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
     page.once("dialog",d=>d.accept());await click("移除记录 "+name);await page.locator(".cg-reopen").waitFor({state:"detached"});
     assert((await readFile(file)).length>0);
     if(!signedIn){

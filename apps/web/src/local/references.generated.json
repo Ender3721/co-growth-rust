@@ -57,37 +57,37 @@
     "from": "device.sync",
     "to": "card.content",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 15
+    "line": 16
   },
   {
     "from": "device.sync",
     "to": "device.login",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 15
+    "line": 16
   },
   {
     "from": "device.sync",
     "to": "identity",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 15
+    "line": 16
   },
   {
     "from": "device.sync",
     "to": "space.access",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 15
+    "line": 16
   },
   {
     "from": "favorites",
     "to": "card.content",
     "file": "apps/local/src/library.rs",
-    "line": 1
+    "line": 2
   },
   {
     "from": "favorites",
     "to": "space.access",
     "file": "apps/local/src/library.rs",
-    "line": 1
+    "line": 2
   },
   {
     "from": "file.cgraph",

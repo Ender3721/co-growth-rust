@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS sync_privacy(
 CREATE TABLE IF NOT EXISTS sync_card_pins(
  local TEXT PRIMARY KEY, baseline INTEGER, pending INTEGER NOT NULL DEFAULT 0
 );
+-- Optional owner-only navigation index. Never a source of editable references.
+CREATE TABLE IF NOT EXISTS sync_card_locations(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), entries TEXT NOT NULL
+);
 -- Opening an older standalone project must not scan all saved operations.
 CREATE INDEX IF NOT EXISTS sync_creation_receipt ON receipts(space,json_extract(result,'$.object'))
  WHERE json_extract(result,'$.version')=1 AND json_extract(result,'$.view') IS NULL;

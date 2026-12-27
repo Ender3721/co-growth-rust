@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {FolderOpen,HardDrive,Plus,RefreshCw,Workflow,X} from "lucide-react";
 import {FilePreview} from "./FilePreview";
 import {intlLocale,t,useUiLanguage} from "../../i18n";
@@ -13,6 +13,9 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
   const [samples,choose]=useState(false);
   const [items,show]=useState<Entry[]>(),[error,tell]=useState("");
   const [revision,refresh]=useState(0);
+  const [building,build]=useState(false);
+  const running=useRef<AbortController|null>(null);
+  useEffect(()=>()=>running.current?.abort(),[]);
   useEffect(()=>{
     const controller=new AbortController();
     tell("");
@@ -20,7 +23,28 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
       .catch(e=>{if(!controller.signal.aborted)tell(t(failure(e)));});
     return ()=>controller.abort();
   },[revision]);
-  const visible=items?.filter(f=>(f.title+" "+f.name).toLowerCase().includes(query.trim().toLowerCase()));
+  const term=query.trim().toLowerCase();
+  const visible=items?.filter(f=>!term||(f.title+" "+f.name).toLowerCase().includes(term)||
+    f.previewTitles?.some(title=>title.toLowerCase().includes(term)));
+  const missing=items?.filter(f=>f.nodes>0&&!f.previewTitles);
+  async function updatePreviews(){
+    if(building||!missing?.length)return;
+    const controller=new AbortController();
+    running.current=controller;
+    build(true);tell("");
+    const failed:string[]=[];
+    for(const file of missing){
+      if(controller.signal.aborted)return;
+      try{
+        const saved=await files.refreshPreview(file.id);
+        if(controller.signal.aborted)return;
+        show(current=>current?.map(entry=>entry.id===saved.id?saved:entry));
+      }catch(e){failed.push(file.name+" · "+t(failure(e)));}
+    }
+    if(controller.signal.aborted)return;
+    build(false);
+    if(failed.length)tell(t("有 {0} 个文件无法更新缩略图。",failed.length)+" "+failed[0]);
+  }
   async function remove(item:Entry){
     if(!confirm(t("从本地空间移除「{0}」的记录？",item.name)+(item.link?t("同时停止同步。"):"")+t("原文件和已复制的画布都会保留。")))return;
     try{await forget(item.id);refresh(n=>n+1);}catch(e){tell(t(failure(e)));}
@@ -30,11 +54,13 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
       <div><span>LOCAL FILES</span><h2 id="local-space-title">{t("本地空间")}</h2>
         <p>{t("文件保存在这台电脑上。打开文件后，可复制或同步到其他空间。")}</p></div>
       <div className="library-header-controls">
+        {!!missing?.length&&<button className="secondary-button inline" disabled={building} onClick={()=>void updatePreviews()}
+          title={t("读取最近打开的图文档，在本机补齐节点标题，不修改文件。")}><RefreshCw size={16}/>{building?t("正在更新缩略图…"):t("补齐缩略图")}</button>}
         <LanguageButton className="secondary-button inline"/>
-        <button className="secondary-button inline" onClick={files.open}><FolderOpen size={17}/>{t("打开图文档")}</button>
-        {canRun&&<button className="secondary-button inline" aria-haspopup="dialog" onClick={()=>choose(true)}><Workflow size={17}/>{t("新建活图示例")}</button>}
-        <button className="secondary-button inline" onClick={files.createX}><Plus size={17}/>{t("新建 .cgraphx")}</button>
-        <button className="primary-button inline" onClick={files.create}><Plus size={17}/>{t("新建 .cgraph")}</button>
+        <button className="secondary-button inline" disabled={building} onClick={files.open}><FolderOpen size={17}/>{t("打开图文档")}</button>
+        {canRun&&<button className="secondary-button inline" aria-haspopup="dialog" disabled={building} onClick={()=>choose(true)}><Workflow size={17}/>{t("新建活图示例")}</button>}
+        <button className="secondary-button inline" disabled={building} onClick={files.createX}><Plus size={17}/>{t("新建 .cgraphx")}</button>
+        <button className="primary-button inline" disabled={building} onClick={files.create}><Plus size={17}/>{t("新建 .cgraph")}</button>
       </div>
     </div>
     {samples&&<Prompt title={t("新建活图示例")} cancel={()=>choose(false)}>
@@ -47,11 +73,11 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
         </button>
       </div>
     </Prompt>}
-    {error&&<p role="alert">{error} <button className="lc-text" onClick={()=>refresh(n=>n+1)}>{t("重试")}</button></p>}
+    {error&&<p role="alert">{error} <button className="lc-text" onClick={()=>items&&missing?.length?void updatePreviews():refresh(n=>n+1)}>{t("重试")}</button></p>}
     {!items&&!error&&<p role="status">{t("正在读取本机文件记录…")}</p>}
-    {!!visible?.length&&<div className="cg-recent">
-      {visible.map(f=><article key={f.id}>
-        <button className="cg-reopen" onClick={()=>files.reopen(f.id)} aria-label={t("打开 {0}",f.name)}>
+    {!!visible?.length&&<div className="canvas-project-grid cg-recent">
+      {visible.map(f=><article className="canvas-project-card" key={f.id}>
+        <button className="canvas-project-open cg-reopen" disabled={building} onClick={()=>files.reopen(f.id,term)} aria-label={t("打开 {0}",f.name)}>
           <FilePreview file={f}/>
           <span className="cg-file-info">
           <strong title={f.name}>{f.name}</strong>
@@ -61,7 +87,7 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
           {f.link&&<span className="cg-bound"><RefreshCw size={13}/>{f.link.current?t("已同步到空间"):t("待同步")}</span>}
           </span>
         </button>
-        <button className="cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} onClick={()=>void remove(f)}><X size={16}/></button>
+        <button className="cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} disabled={building} onClick={()=>void remove(f)}><X size={16}/></button>
       </article>)}
     </div>}
     {visible?.length===0&&<p className="lc-project-empty">{items?.length?t("没有匹配的本地文件"):t("打开过的 .cgraph 和 .cgraphx 文件会显示在这里。")}</p>}

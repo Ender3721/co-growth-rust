@@ -16,7 +16,11 @@
 .lc-desktop .dashboard-main.dashboard-summaries {grid-template-columns:minmax(0,1fr)}
 .lc-desktop .lc-overview .dashboard-activity-lead .section-title {align-items:flex-start}
 .lc-desktop .lc-overview .dashboard-activity-lead .section-title h2 {margin-top:5px}
-.lc-desktop .library-search-results small {color:var(--muted);margin-left:auto;white-space:nowrap}
+.lc-desktop .library-search-results small {color:var(--muted);white-space:nowrap}
+.lc-search-results .search-node-result > small {margin-left:auto;flex:none}
+.lc-search-results .search-node-result > span {text-align:left}
+.lc-search-results .search-node-result strong {font-size:var(--ui-body,15px);font-weight:600}
+.lc-search-results:not(:hover) button[data-active="true"] {background:var(--teal-soft)}
 .lc-desktop .lc-device {justify-self:end;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;background:none;border:0;cursor:pointer;max-width:100%;overflow:hidden;white-space:nowrap}
 .lc-desktop .lc-device:before {content:"";display:block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--teal);box-shadow:0 0 0 3px var(--teal-soft);margin:4px}
 .lc-desktop .lc-device:hover {color:var(--teal)}

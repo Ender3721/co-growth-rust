@@ -34,6 +34,9 @@ pub(crate) fn attach(db: &Connection, path: &std::path::Path) -> Result<()> {
     CREATE TABLE IF NOT EXISTS local_files.previews(
         file_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
         file_revision TEXT NOT NULL,geometry TEXT NOT NULL
+    );
+    DELETE FROM file_preview_titles WHERE NOT EXISTS(
+        SELECT 1 FROM local_files.documents WHERE id=file_key AND revision=saved_revision
     );",
     )?;
     Ok(())
@@ -62,10 +65,17 @@ impl Preview {
                 .all(|&(a, b, _)| usize::from(a.max(b)) < n)
     }
 }
+fn valid_labels(labels: &[String], n: usize) -> bool {
+    labels.len() == n
+        && labels
+            .iter()
+            .all(|v| v.chars().count() <= 64 && !v.contains(char::is_control))
+}
 const SELECT: &str =
-    "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision,geometry
+    "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision,geometry,labels
     FROM local_files.documents LEFT JOIN file_links ON document=id AND owner=?1
-    LEFT JOIN local_files.previews ON file_id=id AND file_revision=revision";
+    LEFT JOIN local_files.previews ON file_id=id AND file_revision=revision
+    LEFT JOIN file_preview_titles ON viewer=?1 AND file_key=file_id AND saved_revision=revision";
 fn item(row: &Row<'_>) -> rusqlite::Result<Value> {
     let path = PathBuf::from(row.get::<_, String>(1)?);
     let destination: Option<String> = row.get(5)?;
@@ -76,9 +86,17 @@ fn item(row: &Row<'_>) -> rusqlite::Result<Value> {
         .get::<_, Option<String>>(10)?
         .and_then(|raw| serde_json::from_str::<Preview>(&raw).ok())
         .filter(|p| p.valid(count));
+    let labels = row
+        .get::<_, Option<String>>(11)?
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+        .filter(|l| {
+            preview
+                .as_ref()
+                .is_some_and(|p| valid_labels(l, p.nodes.len()))
+        });
     Ok(
         json!({"id":row.get::<_,String>(0)?,"name":path.file_name().unwrap_or_default().to_string_lossy(),
-        "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,
+        "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,"previewTitles":labels,
         "link":destination.map(|space| json!({"space":space,"view":row.get::<_,String>(6).ok(),
             "version":row.get::<_,u64>(7).ok(),"current":synced.as_ref()==Some(&revision)}))}),
     )
@@ -130,6 +148,10 @@ pub(super) async fn forget(
             "DELETE FROM file_links WHERE owner=?1 AND document=?2",
             [&owner, &key],
         )?;
+        tx.execute(
+            "DELETE FROM file_preview_titles WHERE viewer=?1 AND file_key=?2",
+            [&owner, &key],
+        )?;
         tx.execute("DELETE FROM local_files.documents WHERE id=?1", [key])?;
         tx.commit()?;
         Ok(Value::Null)
@@ -143,6 +165,9 @@ pub(super) enum Action {
         title: String,
         nodes: u64,
         preview: Option<Preview>,
+        #[serde(rename = "previewTitles")]
+        preview_titles: Option<Vec<String>>,
+        refresh: Option<String>,
     },
     Copy {
         space: String,
@@ -229,19 +254,34 @@ fn apply(
     let mut receipt = None;
     let link = matches!(action, Action::Link { .. });
     match action {
-        Action::Visit{title:name,nodes,preview}=>{
-            tx.execute("INSERT INTO local_files.documents(id,path,title,nodes,opened,revision) VALUES(?1,?2,?3,?4,?5,?6)
-              ON CONFLICT(path) DO UPDATE SET title=excluded.title,nodes=excluded.nodes,opened=excluded.opened,revision=excluded.revision",
-              params![id(),path,title(&name,"未命名画布"),nodes,now(),revision])?;
-            if let Some(preview) = preview {
-                if !preview.valid(nodes) {
-                    return Err(Error::Invalid);
+        Action::Visit{title:name,nodes,preview,preview_titles,refresh}=>{
+            let name=title(&name,"未命名画布");
+            if let Some(key)=refresh {
+                // An explicit thumbnail refresh must not reopen a forgotten file or
+                // change the order of recent documents.
+                if tx.execute("UPDATE local_files.documents SET title=?3,nodes=?4,revision=?5
+                     WHERE id=?1 AND path=?2",params![key,path,name,nodes,revision])?!=1 {
+                    return Err(Error::Missing);
                 }
+            } else {
+                tx.execute("INSERT INTO local_files.documents(id,path,title,nodes,opened,revision) VALUES(?1,?2,?3,?4,?5,?6)
+                  ON CONFLICT(path) DO UPDATE SET title=excluded.title,nodes=excluded.nodes,opened=excluded.opened,revision=excluded.revision",
+                  params![id(),path,name,nodes,now(),revision])?;
+            }
+            if let Some(preview) = preview {
+                if !preview.valid(nodes) {return Err(Error::Invalid);}
                 tx.execute("INSERT INTO local_files.previews(file_id,file_revision,geometry)
                     SELECT id,revision,?2 FROM local_files.documents WHERE path=?1
                     ON CONFLICT(file_id) DO UPDATE SET file_revision=excluded.file_revision,geometry=excluded.geometry",
                     params![path,serde_json::to_string(&preview)?])?;
-            }
+                if let Some(labels) = preview_titles {
+                    if !valid_labels(&labels,preview.nodes.len()){return Err(Error::Invalid);}
+                    tx.execute("INSERT INTO file_preview_titles(viewer,file_key,saved_revision,labels)
+                        SELECT ?1,id,revision,?3 FROM local_files.documents WHERE path=?2
+                        ON CONFLICT(viewer,file_key) DO UPDATE SET saved_revision=excluded.saved_revision,labels=excluded.labels",
+                        params![owner,path,serde_json::to_string(&labels)?])?;
+                }
+            } else if preview_titles.is_some(){return Err(Error::Invalid);}
         }
         Action::Unlink{view}=>{
             if tx.execute("DELETE FROM file_links WHERE owner=?1 AND document=(SELECT id FROM local_files.documents WHERE path=?2) AND target=?3",
@@ -330,6 +370,72 @@ mod tests {
         );
     }
     #[test]
+    fn title_cache_is_private_bounded_and_follows_only_the_saved_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || {
+            let db = crate::db::open(&dir.path().join("private.db")).unwrap();
+            attach(&db, &dir.path().join("shared.db")).unwrap();
+            db
+        };
+        let mut db = open();
+        let action = |labels: Value, refresh: Value| -> Action {
+            serde_json::from_value(json!({"action":"visit","title":"File","nodes":2,
+               "preview":{"nodes":[[0,0,100,150],[600,300,100,150]],"edges":[[0,1,true]]},
+               "previewTitles":labels,"refresh":refresh}))
+            .unwrap()
+        };
+        let visit = |db: &mut Connection, rev: &str, labels: Value, refresh: Value| {
+            apply(
+                db,
+                Audience::Guest,
+                "guest",
+                "local.cgraph",
+                rev,
+                action(labels, refresh),
+            )
+        };
+        let labels = json!(["first label", "second label"]);
+        let row = visit(&mut db, "v1", labels.clone(), Value::Null).unwrap();
+        let key = row["id"].clone();
+        assert_eq!(row["previewTitles"], labels);
+        drop(db);
+        let mut db = open();
+        let read = |db: &Connection, viewer: &str| db.query_row(SELECT, [viewer], item).unwrap();
+        assert_eq!(read(&db, "guest")["previewTitles"], labels);
+        assert!(read(&db, "another")["previewTitles"].is_null());
+        let raw: String = db
+            .query_row("SELECT geometry FROM local_files.previews", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(!raw.contains("label"));
+        for invalid in [
+            json!(["one"]),
+            json!(["ok", "x".repeat(65)]),
+            json!(["ok", "a\nb"]),
+        ] {
+            assert!(visit(&mut db, "v2", invalid, key.clone()).is_err());
+        }
+        assert_eq!(read(&db, "guest")["previewTitles"], labels);
+        assert!(visit(&mut db, "v2", labels.clone(), json!("forgotten")).is_err());
+        db.execute(
+            "UPDATE local_files.documents SET opened=42,revision='v2'",
+            [],
+        )
+        .unwrap();
+        assert!(read(&db, "guest")["previewTitles"].is_null());
+        assert_eq!(visit(&mut db, "v2", labels, key).unwrap()["opened"], 42);
+        db.execute("DELETE FROM local_files.documents", []).unwrap();
+        drop(db);
+        assert_eq!(
+            open()
+                .query_row("SELECT count(*) FROM file_preview_titles", [], |r| r
+                    .get::<_, u64>(0))
+                .unwrap(),
+            0
+        );
+    }
+    #[test]
     fn opening_is_local_copy_is_independent_and_sync_checks_both_versions() {
         let mut db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
         attach(&db, std::path::Path::new(":memory:")).unwrap();
@@ -350,6 +456,8 @@ mod tests {
             title: "例".into(),
             nodes: 1,
             preview: None,
+            preview_titles: None,
+            refresh: None,
         };
         let link = || Action::Link {
             space: "second".into(),

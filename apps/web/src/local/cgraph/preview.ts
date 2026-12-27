@@ -6,10 +6,13 @@ export type Geometry={
   nodes:[x:number,y:number,width:number,height:number][];
   edges:[source:number,target:number,directed:boolean][];
 };
-export function geometry({detail,graph}:DocumentData):Geometry {
+// Kept separate from the shared device catalogue, in the current local library only.
+export function documentPreview({detail,graph}:DocumentData) {
+  const previewTitles:string[]=[];
   const nodes:Geometry["nodes"]=[],edges:Geometry["edges"]=[];
   const cards=detail.nodes.filter(n=>graph.nodes.has(n.id));
-  if(!cards.length)return {nodes,edges};
+  const result={preview:{nodes,edges},previewTitles};
+  if(!cards.length)return result;
   const left=Math.min(...cards.map(n=>n.x)),top=Math.min(...cards.map(n=>n.y));
   const width=Math.max(1,...cards.map(n=>n.x+(n.width??320)-left));
   const height=Math.max(1,...cards.map(n=>n.y+(n.height??210)-top));
@@ -26,6 +29,8 @@ export function geometry({detail,graph}:DocumentData):Geometry {
       cells.set(cell,nodes.length);
     }
     index.set(n.id,nodes.length);
+    const title=n.title.replace(/[\u0000-\u001f\u007f-\u009f]/g," ").trim();
+    previewTitles.push(Array.from(title).slice(0,64).join(""));
     nodes.push([Math.round(x*scale),Math.round(y*scale),Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale))]);
   }
   const seen=new Set<number>();
@@ -40,5 +45,5 @@ export function geometry({detail,graph}:DocumentData):Geometry {
     edges.push([a,b,e.directed!==false]);
     if(edges.length===512)break;
   }
-  return {nodes,edges};
+  return result;
 }
