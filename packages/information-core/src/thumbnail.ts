@@ -9,11 +9,22 @@ function picture(media:readonly unknown[]|null|undefined) {
   const raw=media?.find((item:any)=>item?.canvasObject?.version===1) as {canvasObject?:any}|undefined;
   const shape=raw?.canvasObject;
   if(!shape||!Array.isArray(shape.points)||!shape.points.length)return;
-  if(shape.kind==="envelope"&&shape.envelope?.memberIds?.length)return null;
-  const {version,kind,color,fill,strokeWidth,colorOpacity,fillOpacity,lineStyle,arrowHead,rotation,viewWidth,viewHeight}=shape;
+  if(shape.kind==="envelope"&&["contour","rectangle"].includes(shape.envelope?.shape)&&
+      Array.isArray(shape.envelope?.memberIds)&&shape.envelope.memberIds.length)return null;
+  if(!["pen","line","arrow","rectangle","ellipse","diamond","triangle","text","envelope"].includes(shape.kind))return;
+  const {kind,viewWidth,viewHeight}=shape;
+  if(!Number.isFinite(viewWidth)||!Number.isFinite(viewHeight)||viewWidth<=0||viewHeight<=0)return;
   const pts=shape.points;
-  const points=pts.length<=48?pts:Array.from({length:48},(_,i)=>pts[Math.round(i*(pts.length-1)/47)]);
-  return {version,kind,color,fill,strokeWidth,fontSize:24,bold:false,italic:false,underline:false,align:"left" as const,layer:0,colorOpacity,fillOpacity,lineStyle,arrowHead,rotation,viewWidth,viewHeight,points};
+  const sample=pts.length<=48?pts:Array.from({length:48},(_,i)=>pts[Math.round(i*(pts.length-1)/47)]);
+  if(!sample.every((p:unknown)=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)))return;
+  const paint=(v:unknown,fallback:string)=>typeof v==="string"&&/^(?:#[0-9a-f]{3,8}|transparent)$/i.test(v)?v:fallback;
+  const number=(v:unknown,n:number)=>typeof v==="number"&&Number.isFinite(v)?v:n;
+  return {version:1 as const,kind,color:paint(shape.color,"#256b5b"),fill:paint(shape.fill,"transparent"),
+    strokeWidth:number(shape.strokeWidth,3),fontSize:24,bold:false,italic:false,underline:false,align:"left" as const,layer:0,
+    colorOpacity:number(shape.colorOpacity,1),fillOpacity:number(shape.fillOpacity,1),
+    lineStyle:["dashed","dotted"].includes(shape.lineStyle)?shape.lineStyle:"solid",
+    arrowHead:["filled","double","none"].includes(shape.arrowHead)?shape.arrowHead:"open",
+    rotation:number(shape.rotation,0),viewWidth,viewHeight,points:sample};
 }
 
 export function graphThumbnail<T extends string>(input:readonly Item<T>[],links:readonly Link[]) {
@@ -31,7 +42,9 @@ export function graphThumbnail<T extends string>(input:readonly Item<T>[],links:
   const scale=4096/Math.max(width,height);
   const index=new Map<string,number>(),cells=new Map<number,number>();
   const dense=cards.length>200;
-  if(dense)cards.sort((a,b)=>a.x-b.x||a.y-b.y||a.width-b.width||a.height-b.height);
+  // Files, SQLite and MySQL enumerate positions differently. Pick
+  // representatives and lanes by geometry, independent of storage keys.
+  cards.sort((a,b)=>a.x-b.x||a.y-b.y||a.width-b.width||a.height-b.height);
   for(const n of cards){
     const x=n.x-left,y=n.y-top,w=n.width,h=n.height;
     if(dense){
@@ -45,16 +58,21 @@ export function graphThumbnail<T extends string>(input:readonly Item<T>[],links:
     preview_nodes.push({...n,title,x:Math.round(x*scale),y:Math.round(y*scale),
       width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))});
   }
-  const seen=new Set<number>();
+  const candidates:[number,number,boolean][]=[];
   for(const e of links){
     const a=index.get(e.source),b=index.get(e.target);
     if(a===undefined||b===undefined||a===b&&e.source!==e.target)continue;
+    candidates.push([a,b,e.directed!==false]);
+  }
+  if(dense||candidates.length>512)candidates.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||Number(b[2])-Number(a[2]));
+  const seen=new Set<number>();
+  for(const [a,b,directed] of candidates){
     if(dense){
       const key=a*200+b;
       if(seen.has(key))continue;
       seen.add(key);
     }
-    preview_edges.push({source:preview_nodes[a].id,target:preview_nodes[b].id,directed:e.directed!==false});
+    preview_edges.push({source:preview_nodes[a].id,target:preview_nodes[b].id,directed});
     if(preview_edges.length===512)break;
   }
   return result;

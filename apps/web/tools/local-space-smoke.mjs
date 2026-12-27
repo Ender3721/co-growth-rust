@@ -1,3 +1,4 @@
+import {randomUUID} from "node:crypto";
 import {chromium} from "playwright";
 import {strToU8,zipSync,unzipSync} from "fflate";
 import {spawn} from "node:child_process";
@@ -102,6 +103,10 @@ async function check(signedIn){
       assert(!/本地内容|丢弃/.test(await thumbnail.innerHTML()));
     };
     await checkStructure();
+    const titleInList=page.locator(".cg-reopen .canvas-project-copy");
+    assert.equal(await titleInList.locator("h3").innerText(),"本地画布");
+    assert((await titleInList.innerText()).includes(name));
+    assert.match(await titleInList.locator("p").innerText(),/^2 个节点/);
     await page.getByRole("button",{name:"新建 .cgraph",exact:true}).waitFor();
     // Inspect what would be offered to the native Save As dialog, then cancel.
     let blank;
@@ -142,7 +147,46 @@ async function check(signedIn){
     const cards=page.locator(".lc-projects[data-kind=canvas] .canvas-project-card",{hasText:"本地画布"});
     await cards.first().waitFor();assert.equal(await cards.count(),2);
     assert.equal(await cards.filter({hasText:"同步后的内容"}).count(),1);
-    await workspace.selectOption("local-files");await click("打开 "+name);
+    if(!signedIn){
+      const api=async(path,body)=>{
+        const token=await page.evaluate(()=>sessionStorage.getItem("cg.session"));
+        const response=await fetch(new URL(target).origin+"/api"+path,{
+          method:body?"POST":"GET",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
+          body:body?JSON.stringify(body):undefined});
+        assert(response.ok,path+" "+response.status);return response.json();
+      };
+      const readPreview=box=>box.locator(".canvas-project-preview").evaluate(el=>({
+        size:[el.clientWidth,el.clientHeight],
+        titles:[...el.querySelectorAll(".canvas-preview-title-face")].map(n=>[n.title,n.style.cssText]).sort(),
+        lines:[...el.querySelectorAll(".cg-structure-links line")].map(n=>
+          ["x1","x2","y1","y2"].map(attr=>n.getAttribute(attr)).concat(!!n.getAttribute("marker-end"))),
+      }));
+      const panel=cards.filter({hasText:"同步后的内容"});
+      const preview=await readPreview(panel);
+      assert.equal(preview.titles.length,2);assert.equal(preview.lines.length,1);
+      await shot("preview");
+      const {link}=(await api("/cgraph/recent"))[0];
+      const {canvas,nodes,edges,document}=await api("/cgraph/spaces/personal/"+link.view);
+      assert.equal(canvas.version,link.version);
+      assert(document.parts.length>=2);
+      const end=nodes.find(n=>n.title==="终点");end.content="空间更新的正文";
+      await api("/spaces/personal/commands/"+randomUUID(),{action:"save",view:link.view,version:canvas.version,
+        draft:{title:canvas.title,nodes,edges}});
+      await workspace.selectOption("local-files");
+      await thumbnail.waitFor();
+      assert.deepEqual(await readPreview(page.locator(".cg-reopen")),preview);
+      await click("打开 "+name);
+      await click("复制或同步");
+      await page.getByRole("button",{name:"从空间更新文件"}).waitFor();
+      await shot("write-back");
+      await click("从空间更新文件");
+      await page.getByRole("dialog").waitFor({state:"detached"});
+      await title.waitFor();
+      assert.match(Buffer.from(unzipSync(await readFile(file))["graph.txt"]).toString("utf8"),/空间更新的正文/);
+      assert.equal((await api("/cgraph/recent"))[0].link.modified,false);
+    }else{
+      await workspace.selectOption("local-files");await click("打开 "+name);
+    }
     await click("复制或同步");await click("停止同步");await status("已停止同步");
     await page.keyboard.press("Escape");
     const windowClose=async()=>assert.equal(await page.evaluate(()=>window.__coGrowthClose?.()),"cancel");

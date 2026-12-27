@@ -107,6 +107,7 @@ fn item(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
         json!({"id":row.get::<_,String>(0)?,"name":path.file_name().unwrap_or_default().to_string_lossy(),
         "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,"previewTitles":labels,"previewDrawings":private.as_ref().and_then(|v|v.get("drawings")),
+        "previewCurrent":private.as_ref().and_then(|v|v.get("version")).is_some_and(|v|v==2),
         "link":destination.map(|space| json!({"space":space,"view":row.get::<_,String>(6).ok(),
             "version":version,"current":synced.as_ref()==Some(&revision),"modified":modified}))}),
     )
@@ -264,8 +265,26 @@ fn apply(
     owner: &str,
     path: &str,
     revision: &str,
-    action: Action,
+    mut action: Action,
 ) -> Result<Value> {
+    if let Action::Copy {
+        draft,
+        document: Some(doc),
+        ..
+    }
+    | Action::Link {
+        draft,
+        document: Some(doc),
+        ..
+    }
+    | Action::Push {
+        draft,
+        document: Some(doc),
+        ..
+    } = &mut action
+    {
+        doc.restore(&mut draft.nodes)?;
+    }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     Store::authorized(&tx, "personal")?
         .for_session(audience)
@@ -316,8 +335,8 @@ fn apply(
                         if drawings.len()!=labels.len()||drawings.iter().any(|d|!d.is_null() &&
                             (d["version"]!=1 || !d["points"].as_array().is_some_and(|pts|pts.len()<=48)
                              || d.to_string().len()>8192)){return Err(Error::Invalid);}
-                        json!({"titles":labels,"drawings":drawings})
-                    }else{json!(labels)};
+                        json!({"version":2,"titles":labels,"drawings":drawings})
+                    }else{json!({"version":2,"titles":labels})};
                     tx.execute("INSERT INTO file_preview_titles(viewer,file_key,saved_revision,labels)
                         SELECT ?1,id,revision,?3 FROM local_files.documents WHERE path=?2
                         ON CONFLICT(viewer,file_key) DO UPDATE SET saved_revision=excluded.saved_revision,labels=excluded.labels",
@@ -360,8 +379,17 @@ fn apply(
             let (space,target,expected)=existing.ok_or(Error::Missing)?;
             if target!=view || expected!=version{return Err(Error::Conflict);}
             let store=Store::authorized(&tx,&space)?.for_session(audience).require("canvas.library")?;
-            let result=store.save(&view,version,draft)?;
-            if let Some(doc)=document{store.set_document(&view,doc,false)?;}
+            let mut result=store.save(&view,version,draft)?;
+            if let Some(doc)=document{
+                // A file-only change (e.g. an attachment or run settings)
+                // must also enter the offline queue even if every card and
+                // position is unchanged.
+                if result["version"].as_u64()==Some(version)&&!store.document_matches(&view,Some(&doc))?{
+                    store.bump(&view)?;
+                    result["version"]=json!(version+1);
+                }
+                store.set_document(&view,doc,false)?;
+            }
             if tx.execute("UPDATE file_links SET version=?3,synced=?4 WHERE owner=?1 AND document=(SELECT id FROM local_files.documents WHERE path=?2 AND revision=?4)",
               params![owner,path,result["version"].as_u64().ok_or(Error::Invalid)?,revision])?!=1{return Err(Error::Conflict);}
             receipt=Some(result);

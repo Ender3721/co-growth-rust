@@ -110,7 +110,7 @@ impl Store<'_> {
         item["count"] = json!(cards.len());
         item["lines"] = json!(edges.len());
         let dense = cards.len() > 200;
-        if dense {
+        {
             cards.sort_by(|a, b| {
                 a.x.total_cmp(&b.x)
                     .then(a.y.total_cmp(&b.y))
@@ -164,8 +164,12 @@ impl Store<'_> {
             }
             nodes.push(n);
         }
-        let mut lines = Vec::new();
-        let mut seen = HashSet::new();
+        let rank: HashMap<_, _> = nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n["id"].as_str().unwrap_or_default(), i))
+            .collect();
+        let mut ordered = Vec::with_capacity(edges.len());
         for edge in edges {
             let (Some(a), Some(b)) = (
                 index.get(edge.source.as_str()),
@@ -173,10 +177,23 @@ impl Store<'_> {
             ) else {
                 continue;
             };
-            if a == b && edge.source != edge.target || dense && !seen.insert((a, b)) {
+            if a == b && edge.source != edge.target {
                 continue;
             }
-            lines.push(json!({"source":a,"target":b,"directed":edge.directed}));
+            ordered.push((rank[a], rank[b], !edge.directed));
+        }
+        if dense || ordered.len() > 512 {
+            ordered.sort_unstable();
+        }
+        let mut lines = Vec::new();
+        let mut seen = HashSet::new();
+        for (a, b, undirected) in ordered {
+            if dense && !seen.insert((a, b)) {
+                continue;
+            }
+            lines.push(
+                json!({"source":nodes[a]["id"],"target":nodes[b]["id"],"directed":!undirected}),
+            );
             if lines.len() == 512 {
                 break;
             }

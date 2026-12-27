@@ -25,10 +25,11 @@ async function attachments(header:Fields,files:Map<string,Uint8Array>){
   }
   return items;
 }
+const mediaType=(mime:string)=>/^[\w.+-]+\/[\w.+-]+$/.test(mime)?mime:"application/octet-stream";
 function dataURL(asset:Attachment){
   let raw="";
   for(let i=0;i<asset.body.length;i+=24576)raw+=String.fromCharCode(...asset.body.subarray(i,i+24576));
-  const mime=/^[\w.+-]+\/[\w.+-]+$/.test(asset.mime)?asset.mime:"application/octet-stream";
+  const mime=mediaType(asset.mime);
   return "data:"+mime+";base64,"+btoa(raw);
 }
 // Only generated file and outline IDs need a stable projection for repeated
@@ -166,7 +167,20 @@ export async function readDocument(data:Uint8Array,name?:string):Promise<Documen
     const inset=list(style.padding);
     if(inset.length===4&&inset.every(v=>v===inset[0])&&Number.isFinite(inset[0]))binding.padding=inset[0];
     const strokeWidth=typeof style.strokeWidth==="number"?Math.min(12,Math.max(1,style.strokeWidth)):1.6;
-    node.media=objectMedia(node,{...objectOf(node)!,strokeWidth,color:/^#[a-f\d]{6}$/i.test(color)?color:"#318573"});
+    // The outline is derived from its members. Its style, stacking order and
+    // lock are user choices, independent of the generated polygon.
+    const saved=rec(style.canvasStyle);
+    const appearance={...objectOf(node)!,strokeWidth,color:/^#[a-f\d]{6}$/i.test(color)?color:"#318573"};
+    if(typeof saved.fill==="string"&&/^(?:transparent|#[a-f\d]{3,8})$/i.test(saved.fill))appearance.fill=saved.fill;
+    if(typeof saved.layer==="number"&&Number.isFinite(saved.layer))appearance.layer=saved.layer;
+    if(typeof saved.groupId==="string")appearance.groupId=saved.groupId;
+    for(const key of ["fillOpacity","colorOpacity"] as const){
+      const v=saved[key];
+      if(typeof v==="number"&&v>=0&&v<=1)appearance[key]=v;
+    }
+    if(saved.lineStyle==="solid"||saved.lineStyle==="dashed"||saved.lineStyle==="dotted")appearance.lineStyle=saved.lineStyle;
+    node.locked=saved.locked===true;
+    node.media=objectMedia(node,appearance);
     envelopes.set(node.id,g.id);detail.nodes.unshift(node);
   }
   return {detail,graph,layout,files,attachments:assets,envelopes};
@@ -196,18 +210,24 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
     }
   }
   const files=new Map(doc.files);
-  const known=new Map(doc.attachments.map(a=>[str(rec(header["附件."+a.id]).sha256),a.id]));
+  const known=new Map<string,string>(),byHash=new Map<string,string>();
+  for(const {id,mime} of doc.attachments){
+    const fields=rec(header["附件."+id]),hash=str(fields.sha256).toLowerCase();
+    known.set(mediaType(mime)+"|"+hash,id);
+    byHash.set(hash,str(fields.path));
+  }
   async function storeMedia(m:CanvasMedia,linked:Set<string>){
     const match=/^data:([\w.+-]+\/[\w.+-]+);base64,/i.exec(m.url);
     if(!match)return m;
     const body=Uint8Array.from(atob(m.url.slice(match[0].length)),c=>c.charCodeAt(0));
     const sha256=await digest(body);
-    let id=known.get(sha256);
+    const key=match[1]+"|"+sha256;
+    let id=known.get(key);
     if(!id){
       id="m"+crypto.randomUUID().replace(/-/g,"");
       const ext=/\.[a-z0-9]{1,10}$/i.exec(m.fileName||m.title)?.[0]??"";
-      const path="media/"+id+ext;
-      files.set(path,body);known.set(sha256,id);
+      const path=byHash.get(sha256)??"media/"+id+ext;
+      files.set(path,body);known.set(key,id);byHash.set(sha256,path);
       header["附件."+id]={name:m.fileName||m.title,mime:match[1],path,bytes:body.length,sha256,description:m.title};
     }
     linked.add(id);
@@ -265,13 +285,26 @@ export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=f
     const nested=new Set(kept.flatMap(m=>draft.nodes.flatMap(node=>envelopes.get(node.id)===m.slice(1)?envelopeBinding(objectOf(node))?.memberIds??[]:[])));
     const members=[...live.filter(k=>!nested.has(k)).map(k=>"@"+k),...kept];
     graph.groups.set(id,{id,title:n.title,fields:{...prior?.fields,成员:members}});
-    const {color,strokeWidth}=objectOf(n)!;
-    frames.set(id,{...rec(rec(doc.layout.groups)[id]),shape:binding.shape,color,strokeWidth,...(binding.padding!=null&&{padding:Array(4).fill(binding.padding)})});
+    const {color,strokeWidth,layer,groupId,fill,fillOpacity,colorOpacity,lineStyle}=objectOf(n)!;
+    const prev=rec(rec(doc.layout.groups)[id]);
+    const canvasStyle={...rec(prev.canvasStyle),layer,groupId,fill,fillOpacity,colorOpacity,lineStyle,locked:n.locked};
+    frames.set(id,{...prev,shape:binding.shape,color,strokeWidth,canvasStyle,...(binding.padding!=null&&{padding:Array(4).fill(binding.padding)})});
   }
   for(const key of Object.keys(header))if(key.startsWith("附件."))
     header[key]={...rec(header[key]),refs:reverse.get(key.slice(3))??[]};
-  const layout={...doc.layout,nodes:entries(shapes),edges:entries(paths),groups:entries(frames)};
-  files.set("graph.txt",utf8(graphText(graph)));files.set("layout.json",utf8(JSON.stringify(layout,null,2)));
+  // Coordinates on disk are relative to the centre. Keep the offset on
+  // the saved representation only, so repeated saves in the same editor
+  // never accumulate it.
+  const [ox,oy]=pair(doc.layout.canvasOrigin)?doc.layout.canvasOrigin:[0,0];
+  const layout={...doc.layout,canvasOrigin:[ox+cx,oy+cy],nodes:entries(shapes),edges:entries(paths),groups:entries(frames)};
+  // Comments are legal outside JSON fields. Keep them when regenerating a
+  // changed document, including files written by a different editor.
+  const source=doc.files.get("graph.txt");
+  const comments=source?text(source).split(/\r?\n/).filter(line=>line.trimStart().startsWith("#")):[];
+  const written=graphText(graph);
+  const first=written.indexOf("\n")+1;
+  files.set("graph.txt",utf8(comments.length?written.slice(0,first)+comments.join("\n")+"\n"+written.slice(first):written));
+  files.set("layout.json",utf8(JSON.stringify(layout,null,2)));
   const bytes=pack(files);
   const verified=await readDocument(bytes);
   requireValue(JSON.stringify(verified.graph.header[flowKey])===JSON.stringify(header[flowKey]),t("运行设置保存校验不一致。"));

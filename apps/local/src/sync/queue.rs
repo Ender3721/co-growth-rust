@@ -134,11 +134,16 @@ pub fn stage(db: &Connection, kind: String, local: String) -> Result<Delivery> {
                     body["source"] = source;
                 }
             }
-            if let Some(parts) = s.document_parts(&local, true)? {
-                body["document"] = json!(parts);
-            }
             if let Some(stamp) = body["base"].as_str().map(str::to_owned) {
                 super::media::reuse(db, &local, &stamp, &mut body)?;
+            }
+            if let Some(mut parts) = s.document_parts(&local, true)? {
+                parts.compact(
+                    body["draft"]["nodes"]
+                        .as_array_mut()
+                        .ok_or(Error::Invalid)?,
+                );
+                body["document"] = json!(parts);
             }
             let positions = super::placements::describe(s, &local)?;
             if positions.as_array().is_some_and(|v| !v.is_empty()) {

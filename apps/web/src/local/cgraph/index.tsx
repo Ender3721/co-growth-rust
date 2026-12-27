@@ -10,8 +10,8 @@ import {runtimeRepo} from "../runtime";
 import {useAccount,type AccountControls} from "../useAccount";
 import {localLibrary,failure,type Catalog} from "../repository";
 import {fromSpace,toSpace} from "./exchange";
-import {base64} from "./parts";
-import {reopen,transferDraft,spaceSnapshot,visit,updateFile,type Entry} from "./space";
+import {base64,joinDocument} from "./parts";
+import {recent,reopen,transferDraft,spaceSnapshot,visit,updateFile,type Entry} from "./space";
 import {ArrowLeft,ArrowLeftRight,HardDrive,Settings2,Workflow,BookOpen} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
@@ -156,7 +156,7 @@ function FileWindows({exit,children}:{exit:()=>Promise<boolean>;children:ReactNo
   },[exit]);
   return <>{children}</>;
 }
-export function FileMenu({access,allowExport,space,version}:{space:string;version?:number;access:CanvasAccess|null;allowExport:boolean}){
+export function FileMenu({access,allowExport,space,version,attachments}:{space:string;attachments?:boolean;version?:number;access:CanvasAccess|null;allowExport:boolean}){
   useUiLanguage();
   const files=useGraphFiles(),menu=useRef<HTMLDetailsElement>(null),picker=useRef<HTMLInputElement>(null);
   const [note,tell]=useState(""),[placing,preview]=useState<{name:string;data:DocumentData;target:CanvasAccess}>();
@@ -181,6 +181,17 @@ export function FileMenu({access,allowExport,space,version}:{space:string;versio
     return ()=>{document.removeEventListener("pointerdown",outside,true);
       window.removeEventListener("dragover",over,true);window.removeEventListener("drop",drop,true);};
   });
+  const [originals,inspect]=useState<DocumentData["attachments"]>();
+  async function openAttachments(){
+    hide();
+    if(!access||working)return;
+    wait(true);tell("");
+    try{
+      const target=await spaceSnapshot(space,access.canvasId);
+      if(!target.document||target.version!==version)throw Error(t("画布已有更新，请载入后再导出。"));
+      inspect((await joinDocument(target.document)).doc.attachments);
+    }catch(e){tell(errorText(e));}finally{wait(false);}
+  }
   async function exportCopy(format:GraphFormat){
     hide();if(!access?.document||working)return;
     wait(true);tell("");
@@ -204,6 +215,7 @@ export function FileMenu({access,allowExport,space,version}:{space:string;versio
       <section>
         <button onClick={()=>{hide();files.open();}}><FolderOpen/>{t("打开图文档")}</button>
         <button disabled={!access||working} onClick={()=>{hide();picker.current?.click();}}><FileInput/>{t("置入当前画布")}</button>
+        {attachments&&<button disabled={!access||working} onClick={()=>void openAttachments()}><Paperclip/>{t("文档附件")}</button>}
         <button disabled={!access||working} onClick={()=>void exportCopy("cgraphx")}><SaveAll/>{t("画布另存为 .cgraphx")}</button>
         <button disabled={!access||working} onClick={()=>void exportCopy("cgraph")}><SaveAll/>{t("画布另存为 .cgraph")}</button>
         {allowExport&&<button disabled={!access?.openExport||working} onClick={()=>{hide();access?.openExport?.();}}><Download/>{t("导出为其他格式")}</button>}
@@ -213,6 +225,7 @@ export function FileMenu({access,allowExport,space,version}:{space:string;versio
     <input hidden type="file" ref={picker} aria-label={t("选择要置入的图文档")} accept=".cgraph,.cgraphx" onChange={e=>{
       const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)void place(f);
     }}/>
+    {originals&&<AttachmentList attachments={originals} close={()=>inspect(undefined)}/>}
     {placing&&<Prompt title={t("置入当前画布")} cancel={()=>preview(undefined)}>
       <strong>{placing.name}</strong>
       <p>{t("{0} 张卡片 · {1} 条关系 · {2} 个包络",placing.data.graph.nodes.size,placing.data.graph.edges.size,placing.data.graph.groups.size)}</p>
@@ -376,18 +389,25 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       if(!current||current.dirty||current.saving||pendingPlan.current)throw Error(t("请先保存本地修改。"));
       const result=await updateFile(opened.ref,{action:"pull",view:linked.view,version:target.version,data:base64(bytes)});
       const next=await loadFile(opened.ref);
-      reload({...next,entry:await visit(next.ref,next.doc).catch(()=>result),viewport:access.current?.viewport()});
+      // Saving a file recenters its layout. Fit the new scene so the old
+      // viewport cannot leave the updated cards off screen.
+      reload({...next,entry:await visit(next.ref,next.doc).catch(()=>result)});
     }catch(e){report(t(failure(e)));}finally{workingOn(false);}
   }
-  async function inspectLink(){
-    report("");showTransfer(true);
-    if(!linked)return;
-    try{
-      const rows=await import("./space").then(m=>m.recent(new AbortController().signal));
+  useEffect(()=>{
+    if(!transfer||!linked)return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    void recent(signal).then(rows=>{
+      if(signal.aborted||opened.entry!==entry)return;
       const latest=rows.find(r=>r.id===entry?.id);
-      if(latest&&latest.link?.view===linked.view)remember(latest);
-    }catch(e){report(t(failure(e)));}
-  }
+      if(latest&&latest.link?.view===linked.view&&
+        (latest.link.modified!==linked.modified||latest.link.current!==linked.current||latest.link.version!==linked.version)){
+        opened.entry=latest;record(latest);
+      }
+    }).catch(e=>{if(!signal.aborted)report(t(failure(e)));});
+    return ()=>controller.abort();
+  },[transfer,opened,entry,linked]);
   const answer=useRef<((v:boolean)=>void)|null>(null);
   const asCopy=useRef<boolean|CopyOptions>(false),version=useRef(doc.detail.canvas.version);
   const writingFile=useRef(false),saveAgain=useRef(false);
@@ -501,7 +521,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
             </div>
             {runnable&&<button className="cg-run-setup" disabled={saving} aria-label={t("节点与连线")} title={t("节点与连线")} onClick={()=>openFlow()} aria-haspopup="dialog"><Settings2 size={16}/></button>}
           </div>}
-          <button disabled={saving||!entry} onClick={()=>void inspectLink()} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
+          <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
           <LanguageButton source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
           <SaveCopy source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
@@ -567,12 +587,16 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       <footer><button onClick={()=>finish(false)}>{t("取消")}</button><button onClick={()=>finish(true)}>{t("放弃修改")}</button>
         <button className="cg-primary" disabled={saving} onClick={async()=>finish(await persist()&&!access.current?.document?.().dirty)}>{t("保存并关闭")}</button></footer>
     </Prompt>}
-    {assets&&<Prompt title={t("文档附件")} cancel={()=>inspect(false)}>
-      {doc.attachments.map(a=><article key={a.id}><strong>{a.name}</strong><p>{a.description}</p>
+    {assets&&<AttachmentList attachments={doc.attachments} close={()=>inspect(false)}/>}
+  </WorkbenchFrame>;
+}
+
+function AttachmentList({attachments,close}:{attachments:DocumentData["attachments"];close:()=>void}){
+  return <Prompt title={t("文档附件")} cancel={close}>
+      {attachments.map(a=><article key={a.id}><strong>{a.name}</strong><p>{a.description}</p>
         <button onClick={()=>{
           const url=URL.createObjectURL(new Blob([new Uint8Array(a.body)],{type:"application/octet-stream"}));
           const link=document.createElement("a");link.href=url;link.download=a.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
         }}>{t("保存附件副本")}</button></article>)}
-    </Prompt>}
-  </WorkbenchFrame>;
+    </Prompt>;
 }

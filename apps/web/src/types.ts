@@ -261,7 +261,7 @@ export type { CanvasEdge } from "@co-growth/contracts/graph";
 
 export type CanvasDetail = {
   cache_revision?: string;
-  canvas: { objectId?:string; agent_bound?: boolean; id: string; title: string; kernel_type?: "unified"; display_category?: import("./canvasCategory").CanvasDisplayCategory; canvas_type: CanvasSummary["canvas_type"]; version: number; created_at?: string; updated_at?: string };
+  canvas: { file_attachments?:boolean; objectId?:string; agent_bound?: boolean; id: string; title: string; kernel_type?: "unified"; display_category?: import("./canvasCategory").CanvasDisplayCategory; canvas_type: CanvasSummary["canvas_type"]; version: number; created_at?: string; updated_at?: string };
   nodes: CanvasNode[];
   edges: CanvasEdge[];
 };

@@ -26,7 +26,7 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
   const term=query.trim().toLowerCase();
   const visible=items?.filter(f=>!term||(f.title+" "+f.name).toLowerCase().includes(term)||
     f.previewTitles?.some(title=>title.toLowerCase().includes(term)));
-  const missing=items?.filter(f=>f.nodes>0&&!f.previewTitles);
+  const missing=items?.filter(f=>f.nodes>0&&(!f.previewTitles||f.previewCurrent===false));
   async function updatePreviews(){
     if(building||!missing?.length)return;
     const controller=new AbortController();
@@ -85,15 +85,19 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
       {visible.map(f=><article className="canvas-project-card" key={f.id}>
         <button className="canvas-project-open cg-reopen" disabled={building} onClick={()=>files.reopen(f.id,term)} aria-label={t("打开 {0}",f.name)}>
           <FilePreview file={f}/>
-          <span className="cg-file-info">
-          <strong title={f.name}>{f.name}</strong>
-          <small>{f.title} · {f.nodes===1?t("1 张卡片"):t("{0} 张卡片",f.nodes)}</small>
-          <span className="cg-file-owner"><HardDrive size={14}/>{t("本地")}</span>
-          <small>{new Date(f.opened).toLocaleString(intlLocale())}</small>
-          {f.link&&<span className="cg-bound"><RefreshCw size={13}/>{f.link.modified?t("空间有更新"):f.link.current?t("已同步到空间"):t("待同步")}</span>}
+          <div className="canvas-project-copy cg-file-info">
+            <span title={f.name}>{t("本地")} · {f.name}</span>
+            <h3 title={f.title||f.name}>{f.title||f.name}</h3>
+            <p>{t("{0} 个节点",f.nodes)} · <time title={new Date(f.opened).toLocaleString(intlLocale())}>
+              {t("上次打开 {0}",new Date(f.opened).toLocaleDateString(intlLocale(),{month:"long",day:"numeric"}))}
+            </time></p>
+          </div>
+          <span className="canvas-open-hint">
+            {f.link?<><RefreshCw size={15}/>{f.link.modified?t("空间有更新"):f.link.current?t("已同步到空间"):t("待同步")}</>:
+              <><HardDrive size={15}/>{t("打开图文档")}</>}
           </span>
         </button>
-        <button className="cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} disabled={building} onClick={()=>void remove(f)}><X size={16}/></button>
+        <button className="canvas-project-action cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} disabled={building} onClick={()=>void remove(f)}><X size={16}/></button>
       </article>)}
     </div>}
     {visible?.length===0&&<p className="lc-project-empty">{items?.length?t("没有匹配的本地文件"):t("打开过的 .cgraph 和 .cgraphx 文件会显示在这里。")}</p>}

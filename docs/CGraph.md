@@ -2,7 +2,14 @@
 
 [简体中文](CGraph.zh-CN.md) · [English sample](../examples/rain-garden.en.cgraph) · [Chinese sample](../examples/rain-garden.zh-CN.cgraph) · [Export to other tools](Graph-export.md#export-from-a-canvas)
 
-A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold several connected components and isolated cards. Opening a file requires no account and does not import it into a workspace. **Copy** creates an independent canvas. **Sync** updates a linked canvas when you save the file and pauses if the target has changed.
+A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold several connected components and isolated cards. Opening a file requires no account and does not import it into a workspace.
+
+## Edit a file across devices
+
+- On the desktop, open **Copy or sync**. Copy creates a separate canvas. Set up sync links a new canvas to this file. Saving the file updates the linked canvas. After a workspace edit, choose **Update file from workspace** in the same panel. If both changed, save a separate workspace copy to keep both versions.
+- Once your personal workspace has synced to an authorized device, edit offline and reconnect to sync. On the web, choose **Import graph file** in your personal workspace, edit the cloud canvas directly and download it from the canvas list. Use **Document attachments** in the editor to save an individual attachment.
+- Both workspaces use the same thumbnail rules. Open older files again or refresh missing thumbnails. Opening a file alone never uploads it. Its path stays on the device.
+- Copying, linking or importing an entire graph carries the layout, relationship descriptions, attachments, live graph settings and extensions. Re-exporting an unchanged graph preserves each archive entry's contents. ZIP compression and timestamps may differ. After edits, standalone comments move to the top of the graph text. Review all entries before uploading.
 
 ## Run a live graph
 
@@ -45,7 +52,7 @@ CoGrowth.Flow = {"version":1,"nodes":[{"id":"A","op":"input"},{"id":"B","op":"un
 
 The local runner uses built-in Rust operations on the required text only. It never loads executable code from a document. Limits are 64 nodes, 256 connections, 64 KB of total input and 32 rounds. Ordinary data connections must be acyclic. A value over 4,096 items or an excessive trace stops execution. Results are marked partial if rounds run out. Disable **Live graph** to keep editing documents without the runner.
 
-Saving as `.cgraph` keeps the plan dormant. Convert back to `.cgraphx` to run it. Placing, copying or syncing a canvas transfers only canvas content. Run history stays out of the file. Unrecognized plans are preserved when editing the document.
+Saving as `.cgraph` keeps the plan dormant. Convert back to `.cgraphx` to run it. Placing a copy in an existing canvas transfers only canvas content. Whole-file imports and sync preserve the plan without running it. Run history stays out of the file. Unrecognized plans are preserved when editing the document.
 
 ## Multiple relationships between the same two cards
 

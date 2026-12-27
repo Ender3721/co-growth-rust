@@ -1,3 +1,4 @@
+import {wireDraft} from "./parts";
 import {api,post} from "../../api";
 import type {CanvasDraft} from "../../types";
 import type {DocumentArchive} from "@co-growth/contracts/graph";
@@ -7,7 +8,7 @@ import type {DocumentData} from "./document";
 import {documentPreview,type Geometry} from "./preview";
 
 export const LOCAL_FILES="local-files";
-export type Entry={id:string;name:string;title:string;opened:number;nodes:number;preview?:Geometry|null;previewTitles?:string[]|null;
+export type Entry={id:string;name:string;title:string;opened:number;nodes:number;preview?:Geometry|null;previewTitles?:string[]|null;previewCurrent?:boolean;
   previewDrawings?:(import("../../canvasObjects").CanvasObject|null)[]|null;
   receipt?:{revision?:string};
   link?:{space:string;view:string;version:number;current:boolean;modified:boolean}|null};
@@ -37,8 +38,8 @@ export async function spaceSnapshot(space:string,view:string){
   return {draft:{title:detail.canvas.title,nodes:detail.nodes,edges:detail.edges},document:detail.document,version:detail.canvas.version};
 }
 export async function transferDraft(doc:DocumentData,link?:Entry["link"]){
-  if(!link)return toSpace(doc);
+  if(!link)return wireDraft(await toSpace(doc));
   const target=await spaceSnapshot(link.space,link.view);
   if(target.version!==link.version)throw Error("目标画布已有修改，请先核对两个版本。");
-  return toSpace(doc,target.document??null,target.draft);
+  return wireDraft(await toSpace(doc,target.document??null,target.draft));
 }

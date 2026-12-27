@@ -197,9 +197,15 @@ async fn catalog_exposes_synced_days_only_to_the_active_personal_profile() {
 }
 async fn detail(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| {
-        Store::authorized(db, &space)?
+        let mut detail=Store::authorized(db, &space)?
             .require("canvas.library")?
-            .detail(&v)
+            .detail(&v)?;
+        let attached:bool=db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM graph_documents d,json_each(d.manifest,'$.parts') part
+            WHERE d.space=?1 AND d.view=?2 AND json_extract(part.value,'$.name') LIKE 'media/%')",
+            [&space,&v],|row|row.get(0))?;
+        if attached {detail["canvas"]["file_attachments"]=serde_json::json!(true);}
+        Ok(detail)
     })
     .await
 }

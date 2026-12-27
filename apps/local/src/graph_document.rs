@@ -6,16 +6,23 @@ use crate::{
     model::{Error, Result},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
+use flate2::read::DeflateDecoder;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet},
+    io::Read,
+};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Archive {
     version: u8,
     parts: Vec<Part>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    embedded: Vec<(usize, usize, String)>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +30,8 @@ struct Part {
     name: String,
     hash: String,
     bytes: u32,
+    #[serde(rename = "urlHash", skip_serializing_if = "Option::is_none")]
+    url_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data: Option<String>,
 }
@@ -39,7 +48,10 @@ impl Archive {
         let mut names = HashSet::new();
         let mut total = 0usize;
         for (i, p) in self.parts.iter().enumerate() {
-            if p.hash.len() != 64
+            if p.url_hash
+                .as_ref()
+                .is_some_and(|h| h.len() != 64 || !h.bytes().all(|b| b.is_ascii_hexdigit()))
+                || p.hash.len() != 64
                 || !p.hash.bytes().all(|b| b.is_ascii_hexdigit())
                 || p.name.len() > 512
                 || !names.insert(p.name.to_lowercase())
@@ -68,11 +80,125 @@ impl Archive {
         Ok(())
     }
     fn index(&self) -> Result<String> {
-        let mut clean = self.clone();
-        for p in &mut clean.parts {
-            p.data = None;
-        }
+        // Never copy base64 payloads to make a comparison or persist a manifest.
+        let clean = Self {
+            version: self.version,
+            embedded: Vec::new(),
+            parts: self
+                .parts
+                .iter()
+                .map(|p| Part {
+                    name: p.name.clone(),
+                    hash: p.hash.clone(),
+                    bytes: p.bytes,
+                    url_hash: p.url_hash.clone(),
+                    data: None,
+                })
+                .collect(),
+        };
         Ok(serde_json::to_string(&clean)?)
+    }
+    fn inline_parts(&self) -> HashMap<&str, &Part> {
+        self.parts
+            .iter()
+            .filter(|p| p.data.is_some() && p.name.starts_with("media/"))
+            .filter_map(|p| p.url_hash.as_deref().map(|k| (k, p)))
+            .collect()
+    }
+    /// Only use bytes present on this very wire message. Never look up
+    /// another document's part or a path supplied by an attachment.
+    pub fn compact(&mut self, nodes: &mut [Value]) {
+        let mut refs = Vec::new();
+        let parts = self.inline_parts();
+        if parts.is_empty() {
+            return;
+        }
+        for (i, node) in nodes.iter_mut().enumerate() {
+            let Some(media) = node.get_mut("media").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for (j, item) in media.iter_mut().enumerate() {
+                let Some(url) = item.get("url").and_then(Value::as_str) else {
+                    continue;
+                };
+                if url.len() <= 1024 || !url.starts_with("data:") || refs.len() >= 4096 {
+                    continue;
+                }
+                let Some((mime, _)) = url.split_once(";base64,") else {
+                    continue;
+                };
+                if mime.len() > 248 {
+                    continue;
+                }
+                let key = hash(url.as_bytes());
+                if parts.contains_key(key.as_str()) {
+                    refs.push((i, j, key));
+                    item["url"] = Value::String(format!("{mime};base64,"));
+                }
+            }
+        }
+        self.embedded = refs;
+    }
+    pub fn restore(&mut self, nodes: &mut [Value]) -> Result<()> {
+        if self.embedded.is_empty() {
+            return Ok(());
+        }
+        self.check()?;
+        if self.embedded.len() > 4096 {
+            return Err(Error::Invalid);
+        }
+        let refs = std::mem::take(&mut self.embedded);
+        let parts = self.inline_parts();
+        let mut filled = HashMap::<String, String>::new();
+        let mut bytes = 0usize;
+        for (i, j, key) in refs {
+            let p = parts.get(key.as_str()).ok_or(Error::Invalid)?;
+            let url = nodes
+                .get_mut(i)
+                .and_then(|n| n.get_mut("media"))
+                .and_then(|m| m.get_mut(j))
+                .and_then(|m| m.get_mut("url"))
+                .ok_or(Error::Invalid)?;
+            let prefix = url.as_str().ok_or(Error::Invalid)?;
+            bytes += p.bytes as usize;
+            if bytes > 64 * MIB
+                || p.bytes == 0
+                || prefix.len() > 256
+                || !prefix.starts_with("data:")
+                || !prefix.ends_with(";base64,")
+            {
+                return Err(Error::Invalid);
+            }
+            if let Some(full) = filled.get(&key) {
+                if !full.starts_with(prefix) {
+                    return Err(Error::Invalid);
+                }
+                *url = Value::String(full.clone());
+                continue;
+            }
+            let stream = STANDARD
+                .decode(p.data.as_ref().ok_or(Error::Invalid)?)
+                .map_err(|_| Error::Invalid)?;
+            if hash(&stream) != p.hash {
+                return Err(Error::Invalid);
+            }
+            let mut data = Vec::new();
+            DeflateDecoder::new(stream.as_slice())
+                .take(u64::from(p.bytes) + 1)
+                .read_to_end(&mut data)
+                .map_err(|_| Error::Invalid)?;
+            if data.len() != p.bytes as usize {
+                return Err(Error::Invalid);
+            }
+            let mut full = prefix.to_owned();
+            STANDARD.encode_string(data, &mut full);
+            if hash(full.as_bytes()) != key {
+                return Err(Error::Invalid);
+            }
+            filled.insert(key, full.clone());
+            *url = Value::String(full);
+        }
+        Ok(())
     }
 }
 impl Store<'_> {

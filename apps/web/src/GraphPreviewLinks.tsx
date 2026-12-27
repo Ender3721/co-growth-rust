@@ -14,6 +14,9 @@ export function GraphPreviewLinks({nodes,edges}:Geometry){
     const key=pair(a,b);
     counts.set(key,(counts.get(key)??0)+1);
   }
+  const order=(a:number,b:number)=>nodes[a][0]-nodes[b][0]||nodes[a][1]-nodes[b][1]||
+    nodes[a][2]-nodes[b][2]||nodes[a][3]-nodes[b][3];
+  const paths=edges.slice().sort((a,b)=>order(a[0],b[0])||order(a[1],b[1])||Number(b[2])-Number(a[2]));
   const boxes=nodes.map(([x,y,w,h])=>({x:x+w/2,y:y+h/2,w,h}));
   const left=Math.min(...nodes.map(n=>n[0])),top=Math.min(...nodes.map(n=>n[1]));
   const unit=Math.max(1,...nodes.map(([x,y,w,h])=>Math.max(x+w-left,y+h-top)))/260;
@@ -23,7 +26,7 @@ export function GraphPreviewLinks({nodes,edges}:Geometry){
       <path d="M0 0 5 2.5 0 5Z" fill="var(--muted)"/>
     </marker></defs>
     <g className="cg-structure-links" stroke="var(--muted)" fill="none">
-      {edges.map(([from,to,directed],i)=>{
+      {paths.map(([from,to,directed],i)=>{
         const [source,target]=reverse&&directed?[to,from]:[from,to];
         const a=boxes[source],b=boxes[target],dx=b.x-a.x,dy=b.y-a.y;
         const markerEnd=directed&&nodes.length<=60?"url(#"+marker+")":undefined;
@@ -51,4 +54,3 @@ export function GraphPreviewLinks({nodes,edges}:Geometry){
     </g>
   </>;
 }
-

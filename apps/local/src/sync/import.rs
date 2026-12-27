@@ -252,9 +252,12 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         entry: e,
         object,
         placement,
-        document,
-        draft,
+        mut document,
+        mut draft,
     } = incoming;
+    if let Some(archive) = &mut document {
+        archive.restore(&mut draft.nodes)?;
+    }
     let store = Store::authorized(db, "personal")?;
     let row = queue::lookup(db, &e)?;
     let mut backup = None;

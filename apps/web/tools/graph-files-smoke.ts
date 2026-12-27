@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import {createCardEnvelope} from "../src/canvasCardEnvelope";
+import {createObject,defaultObjectStyle,objectOf} from "../src/canvasObjects";
 import {readFile,readdir} from "node:fs/promises";
 import {readDocument,emptyDocument,insertion} from "../src/local/cgraph/document";
 import {toSpace,fromSpace} from "../src/local/cgraph/exchange";
@@ -68,4 +70,52 @@ assert.deepEqual(next.graph.nodes.get("a")!.fields.Custom,[1,2,3]);
 assert.deepEqual(next.graph.header["CoGrowth.Flow"],{version:99,new:true});
 assert.deepEqual(next.files.get("more/info.txt"),utf8("opaque"));
 assert.equal(next.graph.edges.get("ring")!.directed,false);
+// Start from a native workspace as well as a file: the hidden presentation
+// state, bindings and attachments must survive an export and fresh import.
+const native=insertion(emptyDocument("zh"),false);
+native.title="双向测试";
+const first={id:"a",title:"父节点",content:"正文",type:"note" as const,comment:"备注",subtitle:"副标题",
+  sourceTerm:"来源",x:202.5,y:-303.75,width:411,height:172,locked:true,collapsed:true,maximized:true,
+  restoreWidth:314,restoreHeight:303,directoryExpanded:false,
+  media:["text/plain","application/octet-stream"].map((mime,i)=>({
+    id:"item"+i,kind:"file" as const,title:"附件"+i,fileName:"asset"+i,slot:"bottom" as const,
+    url:"data:"+mime+";base64,QUJD",mimeType:mime,storageMode:"data-url" as const,
+  }))};
+const second={id:"b",title:"子节点",content:"",type:"file" as const,parentNodeId:"a",x:1010,y:991,width:339,height:211};
+const drawing=createObject("arrow",[[174,211],[367,684]],defaultObjectStyle);
+objectOf(drawing)!.annotation={annotationId:"link",sourceNodeId:"b"};
+const envelope=createCardEnvelope("rectangle",[first,second].map(n=>({id:n.id,bounds:n})));
+envelope.title="一组";envelope.locked=true;
+Object.assign(objectOf(envelope)!,{color:"#123456",fill:"#808001",colorOpacity:.6,fillOpacity:.22,
+  layer:-3,lineStyle:"dashed",groupId:"group-a"});
+native.nodes.push(first,second,drawing,envelope);
+native.edges.push({id:"r",source:"a",target:"b",label:"独立关系",description:"备注",role:"relation",directed:false});
+const output=await fromSpace(native,null);
+assert.equal([...output.doc.files.keys()].filter(name=>name.startsWith("media/")).length,1);
+const restoredNative=await toSpace(output.doc);
+const locate=(title:string)=>restoredNative.draft.nodes.find(n=>n.title===title)!;
+const a=locate(first.title),b=locate(second.title),g=locate(envelope.title);
+for(const key of Object.keys(first) as Array<keyof typeof first>){
+  if(key!=="id"&&key!=="media")assert.equal(a[key],first[key],key);
+}
+assert.deepEqual(a.media?.map(m=>m.url),first.media.map(m=>m.url));
+assert.equal(b.parentNodeId,a.id);
+assert.equal(objectOf(locate(drawing.title))!.annotation?.sourceNodeId,b.id);
+assert.deepEqual(objectOf(g)?.envelope?.memberIds,[a.id,b.id]);
+assert.equal(g.locked,true);
+for(const key of ["color","fill","colorOpacity","fillOpacity","layer","lineStyle","groupId"] as const)
+  assert.equal(objectOf(g)?.[key],objectOf(envelope)?.[key],key);
+const line=restoredNative.draft.edges[0];
+assert.deepEqual([line.source,line.target,line.label,line.description,line.role,line.directed],[a.id,b.id,"独立关系","备注","relation",false]);
+objectOf(g)!.layer=-10;g.locked=false;
+const changed=await fromSpace(restoredNative.draft,restoredNative.document);
+const again=changed.doc.detail.nodes.find(n=>n.title===g.title)!;
+assert.equal(objectOf(again)?.layer,-10);
+assert.equal(again.locked,false);
+const wide=Array.from({length:550},(_,i)=>({id:String(i),type:"note",title:"节点"+i,x:(i%25)*370-1229,y:Math.floor(i/25)*240}));
+const denseLines=wide.flatMap((n,i)=>[1,2,3].map(j=>({source:n.id,target:wide[(i+j)%wide.length].id,directed:j!==2})));
+const preview=graphThumbnail(wide,denseLines);
+assert(preview.preview_nodes.length<=200&&preview.preview_edges.length<=512);
+assert.equal(preview.node_count,550);
+assert.deepEqual(preview,graphThumbnail([...wide].reverse(),[...denseLines].reverse()));
 console.log("graph files exchange passed",list.length);

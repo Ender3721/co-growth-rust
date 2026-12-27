@@ -169,6 +169,10 @@ fn fields(n: &Value) -> Value {
         size("height"),
         string("parentNodeId"),
         flag("locked"),
-        flag("directoryExpanded")
+        flag("collapsed"),
+        flag("maximized"),
+        size("restoreWidth"),
+        size("restoreHeight"),
+        n["directoryExpanded"].as_bool()
     ])
 }

@@ -4,7 +4,7 @@ import {envelopeBinding,objectOf} from "../../canvasObjects";
 import {t} from "../../i18n";
 import {pack} from "./archive";
 import {emptyDocument,encodeDocument,insertion,readDocument,type DocumentData} from "./document";
-import {documentKeys,joinDocument,splitDocument,type Bindings} from "./parts";
+import {bindMedia,documentKeys,expandDraft,joinDocument,splitDocument,type Bindings} from "./parts";
 import {requireValue,type GraphFormat,type Syntax} from "./format";
 
 type Pairs=Map<string,string>;
@@ -60,7 +60,9 @@ export async function toSpace(saved:DocumentData,previous?:DocumentArchive|null,
   if(Array.isArray(origin)&&origin.length===2&&origin.every(v=>typeof v==="number"&&Number.isFinite(v)&&Math.abs(v)<1e7)){
     for(const n of draft.nodes){n.x+=origin[0];n.y+=origin[1];}
   }
-  return {draft,document:await splitDocument(doc.files,keys)};
+  const document=await splitDocument(doc.files,keys);
+  await bindMedia(document,doc);
+  return {draft,document};
 }
 
 function inOrder<T extends {id:string}>(rows:T[],source:Iterable<string>){
@@ -71,11 +73,6 @@ function inOrder<T extends {id:string}>(rows:T[],source:Iterable<string>){
     if(row){result.push(row);byId.delete(id);}
   }
   return result.concat([...byId.values()]);
-}
-function center(draft:CanvasDraft){
-  const cards=draft.nodes.filter(n=>!envelopeBinding(objectOf(n)));
-  return cards.length?[(Math.min(...cards.map(n=>n.x))+Math.max(...cards.map(n=>n.x+(n.width??320))))/2,
-    (Math.min(...cards.map(n=>n.y))+Math.max(...cards.map(n=>n.y+(n.height??210))))/2]:[0,0];
 }
 function materialize(doc:DocumentData,keys:Bindings,canvas:CanvasDraft){
   const nodes=invert(keys.nodes),groups=invert(keys.groups);
@@ -114,10 +111,11 @@ function materialize(doc:DocumentData,keys:Bindings,canvas:CanvasDraft){
   const oldEdges=new Map(original.edges.map(e=>[e.id,e]));
   for(const e of draft.edges){
     const was=oldEdges.get(e.id);
-    // Object storage classifies non-tree wires (including self loops) as
-    // relations. This is implicit when the file never specified a role.
+    // Ignore the default role of a new graph, but keep a user's explicit
+    // change from a structural connection to an independent relation.
     if(was&&was.source===e.source&&was.target===e.target){
-      if(!was.role)delete e.role;
+      const relation=e.source===e.target||objectOf(oldNodes.get(e.source))||objectOf(oldNodes.get(e.target));
+      if(!was.role&&e.role===(relation?"relation":"structure"))delete e.role;
       else if(!e.role&&was.role==="structure")e.role=was.role;
     }
     if(was&&e.description===undefined&&was.description!==undefined)e.description=was.description;
@@ -133,7 +131,8 @@ function signature(draft:CanvasDraft){
   return JSON.stringify(canonical({title:draft.title,
     nodes:draft.nodes.map(n=>{
       const shape=objectOf(n),binding=envelopeBinding(shape);
-      if(binding)return [n.id,n.title,binding,shape?.color,shape?.strokeWidth];
+      if(binding&&shape)return [n.id,n.title,binding,shape.color,shape.strokeWidth,shape.fill,shape.layer,
+        shape.groupId,shape.fillOpacity,shape.colorOpacity,shape.lineStyle,!!n.locked];
       return [n.id,n.title,n.type,n.content,n.x,n.y,n.width,n.height,n.parentNodeId,n.subtitle||"",n.comment||"",
         !!n.collapsed,!!n.maximized,n.restoreWidth,n.restoreHeight,n.directoryExpanded,!!n.locked,n.sourceTerm||"",n.media??[]];
     }),
@@ -142,15 +141,12 @@ function signature(draft:CanvasDraft){
 export async function fromSpace(canvas:CanvasDraft,archive?:DocumentArchive|null,format?:GraphFormat,syntax?:Syntax){
   const source=archive?await joinDocument(archive):undefined;
   const doc=source?.doc??emptyDocument(syntax,format);
+  if(archive?.embedded?.length)canvas=await expandDraft(canvas,archive,doc.files);
   const {draft,original}=source?materialize(doc,source.keys,canvas):{
     draft:translate(canvas,new Map(),new Map()),original:undefined};
   const target=format??doc.graph.format,language=syntax??doc.graph.syntax;
   if(source&&original&&target===doc.graph.format&&language===doc.graph.syntax&&signature(draft)===signature(original))
     return {bytes:source.bytes,format:target,doc};
-  const [x,y]=center(draft);
-  const prior=doc.layout.canvasOrigin;
-  const offset=Array.isArray(prior)&&prior.length===2&&prior.every(v=>typeof v==="number"&&Number.isFinite(v))?prior:[0,0];
-  if(!source||x||y||prior)doc.layout.canvasOrigin=[offset[0]+x,offset[1]+y];
   const result=await encodeDocument(doc,draft,target!==doc.graph.format||language!==doc.graph.syntax,language,target);
   return {bytes:result.bytes,format:target,doc:await readDocument(result.bytes)};
 }

@@ -8,10 +8,16 @@ export const documentPart=z.object({
   name:z.string().max(512),
   bytes:z.number().int().min(0).max(32*1024*1024),
   hash:documentHash,
+  // Present only for a file entry also shown as an inline card. The key
+  // includes the exact URL prefix, so a different MIME type never aliases it.
+  urlHash:documentHash.optional(),
   data:z.string().max(48*1024*1024).optional()
 }).strict();
 export const documentArchive=z.object({
-  version:z.literal(1),parts:z.array(documentPart).min(2).max(1025)
+  version:z.literal(1),parts:z.array(documentPart).min(2).max(1025),
+  // Transient wire coordinates. The receiving side verifies and restores the
+  // referenced URL before saving a draft. No path or cross-canvas lookup.
+  embedded:z.array(z.tuple([z.number().int().min(0).max(49999),z.number().int().nonnegative(),documentHash])).max(4096).optional()
 }).strict().refine(({parts})=>{
   let total=0;
   const seen=new Set<string>();
