@@ -57,25 +57,25 @@
     "from": "device.sync",
     "to": "card.content",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 16
+    "line": 17
   },
   {
     "from": "device.sync",
     "to": "device.login",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 16
+    "line": 17
   },
   {
     "from": "device.sync",
     "to": "identity",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 16
+    "line": 17
   },
   {
     "from": "device.sync",
     "to": "space.access",
     "file": "apps/local/src/sync/mod.rs",
-    "line": 16
+    "line": 17
   },
   {
     "from": "favorites",
@@ -93,7 +93,7 @@
     "from": "file.cgraph",
     "to": "canvas.workspace",
     "file": "apps/web/src/local/cgraph/index.tsx",
-    "line": 17
+    "line": 19
   },
   {
     "from": "file.cgraph",
@@ -105,7 +105,7 @@
     "from": "file.cgraph",
     "to": "ui.custom",
     "file": "apps/web/src/local/cgraph/index.tsx",
-    "line": 22
+    "line": 24
   },
   {
     "from": "graph.generate",
@@ -153,7 +153,7 @@
     "from": "home.start",
     "to": "file.cgraph",
     "file": "apps/web/src/local/QuickStart.tsx",
-    "line": 2
+    "line": 3
   },
   {
     "from": "home.timeline",

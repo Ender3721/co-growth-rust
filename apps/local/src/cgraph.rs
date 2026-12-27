@@ -420,6 +420,7 @@ pub fn routes(d: Documents) -> Router<App> {
         )
         .route("/api/session/cgraph/open/{mode}", post(open))
         .route("/api/cgraph/recent", get(workspace::list))
+        .route("/api/cgraph/spaces/{space}/{view}",get(workspace::snapshot))
         .route(
             "/api/cgraph/recent/{id}",
             post(workspace::reopen).delete(workspace::forget),

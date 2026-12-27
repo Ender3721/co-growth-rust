@@ -41,6 +41,7 @@ pub struct Incoming {
     draft: Draft,
     object: Option<String>,
     placement: Option<Placement>,
+    document: Option<crate::graph_document::Archive>,
 }
 fn put(
     s: Store<'_>,
@@ -251,6 +252,7 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         entry: e,
         object,
         placement,
+        document,
         draft,
     } = incoming;
     let store = Store::authorized(db, "personal")?;
@@ -293,7 +295,9 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
             if let ("canvas", Some(remote), Some(p)) =
                 (e.kind.as_str(), object.as_deref(), placement.as_ref())
             {
-                if placements::reflected(store, &old.local, remote, &p.sheet, &draft)? {
+                if store.document_matches(&old.local, document.as_ref())?
+                    && placements::reflected(store, &old.local, remote, &p.sheet, &draft)?
+                {
                     let version = queue::revision(store, &e.kind, &old.local)?;
                     queue::note(db, &e, &old.local, version, false)?;
                     queue::clear(db, &e.kind, &old.local)?;
@@ -357,6 +361,14 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         };
         (view.id, view.version)
     };
+    if e.kind == "canvas" {
+        if let Some(doc) = document {
+            store.set_document(&key, doc, true)?;
+        } else if !store.document_hashes(&key)?.is_empty() {
+            return Err(Error::Rule("云端缺少原图文档，已保留本机版本。"));
+        }
+        super::media::remember(store, &key, &e.stamp)?;
+    }
     queue::note(db, &e, &key, version, false)?;
     queue::clear(db, &e.kind, &key)?;
     Ok(backup.map_or(Imported::Applied, Imported::Copy))

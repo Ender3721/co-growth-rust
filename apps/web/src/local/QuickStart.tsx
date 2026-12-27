@@ -1,3 +1,4 @@
+import {graphThumbnail} from "@co-growth/information-core";
 import {useEffect,useState} from "react";
 import {useGraphFiles} from "./cgraph";
 import {t,useUiLanguage} from "../i18n";
@@ -24,12 +25,9 @@ type Props={
 
 function preview(view:View,detail?:CanvasDetail):CanvasSummary|undefined {
   if(!detail||detail.canvas.id!==view.id)return;
-  const nodes=detail.nodes.slice(0,150);
-  const ids=new Set(nodes.map(n=>n.id));
-  return {id:view.id,title:view.title,canvas_type:"knowledge_discovery",node_count:view.count,
-    updated_at:new Date(view.updated||0).toISOString(),
-    preview_nodes:nodes.map(n=>({id:n.id,type:n.type,title:n.title,x:n.x,y:n.y,width:n.width??240,height:n.height??120})),
-    preview_edges:detail.edges.filter(e=>ids.has(e.source)&&ids.has(e.target)).slice(0,200)};
+  return {id:view.id,title:view.title,canvas_type:"knowledge_discovery",
+    updated_at:new Date(view.updated||0).toISOString(),...graphThumbnail(detail.nodes,detail.edges)};
+
 }
 
 export function QuickStart({repo,views,detail,enabled,connected,page,createCanvas,open,build,busy}:Props){

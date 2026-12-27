@@ -34,8 +34,8 @@ export const projectSummarySchema=objectVersionSchema.extend({
   title:z.string(),pinned:z.boolean(),favorite:z.boolean(),locations:revision,view:id.nullable(),updated:revision,
   excerpt:z.string().optional(),privacyLocked:z.boolean().optional(),count:revision.optional(),lines:revision.optional(),
   image:z.object({name:z.string(),embedded:z.boolean()}).optional(),
-  preview_nodes:z.array(previewNode).max(80).optional(),
-  preview_edges:z.array(z.object({source:id,target:id})).max(160).optional()
+  preview_nodes:z.array(previewNode).max(200).optional(),
+  preview_edges:z.array(z.object({source:id,target:id,directed:z.boolean().optional()})).max(512).optional()
 });
 export const projectPageSchema=z.object({
   space:id,kind:objectKindSchema,items:z.array(projectSummarySchema),offset:revision,limit:z.number().int().positive(),total:revision

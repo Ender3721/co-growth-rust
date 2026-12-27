@@ -47,7 +47,7 @@
 .cg-file-prompt footer{flex-wrap:wrap}
 .cg-file-prompt button:disabled{opacity:.55;cursor:default}
 .cg-linked{border:1px solid var(--line);border-radius:8px;padding:12px;margin:14px 0}
-.cg-linked div{display:flex;gap:8px}
+.cg-linked div{display:flex;gap:8px;flex-wrap:wrap}
 .cg-recent article{min-width:0}
 .cg-recent article:hover,.cg-recent article:focus-within{border-color:var(--teal)}
 .cg-recent button{font:inherit;color:var(--ink);cursor:pointer;border:0;background:transparent;border-radius:8px}

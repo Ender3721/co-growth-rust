@@ -2,6 +2,7 @@
 mod account;
 mod activity;
 mod cgraph;
+mod graph_document;
 mod db;
 #[cfg(all(windows, feature = "desktop"))]
 mod desktop;

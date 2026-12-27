@@ -191,7 +191,7 @@ export type CanvasSummary = {
     width: number;
     height: number;
   }>;
-  preview_edges: Array<{ source: string; target: string }>;
+  preview_edges: Array<{ source: string; target: string; directed?: boolean }>;
 };
 
 export type CanvasNodeType = "source" | "explanation" | "note" | "qa" | "folder" | "file";

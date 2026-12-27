@@ -1,3 +1,7 @@
+-- Media reuse is relative to a confirmed view and the same remote stamp.
+CREATE TABLE IF NOT EXISTS sync_media(
+ view TEXT PRIMARY KEY, stamp TEXT NOT NULL, hashes TEXT NOT NULL
+);
 -- Only present in an authenticated profile's private SQLite file.
 CREATE TABLE IF NOT EXISTS sync_items(
  kind TEXT NOT NULL, remote TEXT NOT NULL, local TEXT NOT NULL,

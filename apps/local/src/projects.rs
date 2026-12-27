@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 const PAGE: usize = 24;
-const PREVIEW: usize = 80;
+mod thumbnail;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -77,66 +77,6 @@ impl Store<'_> {
         Ok(
             json!({"items":items,"total":total,"limit":PAGE,"offset":q.offset,"kind":q.kind,"space":self.space}),
         )
-    }
-
-    fn preview(&self, kind: &str, body: &str, item: &mut Value) -> Result<()> {
-        let mut nodes = Vec::new();
-        let mut titles = self.db.prepare_cached(
-            "SELECT title FROM objects WHERE space=?1 AND id=?2 AND kind='card' AND archived=0",
-        )?;
-        let mut add = |key: &str, card: &str, x: f64, y: f64, fields: &Fields| -> Result<()> {
-            let name: String = titles.query_row([self.space, card], |r| r.get(0))?;
-            nodes.push(
-                json!({"id":key,"title":name.chars().take(96).collect::<String>(),
-                "x":x,"y":y,"width":extent(fields.get("width"),240.0),
-                "height":extent(fields.get("height"),120.0)}),
-            );
-            Ok(())
-        };
-        let edges: Index<Edge>;
-        if kind == "graph" {
-            let graph: Graph = serde_json::from_str(body)?;
-            item["count"] = json!(graph.nodes.len());
-            let fields = Fields::default();
-            for (key, pin) in graph.nodes.iter().take(PREVIEW) {
-                add(key, &pin.card, pin.x, pin.y, &fields)?;
-            }
-            edges = graph.edges;
-        } else {
-            let sheet = self.decode_layout(body)?;
-            item["count"] = json!(sheet.pins.len() + sheet.drawings.len());
-            for (key, pin) in sheet.pins.iter().take(PREVIEW) {
-                add(key, &pin.card, pin.x, pin.y, &pin.attributes)?;
-            }
-            for (key, row) in sheet.drawings.iter().take(PREVIEW - nodes.len()) {
-                let drawing = row["media"]
-                    .as_array()
-                    .and_then(|a| a.iter().find_map(|m| m.get("canvasObject")))
-                    .filter(|d| d["points"].as_array().is_some_and(|p| p.len() <= 1024));
-                nodes.push(json!({"id":key,"title":row["title"].as_str().unwrap_or_default().chars().take(96).collect::<String>(),
-                    "x":row["x"].as_f64().unwrap_or_default(),"y":row["y"].as_f64().unwrap_or_default(),
-                    "width":extent(row.get("width"),120.0),"height":extent(row.get("height"),80.0),"drawing":drawing}));
-            }
-            edges = sheet
-                .edges
-                .into_iter()
-                .map(|(key, w)| (key, w.edge))
-                .collect();
-        }
-        let keys = nodes
-            .iter()
-            .filter_map(|n| n["id"].as_str())
-            .collect::<std::collections::HashSet<_>>();
-        let lines = edges
-            .values()
-            .filter(|e| keys.contains(e.source.as_str()) && keys.contains(e.target.as_str()))
-            .take(PREVIEW * 2)
-            .map(|e| json!({"source":e.source,"target":e.target}))
-            .collect();
-        item["lines"] = json!(edges.len());
-        item["preview_edges"] = Value::Array(lines);
-        item["preview_nodes"] = Value::Array(nodes);
-        Ok(())
     }
 
     pub fn project_flag(&self, key: &str, kind: &str, on: bool) -> Result<Value> {

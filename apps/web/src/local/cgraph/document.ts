@@ -4,7 +4,7 @@ import {createCardEnvelope} from "../../canvasCardEnvelope";
 import {objectOf,objectMedia,envelopeBinding} from "../../canvasObjects";
 import {canvasEdgeSchema} from "@co-growth/contracts/graph";
 import {digest,pack,unpack,text,utf8} from "./archive";
-import {flowKey,readPlan,writePlan} from "./flow";
+import {flowKey,readPlan,writePlan} from "./plan";
 import {parseGraph,graphText,parseValue,isRecord,requireValue,type Fields,type Graph,type GraphFormat,type Syntax} from "./format";
 
 const rec=(v:unknown):Fields=>isRecord(v)?v:{};
@@ -82,6 +82,9 @@ function cardFields(f:Fields,resolve:(id:string)=>string):Partial<CanvasNode>{
   }
   return {type:(["note","source","qa","explanation","folder","file"].includes(type)?type:"note") as CanvasNode["type"],
     media,comment:str(n.comment),subtitle:str(n.subtitle),locked:n.locked===true,collapsed:n.collapsed===true,
+    maximized:n.maximized===true,restoreWidth:typeof n.restoreWidth==="number"?n.restoreWidth:undefined,
+    restoreHeight:typeof n.restoreHeight==="number"?n.restoreHeight:undefined,
+    directoryExpanded:typeof n.directoryExpanded==="boolean"?n.directoryExpanded:undefined,
     sourceTerm:str(n.sourceTerm)||undefined,createdAt:str(n.createdAt)||undefined,updatedAt:str(n.updatedAt)||undefined};
 }
 export async function readDocument(data:Uint8Array,name?:string):Promise<DocumentData>{

@@ -134,6 +134,12 @@ pub fn stage(db: &Connection, kind: String, local: String) -> Result<Delivery> {
                     body["source"] = source;
                 }
             }
+            if let Some(parts) = s.document_parts(&local, true)? {
+                body["document"] = json!(parts);
+            }
+            if let Some(stamp) = body["base"].as_str().map(str::to_owned) {
+                super::media::reuse(db, &local, &stamp, &mut body)?;
+            }
             let positions = super::placements::describe(s, &local)?;
             if positions.as_array().is_some_and(|v| !v.is_empty()) {
                 body["placements"] = positions;
@@ -156,6 +162,15 @@ pub fn complete(db: &Connection, d: &Delivery, e: &Entry) -> Result<()> {
     if d.kind != e.kind || d.body["id"].as_str().is_some_and(|v| v != e.id) {
         return Err(Error::Invalid);
     }
+    if e.kind == "canvas" {
+        let s = Store::authorized(db, "personal")?;
+        if let Some(doc) = d.body.get("document") {
+            s.confirm_document(&d.local, &serde_json::from_value(doc.clone())?)?;
+        }
+        if s.view(&d.local)?.version == d.revision {
+            super::media::remember(s, &d.local, &e.stamp)?;
+        }
+    }
     note(db, e, &d.local, d.revision, e.kind == "canvas")?;
     clear(db, &d.kind, &d.local)
 }
@@ -171,6 +186,11 @@ pub fn fork(s: Store<'_>, kind: &str, local: &str) -> Result<String> {
     data.title = title(&format!("本机冲突副本 · {}", data.title), "本机冲突副本");
     let view = s.new_canvas(&data.title)?;
     s.save(&view.id, view.version, data)?;
+    if kind == "canvas" {
+        if let Some(doc) = s.document_parts(local, false)? {
+            s.set_document(&view.id, doc, false)?;
+        }
+    }
     s.db.execute(
         "INSERT INTO sync_copies(local,source,reason) VALUES(?,?,'conflict')",
         [&view.id, local],

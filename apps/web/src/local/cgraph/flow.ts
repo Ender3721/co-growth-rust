@@ -1,35 +1,15 @@
-import {flowPlanSchema,flowRequestSchema,type FlowPlan,type FlowRequest} from "@co-growth/contracts/graph";
+import {flowRequestSchema,type FlowPlan,type FlowRequest} from "@co-growth/contracts/graph";
 import {objectOf} from "../../canvasObjects";
 import {parseRichMarkdown} from "../../richMarkdown";
 import {t} from "../../i18n";
 import type {CanvasDraft} from "../../types";
-import type {Graph} from "./format";
 
-// The bilingual graph vocabulary already preserves namespaced extensions.
-// Classic copies carry this field inertly, so converting back restores the plan.
-export const flowKey="CoGrowth.Flow";
-export function readPlan(graph:Graph):FlowPlan|undefined{
-  const value=graph.header[flowKey];
-  if(value===undefined)return {version:1,nodes:[],edges:[]};
-  const parsed=flowPlanSchema.safeParse(value);
-  return parsed.success?parsed.data:undefined;
-}
+export {flowKey,readPlan,writePlan,currentPlan} from "./plan";
+import {currentPlan} from "./plan";
 export function scope(draft:CanvasDraft):CanvasDraft{
   const nodes=draft.nodes.filter(n=>!objectOf(n));
   const ids=new Set(nodes.map(n=>n.id));
   return {title:draft.title,nodes,edges:draft.edges.filter(e=>ids.has(e.source)&&ids.has(e.target))};
-}
-export function currentPlan(plan:FlowPlan,draft:CanvasDraft):FlowPlan{
-  const nodes=new Set(draft.nodes.map(n=>n.id)),edges=new Set(draft.edges.map(e=>e.id));
-  return {version:1,nodes:plan.nodes.filter(n=>nodes.has(n.id)),edges:plan.edges.filter(e=>edges.has(e.id))};
-}
-export function writePlan(graph:Graph,plan:FlowPlan|undefined,draft:CanvasDraft){
-  // Older versions can still edit a document with a newer plan. Never replace
-  // an unfamiliar plan or drop its unknown properties while saving a card.
-  if(!plan)return;
-  const live=currentPlan(plan,draft);
-  if(live.nodes.length||live.edges.length)graph.header[flowKey]=live;
-  else delete graph.header[flowKey];
 }
 // The card editor stores Markdown, including escapes it inserts when typing
 // literal punctuation. Use the editor's parser, keeping line breaks and labels

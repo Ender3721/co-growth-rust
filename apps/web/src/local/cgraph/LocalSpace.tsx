@@ -90,7 +90,7 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
           <small>{f.title} · {f.nodes===1?t("1 张卡片"):t("{0} 张卡片",f.nodes)}</small>
           <span className="cg-file-owner"><HardDrive size={14}/>{t("本地")}</span>
           <small>{new Date(f.opened).toLocaleString(intlLocale())}</small>
-          {f.link&&<span className="cg-bound"><RefreshCw size={13}/>{f.link.current?t("已同步到空间"):t("待同步")}</span>}
+          {f.link&&<span className="cg-bound"><RefreshCw size={13}/>{f.link.modified?t("空间有更新"):f.link.current?t("已同步到空间"):t("待同步")}</span>}
           </span>
         </button>
         <button className="cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} disabled={building} onClick={()=>void remove(f)}><X size={16}/></button>

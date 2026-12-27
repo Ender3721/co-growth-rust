@@ -1,6 +1,7 @@
 //! The local space is a file catalogue, never a source for automatic library discovery.
 //! Only a successfully parsed native handle may add a path. Reopening uses an opaque ID.
 use super::{enabled, local, read, revision, Documents, Param};
+use crate::graph_document::Archive;
 use crate::{
     account::Active,
     db::Store,
@@ -8,6 +9,7 @@ use crate::{
     runtime::Audience,
 };
 use axum::{Extension, Json};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -72,7 +74,8 @@ fn valid_labels(labels: &[String], n: usize) -> bool {
             .all(|v| v.chars().count() <= 64 && !v.contains(char::is_control))
 }
 const SELECT: &str =
-    "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision,geometry,labels
+    "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision,geometry,labels,
+    (SELECT v.revision FROM views v WHERE v.space=destination AND v.id=target)
     FROM local_files.documents LEFT JOIN file_links ON document=id AND owner=?1
     LEFT JOIN local_files.previews ON file_id=id AND file_revision=revision
     LEFT JOIN file_preview_titles ON viewer=?1 AND file_key=file_id AND saved_revision=revision";
@@ -86,22 +89,45 @@ fn item(row: &Row<'_>) -> rusqlite::Result<Value> {
         .get::<_, Option<String>>(10)?
         .and_then(|raw| serde_json::from_str::<Preview>(&raw).ok())
         .filter(|p| p.valid(count));
-    let labels = row
+    let private = row
         .get::<_, Option<String>>(11)?
-        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let labels = private
+        .as_ref()
+        .and_then(|v| {
+            serde_json::from_value::<Vec<String>>(v.get("titles").unwrap_or(v).clone()).ok()
+        })
         .filter(|l| {
             preview
                 .as_ref()
                 .is_some_and(|p| valid_labels(l, p.nodes.len()))
         });
+    let version = row.get::<_, Option<u64>>(7)?;
+    let modified = version != row.get::<_, Option<u64>>(12)?;
     Ok(
         json!({"id":row.get::<_,String>(0)?,"name":path.file_name().unwrap_or_default().to_string_lossy(),
-        "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,"previewTitles":labels,
+        "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,"previewTitles":labels,"previewDrawings":private.as_ref().and_then(|v|v.get("drawings")),
         "link":destination.map(|space| json!({"space":space,"view":row.get::<_,String>(6).ok(),
-            "version":row.get::<_,u64>(7).ok(),"current":synced.as_ref()==Some(&revision)}))}),
+            "version":version,"current":synced.as_ref()==Some(&revision),"modified":modified}))}),
     )
 }
 
+pub(super) async fn snapshot(
+    Extension(a): Extension<Active>,
+    Param((space, view)): Param<(String, String)>,
+) -> Result<Json<Value>> {
+    enabled(&a).await.map_err(|_| Error::Stopped)?;
+    let audience = a.audience();
+    a.run(move |db| {
+        let s = Store::authorized(db, &space)?
+            .for_session(audience)
+            .require("canvas.library")?;
+        let mut detail = s.detail(&view)?;
+        detail["document"] = json!(s.document_parts(&view, false)?);
+        Ok(detail)
+    })
+    .await
+}
 pub(super) async fn list(Extension(a): Extension<Active>) -> Result<Json<Value>> {
     enabled(&a).await.map_err(|_| Error::Stopped)?;
     let owner = owner(&a);
@@ -167,20 +193,30 @@ pub(super) enum Action {
         preview: Option<Preview>,
         #[serde(rename = "previewTitles")]
         preview_titles: Option<Vec<String>>,
+        #[serde(rename = "previewDrawings")]
+        preview_drawings: Option<Vec<Value>>,
         refresh: Option<String>,
     },
     Copy {
         space: String,
         draft: Draft,
+        document: Option<Archive>,
     },
     Link {
         space: String,
         draft: Draft,
+        document: Option<Archive>,
     },
     Push {
         view: String,
         version: u64,
         draft: Draft,
+        document: Option<Archive>,
+    },
+    Pull {
+        view: String,
+        version: u64,
+        data: String,
     },
     Unlink {
         view: String,
@@ -254,7 +290,7 @@ fn apply(
     let mut receipt = None;
     let link = matches!(action, Action::Link { .. });
     match action {
-        Action::Visit{title:name,nodes,preview,preview_titles,refresh}=>{
+        Action::Visit{title:name,nodes,preview,preview_titles,preview_drawings,refresh}=>{
             let name=title(&name,"未命名画布");
             if let Some(key)=refresh {
                 // An explicit thumbnail refresh must not reopen a forgotten file or
@@ -276,32 +312,56 @@ fn apply(
                     params![path,serde_json::to_string(&preview)?])?;
                 if let Some(labels) = preview_titles {
                     if !valid_labels(&labels,preview.nodes.len()){return Err(Error::Invalid);}
+                    let private=if let Some(drawings)=preview_drawings{
+                        if drawings.len()!=labels.len()||drawings.iter().any(|d|!d.is_null() &&
+                            (d["version"]!=1 || !d["points"].as_array().is_some_and(|pts|pts.len()<=48)
+                             || d.to_string().len()>8192)){return Err(Error::Invalid);}
+                        json!({"titles":labels,"drawings":drawings})
+                    }else{json!(labels)};
                     tx.execute("INSERT INTO file_preview_titles(viewer,file_key,saved_revision,labels)
                         SELECT ?1,id,revision,?3 FROM local_files.documents WHERE path=?2
                         ON CONFLICT(viewer,file_key) DO UPDATE SET saved_revision=excluded.saved_revision,labels=excluded.labels",
-                        params![owner,path,serde_json::to_string(&labels)?])?;
+                        params![owner,path,serde_json::to_string(&private)?])?;
                 }
             } else if preview_titles.is_some(){return Err(Error::Invalid);}
+        }
+        Action::Pull{view,version,data}=>{
+            let (space,target,_)=existing.ok_or(Error::Missing)?;
+            if target!=view{return Err(Error::Conflict);}
+            let store=Store::authorized(&tx,&space)?.for_session(audience).require("canvas.library")?;
+            store.check_version(&view,version)?;
+            let bytes=STANDARD.decode(data).map_err(|_|Error::Invalid)?;
+            let next=super::revision(&bytes);
+            // Both ends must still match the preview. A second file edit may
+            // never be acknowledged or overwritten by a delayed download.
+            if tx.execute("UPDATE file_links SET version=?3,synced=?4 WHERE owner=?1
+                AND document=(SELECT id FROM local_files.documents WHERE path=?2 AND revision=?5)
+                AND target=?6 AND synced=?5",params![owner,path,version,next,revision,view])?!=1{return Err(Error::Conflict);}
+            tx.execute("UPDATE local_files.documents SET revision=?1 WHERE path=?2",[&next,path])?;
+            super::write(std::path::Path::new(path),&bytes,Some(revision)).map_err(|_|Error::Rule("文件已变化或无法写入，请重新打开后再操作。"))?;
+            receipt=Some(json!({"revision":next}));
         }
         Action::Unlink{view}=>{
             if tx.execute("DELETE FROM file_links WHERE owner=?1 AND document=(SELECT id FROM local_files.documents WHERE path=?2) AND target=?3",
                params![owner,path,view])?!=1{return Err(Error::Conflict);}
         }
-        Action::Copy{space,draft}|Action::Link{space,draft}=>{
+        Action::Copy{space,draft,document}|Action::Link{space,draft,document}=>{
             if link && existing.is_some(){return Err(Error::Conflict);}
             let store=Store::authorized(&tx,&space)?.for_session(audience).require("canvas.library")?;
             let v=store.new_canvas(&draft.title)?;
             let result=store.save(&v.id,v.version,draft)?;
+            if let Some(doc)=document{store.set_document(&v.id,doc,false)?;}
             if link && tx.execute("INSERT INTO file_links(owner,document,destination,target,version,synced)
                SELECT ?1,id,?3,?4,?5,?6 FROM local_files.documents WHERE path=?2 AND revision=?6",
                params![owner,path,space,v.id,result["version"].as_u64().ok_or(Error::Invalid)?,revision])?!=1{return Err(Error::Conflict);}
             receipt=Some(result);
         }
-        Action::Push{view,version,draft}=>{
+        Action::Push{view,version,draft,document}=>{
             let (space,target,expected)=existing.ok_or(Error::Missing)?;
             if target!=view || expected!=version{return Err(Error::Conflict);}
             let store=Store::authorized(&tx,&space)?.for_session(audience).require("canvas.library")?;
             let result=store.save(&view,version,draft)?;
+            if let Some(doc)=document{store.set_document(&view,doc,false)?;}
             if tx.execute("UPDATE file_links SET version=?3,synced=?4 WHERE owner=?1 AND document=(SELECT id FROM local_files.documents WHERE path=?2 AND revision=?4)",
               params![owner,path,result["version"].as_u64().ok_or(Error::Invalid)?,revision])?!=1{return Err(Error::Conflict);}
             receipt=Some(result);
@@ -457,10 +517,12 @@ mod tests {
             nodes: 1,
             preview: None,
             preview_titles: None,
+            preview_drawings: None,
             refresh: None,
         };
         let link = || Action::Link {
             space: "second".into(),
+            document: None,
             draft: draft("原件"),
         };
         let first = run(&mut db, "r1", visit()).unwrap();
@@ -470,6 +532,7 @@ mod tests {
             "r1",
             Action::Copy {
                 space: "second".into(),
+                document: None,
                 draft: draft("副本"),
             },
         )
@@ -496,6 +559,7 @@ mod tests {
         let push = |version| Action::Push {
             view: view.clone(),
             version,
+            document: None,
             draft: draft("变更"),
         };
         assert!(run(&mut db, "r1", push(2)).is_err());

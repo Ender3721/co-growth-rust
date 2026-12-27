@@ -343,6 +343,7 @@ name = "co-growth-local"
 version = "0.3.17"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "capability-runtime",
  "information-core",
  "reqwest 0.12.28",

@@ -1,16 +1,20 @@
 import {api,post} from "../../api";
 import type {CanvasDraft} from "../../types";
-import {safeDraft} from "../repository";
+import type {DocumentArchive} from "@co-growth/contracts/graph";
+import {toSpace} from "./exchange";
 import type {FileRef} from "./device";
-import {insertion,type DocumentData} from "./document";
+import type {DocumentData} from "./document";
 import {documentPreview,type Geometry} from "./preview";
 
 export const LOCAL_FILES="local-files";
 export type Entry={id:string;name:string;title:string;opened:number;nodes:number;preview?:Geometry|null;previewTitles?:string[]|null;
-  link?:{space:string;view:string;version:number;current:boolean}|null};
+  previewDrawings?:(import("../../canvasObjects").CanvasObject|null)[]|null;
+  receipt?:{revision?:string};
+  link?:{space:string;view:string;version:number;current:boolean;modified:boolean}|null};
 type Action=({action:"visit";title:string;nodes:number;refresh?:string}&ReturnType<typeof documentPreview>)
-  |{action:"copy"|"link";space:string;draft:CanvasDraft}
-  |{action:"push";view:string;version:number;draft:CanvasDraft}
+  |{action:"copy"|"link";space:string;draft:CanvasDraft;document:DocumentArchive}
+  |{action:"push";view:string;version:number;draft:CanvasDraft;document:DocumentArchive}
+  |{action:"pull";view:string;version:number;data:string}
   |{action:"unlink";view:string};
 const root="/cgraph/";
 export const recent=(signal:AbortSignal)=>api<Entry[]>(root+"recent",{signal,cache:"no-store"});
@@ -26,8 +30,15 @@ export async function updateFile(ref:FileRef,change:Action){
 export function visit(ref:FileRef,doc:DocumentData,refresh?:string){
   return updateFile(ref,{action:"visit",title:doc.detail.canvas.title,nodes:doc.graph.nodes.size,refresh,...documentPreview(doc)});
 }
-export function transferDraft(doc:DocumentData,draft:CanvasDraft):CanvasDraft{
-  // Use the current editor snapshot, including edits made since the initial read.
-  const detail={...doc.detail,canvas:{...doc.detail.canvas,title:draft.title},nodes:draft.nodes,edges:draft.edges};
-  return safeDraft(insertion({...doc,detail},true,"library"));
+export async function spaceSnapshot(space:string,view:string){
+  const detail=await api<{canvas:{version:number;id:string;title:string};document?:DocumentArchive|null}&Pick<CanvasDraft,"nodes"|"edges">>(
+    root+"spaces/"+encodeURIComponent(space)+"/"+encodeURIComponent(view),{cache:"no-store"});
+  if(detail.canvas.id!==view)throw Error("画布已切换。");
+  return {draft:{title:detail.canvas.title,nodes:detail.nodes,edges:detail.edges},document:detail.document,version:detail.canvas.version};
+}
+export async function transferDraft(doc:DocumentData,link?:Entry["link"]){
+  if(!link)return toSpace(doc);
+  const target=await spaceSnapshot(link.space,link.view);
+  if(target.version!==link.version)throw Error("目标画布已有修改，请先核对两个版本。");
+  return toSpace(doc,target.document??null,target.draft);
 }

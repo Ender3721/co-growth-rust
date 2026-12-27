@@ -538,7 +538,7 @@ export function Workbench({account}:{account:AccountControls}){
         open={view=>selectView(view)} createCanvas={createCanvas} created={()=>void perform(async()=>list(await repo.catalog()),false)}/>}
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
-      <Chrome files={enabled("file.cgraph")?<FileMenu access={access} allowExport={enabled("graph.export")}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
+      <Chrome files={enabled("file.cgraph")?<FileMenu space={space} version={detail?.canvas.version} access={access} allowExport={enabled("graph.export")}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
         offline={account.offline} more={true}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
         <div ref={titleRef} className="canvas-title-slot"/>

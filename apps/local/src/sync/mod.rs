@@ -5,6 +5,7 @@ mod compare;
 mod confirmation;
 mod import;
 pub(crate) mod locations;
+mod media;
 pub(crate) mod pins;
 mod placements;
 pub(crate) mod privacy;
@@ -325,25 +326,33 @@ async fn transfer(
     for (i, (item, conflict)) in prioritize(pulls).enumerate() {
         updates.publish(Stage::Download, i, total_pulls, &result);
         let (kind, key) = (item.kind.clone(), item.id.clone());
-        let body = json!({"kind":item.kind,"id":item.id});
-        let data =
-            match cloud::request(client, Some(d), Method::POST, "/sync/read", Some(&body)).await {
-                Ok(data) => data,
-                Err(e @ (Error::Missing | Error::Rule(_) | Error::Conflict)) => {
-                    result.skip(
-                        "download",
-                        &kind,
-                        &key,
-                        match e {
-                            Error::Rule(message) => message,
-                            Error::Conflict => "云端版本已变化，下次同步重试",
-                            _ => "云端没有可用版本，请检查项目是否已移除或访问权限是否有变化",
-                        },
-                    );
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
+        let query = item.clone();
+        let request = local(a, move |db| media::request(db, &query)).await?;
+        let data = match cloud::request(
+            client,
+            Some(d),
+            Method::POST,
+            "/sync/read",
+            Some(&request.body),
+        )
+        .await
+        {
+            Ok(data) => request.restore(data)?,
+            Err(e @ (Error::Missing | Error::Rule(_) | Error::Conflict)) => {
+                result.skip(
+                    "download",
+                    &kind,
+                    &key,
+                    match e {
+                        Error::Rule(message) => message,
+                        Error::Conflict => "云端版本已变化，下次同步重试",
+                        _ => "云端没有可用版本，请检查项目是否已移除或访问权限是否有变化",
+                    },
+                );
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let name = data["draft"]["title"]
             .as_str()
             .or_else(|| data["title"].as_str())

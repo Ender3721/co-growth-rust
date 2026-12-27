@@ -65,4 +65,14 @@ CREATE TABLE IF NOT EXISTS file_preview_titles(
  viewer TEXT NOT NULL, file_key TEXT NOT NULL, saved_revision TEXT NOT NULL, labels TEXT NOT NULL,
  PRIMARY KEY(viewer,file_key)
 );
+-- File-only metadata and opaque attachment parts belong to an authorized
+-- canvas, never to the device-wide recent file catalogue.
+CREATE TABLE IF NOT EXISTS graph_documents(
+ space TEXT NOT NULL, view TEXT NOT NULL, manifest TEXT NOT NULL, dirty INTEGER NOT NULL,
+ PRIMARY KEY(space,view), FOREIGN KEY(space,view) REFERENCES views(space,id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS graph_parts(
+ space TEXT NOT NULL, view TEXT NOT NULL, digest TEXT NOT NULL, data BLOB NOT NULL, confirmed INTEGER NOT NULL,
+ PRIMARY KEY(space,view,digest), FOREIGN KEY(space,view) REFERENCES graph_documents(space,view) ON DELETE CASCADE
+);
 PRAGMA user_version=5;

@@ -9,7 +9,9 @@ import {useFlowRun,type Recording} from "./useFlowRun";
 import {runtimeRepo} from "../runtime";
 import {useAccount,type AccountControls} from "../useAccount";
 import {localLibrary,failure,type Catalog} from "../repository";
-import {reopen,transferDraft,visit,updateFile,type Entry} from "./space";
+import {fromSpace,toSpace} from "./exchange";
+import {base64} from "./parts";
+import {reopen,transferDraft,spaceSnapshot,visit,updateFile,type Entry} from "./space";
 import {ArrowLeft,ArrowLeftRight,HardDrive,Settings2,Workflow,BookOpen} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
@@ -136,7 +138,9 @@ export function FileHost({children}:{children:ReactNode}){
   return <Context.Provider value={{refreshPreview,account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:(id,term)=>void choose("recent",id,term),leave}}>
     {active?<FileWindows exit={exit}>
       {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
-        <DocumentEditor opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
+        <DocumentEditor reload={next=>{
+          setFiles(all=>all.map(f=>f===file?next:f));activate(next);
+        }} opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
       </Activity>)}
     </FileWindows>:started?children:null}
     {error&&<div className="cg-file-error" role="alert">{error}<button aria-label={t("关闭提示")} onClick={()=>tell("")}><X size={16}/></button></div>}
@@ -152,7 +156,7 @@ function FileWindows({exit,children}:{exit:()=>Promise<boolean>;children:ReactNo
   },[exit]);
   return <>{children}</>;
 }
-export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExport:boolean}){
+export function FileMenu({access,allowExport,space,version}:{space:string;version?:number;access:CanvasAccess|null;allowExport:boolean}){
   useUiLanguage();
   const files=useGraphFiles(),menu=useRef<HTMLDetailsElement>(null),picker=useRef<HTMLInputElement>(null);
   const [note,tell]=useState(""),[placing,preview]=useState<{name:string;data:DocumentData;target:CanvasAccess}>();
@@ -181,8 +185,11 @@ export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExp
     hide();if(!access?.document||working)return;
     wait(true);tell("");
     try{
-      const {draft}=access.document();
-      const {bytes}=await encodeDocument(emptyDocument(newFileSyntax(),format),draft,true);
+      const snapshot=access.document();
+      const stored=await spaceSnapshot(space,access.canvasId);
+      if(stored.version!==version)throw Error(t("画布已有更新，请载入后再导出。"));
+      const {bytes}=await fromSpace(snapshot.dirty?snapshot.draft:stored.draft,stored.document,format,
+        stored.document?undefined:newFileSyntax());
       const saved=await saveFile(bytes,format);
       if(saved){
         try{await visit(saved,(await loadFile(saved)).doc);tell(t("已另存为 {0}",saved.name));}
@@ -225,7 +232,8 @@ export function Prompt({title,children,cancel}:{title:string;children:ReactNode;
   return <dialog className="cg-file-prompt" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();cancel();}}
     onKeyDown={e=>e.stopPropagation()}><header>{title}<button aria-label={t("关闭面板")} onClick={cancel}><X size={17}/></button></header>{children}</dialog>;
 }
-function DocumentEditor({opened,close,files,focus,editor}:{
+function DocumentEditor({opened,close,files,focus,editor,reload}:{
+  reload:(next:Opened)=>void;
   opened:Opened;close:()=>void;files:Opened[];focus:(file:Opened)=>void;editor:Current
 }){
   const {doc}=opened;
@@ -335,16 +343,50 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         remember(await updateFile(opened.ref,{action,view:linked.view}));
         report(t("已停止同步，目标空间中的画布已保留。"));return;
       }
-      const draft=transferDraft(doc,snapshot.draft);
+      const payload=await transferDraft(doc,action==="push"?linked:null);
       if(action==="push"){
         if(!linked)return;
-        remember(await updateFile(opened.ref,{action,draft,view:linked.view,version:linked.version}));
+        remember(await updateFile(opened.ref,{action,...payload,view:linked.view,version:linked.version}));
         report(t("已更新目标画布。"));return;
       }
       if(!destination)return;
-      remember(await updateFile(opened.ref,{action,draft,space:destination}));
+      remember(await updateFile(opened.ref,{action,...payload,space:destination}));
       report(action==="copy"?t("已复制到{0}。",spaceLabel(destination)):t("已开始同步到{0}。",spaceLabel(destination)));
     }catch(e){report(t(failure(e)));}finally{workingOn(false);}
+  }
+  async function receive(copy:boolean){
+    if(!linked||working||saving||modified)return;
+    const snapshot=access.current?.document?.();
+    if(!snapshot||snapshot.saving||snapshot.dirty)return;
+    workingOn(true);report("");
+    try{
+      const target=await spaceSnapshot(linked.space,linked.view);
+      if(!copy&&(!linked.current||target.version===linked.version))return;
+      const source=target.document??(await toSpace(doc,null,target.draft)).document;
+      const {bytes}=await fromSpace(target.draft,source,doc.graph.format,doc.graph.syntax);
+      if(copy){
+        const saved=await saveFile(bytes,doc.graph.format);
+        if(saved){
+          try{await visit(saved,(await loadFile(saved)).doc);report(t("已另存为 {0}",saved.name));}
+          finally{await closeFile(saved);}
+        }
+        return;
+      }
+      const current=access.current?.document?.();
+      if(!current||current.dirty||current.saving||pendingPlan.current)throw Error(t("请先保存本地修改。"));
+      const result=await updateFile(opened.ref,{action:"pull",view:linked.view,version:target.version,data:base64(bytes)});
+      const next=await loadFile(opened.ref);
+      reload({...next,entry:await visit(next.ref,next.doc).catch(()=>result),viewport:access.current?.viewport()});
+    }catch(e){report(t(failure(e)));}finally{workingOn(false);}
+  }
+  async function inspectLink(){
+    report("");showTransfer(true);
+    if(!linked)return;
+    try{
+      const rows=await import("./space").then(m=>m.recent(new AbortController().signal));
+      const latest=rows.find(r=>r.id===entry?.id);
+      if(latest&&latest.link?.view===linked.view)remember(latest);
+    }catch(e){report(t(failure(e)));}
   }
   const answer=useRef<((v:boolean)=>void)|null>(null);
   const asCopy=useRef<boolean|CopyOptions>(false),version=useRef(doc.detail.canvas.version);
@@ -382,8 +424,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         const next=await visit(saved,doc);
         remember(next);
         // Never acquire an old binding on Save As, a different account or a replaced file.
-        if(!copy&&linked?.current&&next.link?.view===linked.view&&next.link.version===linked.version){
-          remember(await updateFile(saved,{action:"push",draft:transferDraft(doc,draft),view:linked.view,version:linked.version}));
+        if(!copy&&linked?.current&&!next.link?.modified&&next.link?.view===linked.view&&next.link.version===linked.version){
+          remember(await updateFile(saved,{action:"push",...await transferDraft(doc,linked),view:linked.view,version:linked.version}));
         }else if(next.link&&!next.link.current)tell(t("文件已保存在本地。请在「复制或同步」中核对目标后再同步。"));
       }catch(e){tell(t("文件已保存在本地，空间未更新。{0}",t(failure(e))));}
       return detail;
@@ -448,7 +490,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
       <header className="canvas-fullscreen-head lc-header">
         <div className="lc-left"><button aria-label={t("关闭图文档")} title={files.length===1?t("关闭并返回本地空间"):t("关闭图文档")} onClick={async()=>{if(await beforeExit())close();}}>{files.length===1?<><ArrowLeft size={17}/><span>{t("返回工作台")}</span></>:<X size={17}/>}</button>
           <button aria-label={t("打开图文档")} title={t("打开其他图文档")} onClick={open}><FolderOpen size={17}/></button>
-          <div className="cg-file-name"><strong title={name}>{name}</strong><small><HardDrive size={12}/>{t("本地空间")} · {saving?t("正在保存"):modified?t("未保存"):linked?linked.current?t("已同步"):t("待同步"):t("本地")}</small></div>
+          <div className="cg-file-name"><strong title={name}>{name}</strong><small><HardDrive size={12}/>{t("本地空间")} · {saving?t("正在保存"):modified?t("未保存"):linked?linked.modified?t("空间有更新"):linked.current?t("已同步"):t("待同步"):t("本地")}</small></div>
         </div>
         <div className="canvas-title-slot" ref={target}/>
         <div className="lc-right">
@@ -459,7 +501,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
             </div>
             {runnable&&<button className="cg-run-setup" disabled={saving} aria-label={t("节点与连线")} title={t("节点与连线")} onClick={()=>openFlow()} aria-haspopup="dialog"><Settings2 size={16}/></button>}
           </div>}
-          <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
+          <button disabled={saving||!entry} onClick={()=>void inspectLink()} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
           <LanguageButton source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
           <SaveCopy source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
@@ -495,12 +537,17 @@ function DocumentEditor({opened,close,files,focus,editor}:{
       activeRoot={runner.live?.attempt.root} run={group=>start(flow.draft,group)}
       save={()=>persist()} modified={modified} saving={saving}/>}
     {transfer&&<Prompt title={t("复制或同步")} cancel={()=>{if(!working)showTransfer(false);}}>
-      <strong>{name}</strong><p>{t("原文件保留在本地。目标空间的修改不会写回原文件。")}</p>
-      {!!readPlan(doc.graph)?.nodes.length&&<p>{t("只传递画布内容，运行设置和结果留在本机。")}</p>}
+      <strong>{name}</strong><p>{t("原文件保留在本地。只有选择“从空间更新文件”才会写回。")}</p>
+      {!!readPlan(doc.graph)?.nodes.length&&<p>{t("运行设置随图保存，运行记录只保留在本次会话。")}</p>}
       {linked&&<section className="cg-linked"><b>{t("同步到 {0}",spaceLabel(linked.space))}</b>
-        <p>{t("保存本地文件时更新同一幅画布。目标有其他修改时会暂停。")}</p>
+        <p>{linked.modified?linked.current?t("空间有更新，可将新版本写回当前文件。"):
+          t("文件和空间都已修改。请另存空间副本，原件和画布都会保留。"):
+          t("保存本地文件时更新同一幅画布。目标有其他修改时会暂停。")}</p>
         <div><button disabled={working} onClick={()=>void send("unlink")}>{t("停止同步")}</button>
-          {!linked.current&&<button disabled={working||modified} onClick={()=>void send("push")}>{t("现在同步")}</button>}</div></section>}
+          {linked.modified&&linked.current&&<button className="cg-primary" disabled={working||modified||saving}
+            onClick={()=>void receive(false)}>{t("从空间更新文件")}</button>}
+          {linked.modified&&<button disabled={working||modified||saving} onClick={()=>void receive(true)}>{t("另存空间副本")}</button>}
+          {!linked.current&&!linked.modified&&<button disabled={working||modified} onClick={()=>void send("push")}>{t("现在同步")}</button>}</div></section>}
       <label className="lc-field">{t("目标空间")}<select disabled={working} value={destination} onChange={e=>{select(e.target.value);report("");}}>
         {spaces.map(s=><option key={s.id} value={s.id}>{spaceLabel(s.id)}</option>)}
       </select></label>

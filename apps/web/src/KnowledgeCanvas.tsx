@@ -1985,7 +1985,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     }else if (label !== undefined) updateRelation(id, description===undefined?{label}:{label,description});
     setEditingEdgeId("");
   });
-  const editingRelation=pendingRelation||(editingEdgeId?canvasEdges.find(e=>e.id===editingEdgeId&&(fileCanvas||e.description!==undefined)):undefined);
+  const editingRelation=pendingRelation||(editingEdgeId?canvasEdges.find(e=>e.id===editingEdgeId):undefined);
   const edgeSelection = useMemo(() => new Set(growth.active ? [] : selectedNodeIds), [growth.active, selectedNodeIds]);
   const lanes = useMemo(()=>{
     const pairs=new Map<string,string[]>(),lanes=new Map<string,{index:number;count:number}>();
@@ -2025,7 +2025,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       data: {
         sourceSelected, targetSelected, cuttable: editable,lane:lanes.get(item.id),
         relation: inspectRelation ? { inspect:true,editing:false,start:inspectRelation,finish:finishRelationLabel,description:item.description }
-          : editable ? { editing: !fileCanvas&&item.description===undefined&&editingEdgeId === item.id, start: startRelationLabel,
+          : editable ? { editing: false, start: startRelationLabel,
           finish: finishRelationLabel, register: registerEditorCommit,description:item.description } : undefined,
         conciseAction: editable && anchorsToText && conciseCandidates.get(target) === source
           ? {busy:conciseBusyIds.includes(target),disabled:conciseBusy || !canUseAi,onClick:()=>void simplifyChildren([target],true)} : undefined
@@ -2079,7 +2079,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   useEffect(() => { setEdges(flowEdges); }, [flowEdges, setEdges]);
 
   const connectNodes = useCallback((connection: Connection) => {
-    if (!canEdit || !connection.source || !connection.target || connection.source === connection.target) return;
+    if (!canEdit || !connection.source || !connection.target) return;
     if (canvasEdges.length >= CANVAS_EDGE_LIMIT) {
       setError(t("单个画布最多可保存 {0} 条关系线", CANVAS_EDGE_LIMIT.toLocaleString(intlLocale())));
       return;
