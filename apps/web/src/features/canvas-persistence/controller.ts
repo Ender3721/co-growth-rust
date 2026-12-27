@@ -89,6 +89,7 @@ export function createCanvasPersistence(options: CanvasPersistenceOptions): Canv
   const save = (reason: CanvasSaveReason = "manual"): Promise<boolean> => {
     if (!current()) return Promise.resolve(false);
     const env = ports().environment();
+    if (env.manualOnly && reason === "auto") return Promise.resolve(false);
     if (!env.canEdit) return Promise.resolve(!status.dirty);
     if (env.collaborative && deferred && !applyTeamRemote(deferred.remote, deferred.base)) return Promise.resolve(false);
     if (env.collaborative && composing) return Promise.resolve(false);
@@ -104,7 +105,7 @@ export function createCanvasPersistence(options: CanvasPersistenceOptions): Canv
     if (pending.images.length) return wait(Promise.allSettled(pending.images)).then(() => valid() ? save(reason) : false);
     flushEditors(); commitHistory(); if (!valid()) return Promise.resolve(false);
     if (pendingSave) return pendingSave;
-    if (!ports().save || !status.dirty) return Promise.resolve(true);
+    if (!ports().save || (!status.dirty && !(env.manualOnly && reason === "manual"))) return Promise.resolve(true);
     const snapshot = checkpoint;
     if (!validSize(snapshot)) return Promise.resolve(false);
     const savePort = ports().save!;
@@ -135,7 +136,7 @@ export function createCanvasPersistence(options: CanvasPersistenceOptions): Canv
           if (!status.dirty) localMutation = false;
         }
         if (!valid()) return false;
-        if (reason === "manual") ports().notice(t("画布已保存"));
+        if (reason === "manual") ports().notice(env.manualOnly?"文件已保存":t("画布已保存"));
         if (valid()) ports().saved(saved.canvas.id);
         return true;
       } catch (error) { if (valid()) ports().error(error instanceof Error ? error.message : t("保存失败")); return false; }

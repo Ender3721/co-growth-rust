@@ -2,9 +2,15 @@
 
 用卡片记录内容，用联图整理关系，在画布上安排它们。这个仓库提供本地版的 Rust 内核、WebAssembly 接口、画布、联图编辑器、工作台和本地模块源码。
 
+## 编辑设备上的图文档
+
+「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph。只读写 CGraph/5-draft.1 压缩文档（最大 32 MB）。用 Ctrl+S 保存，Ctrl+Shift+S 另存为。原件在别处改过时请另存为。
+
+在现有画布的「文件」菜单里可置入副本，或直接拖入文件。副本可整体撤销，可选择一起放入文档附件。保存画布不会改动来源文件。也能把整幅画布另存为 .cgraph。
+
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.3/Co-Growth-Local-0.3.3-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.3)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.4/Co-Growth-Local-0.3.4-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.4)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 

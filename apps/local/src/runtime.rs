@@ -51,35 +51,41 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             |r| r.get(0),
         )?)
     };
-    if !exists("runtime_settings_v5")? {
-        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v5(
+    if !exists("runtime_settings_v6")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v6(
           scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
         );")?;
-        let has_online = exists("runtime_settings_v4")?;
+        let has_v5 = exists("runtime_settings_v5")?;
+        let has_online = has_v5 || exists("runtime_settings_v4")?;
         let has_projects = has_online || exists("runtime_settings_v3")?;
-        if has_online {
+        if has_v5 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v5
+                "INSERT INTO module_host.runtime_settings_v6
+                SELECT * FROM module_host.runtime_settings_v5 WHERE scope='@device';",
+            )?;
+        } else if has_online {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v6
                 SELECT * FROM module_host.runtime_settings_v4 WHERE scope='@device';",
             )?;
         } else if has_projects {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v5
+                "INSERT INTO module_host.runtime_settings_v6
                 SELECT * FROM module_host.runtime_settings_v3 WHERE scope='@device';",
             )?;
         } else if schema == 1 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v5
+                "INSERT INTO module_host.runtime_settings_v6
                 SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
             )?;
         } else {
             if exists("runtime_settings")? {
                 tx.execute_batch(
-                    "INSERT INTO module_host.runtime_settings_v5
+                    "INSERT INTO module_host.runtime_settings_v6
                     SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
                 )?;
             }
-            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v5
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v6
                 SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
         }
         let defaults = catalog().defaults();
@@ -87,6 +93,10 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
                 embed_selection(c);
+                c.installed.entry("file.cgraph".into()).or_insert(true);
+                if c.installed.contains_key("canvas.workspace") {
+                    c.links.entry("cgraphCanvas".into()).or_insert_with(|| defaults.links["cgraphCanvas"].clone());
+                }
                 if has_online {
                     catalog().resolve(c).map_err(Error::Rule)?;
                     continue;
@@ -128,7 +138,7 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v5 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v6 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -186,7 +196,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v5"
+        "module_host.runtime_settings_v6"
     } else {
         "main.runtime_settings"
     })

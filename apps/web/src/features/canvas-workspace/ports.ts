@@ -1,4 +1,4 @@
-import type {CanvasNode} from "../../types";
+import type {CanvasNode,CanvasDraft} from "../../types";
 import type {GenerationTransport} from "../canvas-generation";
 
 /** The workspace owns selection and editing. Extensions can request an
@@ -11,6 +11,9 @@ export type CanvasAccess = {
   select(ids:readonly string[]):void;
   create():void;
   openEngineering?():void;
+  document?():{draft:CanvasDraft;dirty:boolean;saving:boolean};
+  saveDocument?():Promise<boolean>;
+  insertDocument?(draft:CanvasDraft):void;
   cards():ReadonlyArray<Readonly<Pick<CanvasNode,"id"|"title">>>;
 };
 export type CanvasHost = {
@@ -18,6 +21,7 @@ export type CanvasHost = {
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
+  file?:{status:(dirty:boolean,saving:boolean)=>void};
   compact?:boolean;
   explanation?:"available"|"offline"|"hidden";
   explain?:(nodeId:string,term:string)=>void;

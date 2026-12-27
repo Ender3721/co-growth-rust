@@ -1,0 +1,364 @@
+//! Only a native dialog or a local shell launch can name a file. The UI
+//! receives a session-scoped handle and a content revision, never a path.
+use crate::{account::Active, db::Store, http::App};
+use axum::{
+    body::Bytes,
+    extract::Path as Param,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Extension, Json, Router,
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use uuid::Uuid;
+
+const MAX: u64 = 32 * 1024 * 1024;
+type Problem = (StatusCode, Json<Value>);
+type Result<T> = std::result::Result<T, Problem>;
+fn failure(message: &str) -> Problem {
+    (StatusCode::BAD_REQUEST, Json(json!({"error":message})))
+}
+fn revision(data: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(data))
+}
+fn valid(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|v| v.eq_ignore_ascii_case("cgraph"))
+        && !path.to_string_lossy().starts_with(r"\\")
+        && path
+            .file_name()
+            .is_some_and(|n| !n.to_string_lossy().contains(':'))
+}
+fn local(path: &Path) -> Result<()> {
+    if !valid(path) || path.is_symlink() {
+        return Err(failure("请选择本机的 .cgraph 文件。"));
+    }
+    Ok(())
+}
+fn read(path: &Path) -> Result<Vec<u8>> {
+    local(path)?;
+    let err = || failure("无法读取文件，可能已移动或没有读取权限。");
+    let f = fs::File::open(path).map_err(|_| err())?;
+    if !f.metadata().map_err(|_| err())?.is_file() {
+        return Err(err());
+    }
+    let mut data = Vec::new();
+    f.take(MAX + 1).read_to_end(&mut data).map_err(|_| err())?;
+    if data.len() as u64 > MAX {
+        return Err(failure("图文档不能超过 32 MB。"));
+    }
+    Ok(data)
+}
+fn write(path: &Path, data: &[u8], expected: Option<&str>) -> Result<()> {
+    local(path)?;
+    if data.len() as u64 > MAX || !data.starts_with(b"PK\x03\x04") {
+        return Err(failure("保存内容不是有效的图文档。"));
+    }
+    let failed = || failure("无法保存，原件和修改都已保留。请检查文件权限或另存为。");
+    let parent = path.parent().ok_or_else(failed)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|_| failed())?;
+    tmp.write_all(data)
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|_| failed())?;
+    if fs::read(tmp.path()).map_err(|_| failed())? != data {
+        return Err(failed());
+    }
+    if let Some(expected) = expected {
+        let conflict = || failure("原文件已被其他程序修改、移动或删除。为避免覆盖，请另存为。");
+        if revision(&read(path).map_err(|_| conflict())?) != expected {
+            return Err(conflict());
+        }
+        if fs::metadata(path)
+            .map_err(|_| failed())?
+            .permissions()
+            .readonly()
+        {
+            return Err(failed());
+        }
+        tmp.persist(path).map_err(|_| failed())?;
+    } else {
+        tmp.persist_noclobber(path).map_err(|_| failed())?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn dialog(save: bool) -> Result<Option<PathBuf>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+    let mut name = vec![0u16; 32768];
+    let filter = "Co-Growth 图文档 (*.cgraph)\0*.cgraph\0\0"
+        .encode_utf16()
+        .collect::<Vec<_>>();
+    let ext = "cgraph\0".encode_utf16().collect::<Vec<_>>();
+    let title = if save {
+        "图文档另存为\0"
+    } else {
+        "打开图文档\0"
+    }
+    .encode_utf16()
+    .collect::<Vec<_>>();
+    let mut input = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        lpstrFile: name.as_mut_ptr(),
+        nMaxFile: name.len() as u32,
+        lpstrFilter: filter.as_ptr(),
+        lpstrDefExt: ext.as_ptr(),
+        lpstrTitle: title.as_ptr(),
+        Flags: OFN_NOCHANGEDIR
+            | OFN_PATHMUSTEXIST
+            | OFN_EXPLORER
+            | OFN_DONTADDTORECENT
+            | OFN_HIDEREADONLY
+            | if save {
+                OFN_OVERWRITEPROMPT
+            } else {
+                OFN_FILEMUSTEXIST
+            },
+        ..Default::default()
+    };
+    // SAFETY: all UTF-16 buffers and the mutable result outlive this synchronous dialog.
+    let ok = unsafe {
+        if save {
+            GetSaveFileNameW(&mut input)
+        } else {
+            GetOpenFileNameW(&mut input)
+        }
+    };
+    if ok == 0 {
+        // SAFETY: queried on the same thread immediately after the dialog returned.
+        return if unsafe { CommDlgExtendedError() } == 0 {
+            Ok(None)
+        } else {
+            Err(failure("无法使用系统文件对话框。"))
+        };
+    }
+    let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    Ok(Some(PathBuf::from(std::ffi::OsString::from_wide(
+        &name[..end],
+    ))))
+}
+#[cfg(not(windows))]
+fn dialog(_: bool) -> Result<Option<PathBuf>> {
+    Err(failure("请使用浏览器的文件选择器。"))
+}
+
+type Handles = HashMap<Uuid, (String, PathBuf)>;
+#[derive(Clone)]
+pub struct Documents {
+    folder: PathBuf,
+    initial: Arc<Mutex<Option<PathBuf>>>,
+    handles: Arc<Mutex<Handles>>,
+    writing: Arc<Mutex<()>>,
+}
+pub fn argument() -> io::Result<Option<PathBuf>> {
+    std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .find(|p| valid(p))
+        .map(std::path::absolute)
+        .transpose()
+}
+#[cfg(all(windows, feature = "embedded"))]
+pub fn notify(folder: &Path, path: &Path) -> io::Result<()> {
+    let dir = folder.join("cgraph-inbox");
+    fs::create_dir_all(&dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    tmp.write_all(
+        path.to_str()
+            .ok_or_else(|| io::Error::other("文件名无效"))?
+            .as_bytes(),
+    )?;
+    tmp.persist_noclobber(dir.join(format!("{}.open", Uuid::new_v4())))?;
+    Ok(())
+}
+impl Documents {
+    pub fn new(data: &Path, initial: Option<PathBuf>) -> Self {
+        Self {
+            folder: data.join("cgraph-inbox"),
+            initial: Arc::new(Mutex::new(initial)),
+            handles: Default::default(),
+            writing: Default::default(),
+        }
+    }
+    fn pending(&self) -> Option<PathBuf> {
+        if let Some(file) = self.initial.lock().ok()?.take() {
+            return Some(file);
+        }
+        for item in fs::read_dir(&self.folder).ok()?.flatten() {
+            let path = item.path();
+            if path.extension().is_none_or(|e| e != "open")
+                || path.is_symlink()
+                || !path.is_file()
+                || fs::metadata(&path).ok()?.len() > 131072
+            {
+                continue;
+            }
+            let file = PathBuf::from(fs::read_to_string(&path).ok()?);
+            if fs::remove_file(&path).is_ok() && valid(&file) && file.is_absolute() {
+                return Some(file);
+            }
+        }
+        None
+    }
+    fn handle(&self, key: &str, id: Uuid) -> Result<PathBuf> {
+        self.handles
+            .lock()
+            .unwrap()
+            .get(&id)
+            .filter(|v| v.0 == key)
+            .map(|v| v.1.clone())
+            .ok_or_else(|| failure("文件已关闭。请重新打开。"))
+    }
+    fn remember(&self, key: String, file: PathBuf) -> Json<Value> {
+        let mut handles = self.handles.lock().unwrap();
+        handles.retain(|_, v| v.0 == key);
+        let id = handles
+            .iter()
+            .find(|(_, v)| v.1 == file)
+            .map(|(k, _)| *k)
+            .unwrap_or_else(Uuid::new_v4);
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        handles.insert(id, (key, file));
+        Json(json!({"id":id.to_string(),"name":name}))
+    }
+}
+async fn enabled(a: &Active) -> Result<()> {
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, "personal")?
+            .for_session(audience)
+            .require("file.cgraph")?;
+        Ok(Value::Null)
+    })
+    .await
+    .map(|_| ())
+    .map_err(|_| failure("图文档模块已暂停，请到构建空间检查模块和画布编辑接线。"))
+}
+async fn worker<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|_| failure("文件操作失败，请重试。"))?
+}
+async fn open(
+    Extension(a): Extension<Active>,
+    Extension(d): Extension<Documents>,
+    Param(mode): Param<String>,
+) -> Result<Json<Value>> {
+    let file = match mode.as_str() {
+        "pending" => d.pending(),
+        "pick" => {
+            enabled(&a).await?;
+            worker(|| dialog(false)).await?
+        }
+        _ => return Err(failure("无效的打开操作。")),
+    };
+    let Some(file) = file else {
+        return Ok(Json(Value::Null));
+    };
+    enabled(&a).await?;
+    local(&file)?;
+    Ok(d.remember(a.key, file))
+}
+fn id(value: &str) -> Result<Uuid> {
+    Uuid::parse_str(value).map_err(|_| failure("文件标识无效。"))
+}
+async fn load(
+    Extension(a): Extension<Active>,
+    Extension(d): Extension<Documents>,
+    Param(token): Param<String>,
+) -> Result<Response> {
+    enabled(&a).await?;
+    let path = d.handle(&a.key, id(&token)?)?;
+    let data = worker(move || read(&path)).await?;
+    Ok(([("x-cgraph-revision", revision(&data))], data).into_response())
+}
+async fn save(
+    Extension(a): Extension<Active>,
+    Extension(d): Extension<Documents>,
+    Param(token): Param<String>,
+    headers: HeaderMap,
+    data: Bytes,
+) -> Result<Json<Value>> {
+    enabled(&a).await?;
+    worker(move || {
+        let _guard = d.writing.lock().unwrap();
+        let (file, expected) = if token == "copy" {
+            let Some(file) = dialog(true)? else {
+                return Ok(Json(Value::Null));
+            };
+            local(&file)?;
+            if d.handles.lock().unwrap().values().any(|v| v.1 == file) {
+                return Err(failure("请另选文件名，不要覆盖已打开的文档。"));
+            }
+            let expected = if file
+                .try_exists()
+                .map_err(|_| failure("无法访问保存位置。"))?
+            {
+                Some(revision(&read(&file)?))
+            } else {
+                None
+            };
+            (file, expected)
+        } else {
+            let path = d.handle(&a.key, id(&token)?)?;
+            let expected = headers
+                .get("x-cgraph-revision")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| failure("缺少原件版本。"))?;
+            (path, Some(expected.to_owned()))
+        };
+        write(&file, &data, expected.as_deref())?;
+        let mut saved = d.remember(a.key, file);
+        saved.0["revision"] = json!(revision(&data));
+        Ok(saved)
+    })
+    .await
+}
+async fn close(
+    Extension(a): Extension<Active>,
+    Extension(d): Extension<Documents>,
+    Param(token): Param<String>,
+) -> Result<StatusCode> {
+    let token = id(&token)?;
+    d.handle(&a.key, token)?;
+    d.handles.lock().unwrap().remove(&token);
+    Ok(StatusCode::NO_CONTENT)
+}
+pub fn routes(d: Documents) -> Router<App> {
+    Router::new()
+        .route("/api/session/cgraph/open/{mode}", post(open))
+        .route(
+            "/api/session/cgraph/files/{token}",
+            get(load).put(save).delete(close),
+        )
+        .layer(Extension(d))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn files_check_revision_and_leave_external_changes_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("图.cgraph");
+        let body = b"PK\x03\x04a";
+        write(&path, body, None).unwrap();
+        assert!(write(&path, body, None).is_err());
+        let original = read(&path).unwrap();
+        write(&path, b"PK\x03\x04b", Some(&revision(&original))).unwrap();
+        fs::write(&path, b"changed elsewhere").unwrap();
+        assert!(write(&path, body, Some(&revision(&original))).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"changed elsewhere");
+        assert!(write(&dir.path().join("test.txt"), body, None).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}

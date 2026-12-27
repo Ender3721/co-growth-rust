@@ -64,6 +64,7 @@ pub fn run(app: tauri::App, wake: OwnedHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        let _ = window.eval("window.dispatchEvent(new Event('cg-document-open'))");
     });
     app.run_return(|_, _| {});
 }

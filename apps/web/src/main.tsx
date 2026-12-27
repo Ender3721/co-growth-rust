@@ -3,6 +3,7 @@ import {session} from "./api";
 import "./styles.css";
 import "./shellLayout.css";
 import "./skin.css";
+import {FileHost} from "./local/cgraph";
 import {LocalApp} from "./local/LocalApp";
 import "./local/local.css";
 
@@ -12,4 +13,4 @@ if(link.hash.startsWith("#unlock=")){
   session.token=link.hash.slice(8);
   history.replaceState(null,"",link.pathname);
 }
-createRoot(document.getElementById("root")!).render(<LocalApp/>);
+createRoot(document.getElementById("root")!).render(<FileHost><LocalApp/></FileHost>);

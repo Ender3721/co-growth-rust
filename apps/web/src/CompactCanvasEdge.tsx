@@ -30,7 +30,20 @@ export function CompactCanvasEdge(props: EdgeProps) {
     sourcePosition: ports ? positions[ports.source.side] : props.sourcePosition,
     targetPosition: ports ? positions[ports.target.side] : props.targetPosition
   };
-  const [path, labelX, labelY] = getBezierPath(endpoints);
+  let [path, labelX, labelY] = getBezierPath(endpoints);
+  const lane=Number(props.data?.lane)||0;
+  if(source&&props.source===props.target){
+    const x=source.x+source.width/2,sign=lane%2?1:-1,y=source.y+(sign===1?source.height:0);
+    const h=sign*(85+55*Math.floor(lane/2)),r=Math.min(44,source.width*.24);
+    path="M"+(x-r)+" "+y+" C"+(x-2*r)+" "+(y+h)+" "+(x+2*r)+" "+(y+h)+" "+(x+r)+" "+y;
+    labelX=x;labelY=y+h*.75;
+  }else if(lane){
+    const {sourceX:x,sourceY:y,targetX:u,targetY:v}=endpoints,len=Math.max(1,Math.hypot(u-x,v-y));
+    const h=(lane%2?1:-1)*68*Math.ceil(lane/2)*(props.source<props.target?1:-1);
+    const a=(x+u)/2+(v-y)*h/len,b=(y+v)/2+(x-u)*h/len;
+    path="M"+x+" "+y+" Q"+a+" "+b+" "+u+" "+v;
+    labelX=(x+2*a+u)/4;labelY=(y+2*b+v)/4;
+  }
   const sourceSelected = props.data?.sourceSelected === true;
   const targetSelected = props.data?.targetSelected === true;
   const highlighted = sourceSelected || targetSelected;

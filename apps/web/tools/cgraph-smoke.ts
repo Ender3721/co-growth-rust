@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import {zipSync} from "fflate";
+import {utf8,digest,pack} from "../src/local/cgraph/archive";
+import {parseGraph,parseValue,VERSION} from "../src/local/cgraph/format";
+import {readDocument,encodeDocument,insertion} from "../src/local/cgraph/document";
+
+const photo=utf8("附件内容");
+const source=[
+  VERSION,'文档 = "d"','图名 = "共享附件"',
+  '附件.m1 = '+JSON.stringify({path:"media/m1.txt",name:"注释.txt",bytes:photo.length,sha256:await digest(photo)}),
+  "[细节]",'@ a | "重名"','  正文 = "竖线 | \\n[关系]"','  附件 = ["m1"]',
+  '@ b | "重名"','  状态 = {"自定":true}','@ c | "孤点"','& e1','  附件 = ["m1"]',
+  '+ g | "内层"','  成员 = ["@a","@b"]','+ h | "外层"','  成员 = ["+g","@c"]',
+  "[关系]","@ a","  ← 依赖 e1 b","  → 反向 e2 b","  -- 相关 e3 b","  → 自指 e4 a"
+].join("\r\n");
+const make=(graph:string,media=photo)=>pack(new Map([["graph.txt",utf8(graph)],["media/m1.txt",media]]));
+const doc=await readDocument(make(source));
+const {nodes,edges}=doc.detail;
+assert.equal(nodes.length,5);
+assert.equal(edges.length,4);
+assert.equal(nodes.find(n=>n.id==="a")!.content,"竖线 | \n[关系]");
+const a=nodes.find(n=>n.id==="a")!;
+a.content="新内容\n@ = | \\";
+a.x+=51;
+const saved=await encodeDocument(doc,{title:"改后",nodes,edges},true);
+const copy=await readDocument(saved.bytes);
+assert.notEqual(copy.graph.header.文档,"d");
+const attached=insertion(copy,true);
+assert.equal(attached.nodes.flatMap(n=>n.media??[]).filter(m=>m.fileName==="注释.txt").length,1);
+const exported=await encodeDocument(copy,attached,true);
+const check=await readDocument(exported.bytes);
+assert.equal(check.attachments.length,1);
+assert.equal(check.detail.nodes.find(n=>n.id==="a")?.media?.[0].url,"data:application/octet-stream;base64,"+Buffer.from(photo).toString("base64"));
+assert.equal(copy.graph.header.图名,"改后");
+assert.deepEqual([...copy.attachments[0].body],[...photo]);
+assert.deepEqual(copy.graph.nodes.get("b")?.fields.状态,{自定:true});
+assert.equal(copy.graph.nodes.get("a")?.fields.正文,a.content);
+assert.deepEqual(copy.graph.groups.get("h")?.fields.成员,["@c","+g"]);
+assert.equal(copy.graph.edges.get("e1")?.source,"b");
+assert.equal(copy.graph.edges.get("e3")?.directed,false);
+assert.equal(copy.graph.edges.get("e4")?.target,"a");
+assert.equal(copy.graph.edges.size,4);
+assert.equal(copy.detail.nodes.find(n=>n.id==="a")!.x-copy.detail.nodes.find(n=>n.id==="b")!.x,a.x-nodes.find(n=>n.id==="b")!.x);
+assert.throws(()=>parseValue('{"id":1,"\\u0069d":2}'),/重复/);
+assert.throws(()=>parseGraph(source.replace("e3 b","e1 b")),/重复/);
+await assert.rejects(readDocument(make(source.replace(VERSION,"Co-Growth CGraph/4"))),/5-draft/);
+await assert.rejects(readDocument(utf8(source)),/5-draft/);
+await assert.rejects(readDocument(make(source.replace("e1 b","e1 missing"))),/端点/);
+await assert.rejects(readDocument(make(source.replace('["@a","@b"]','["+h"]'))),/循环/);
+await assert.rejects(readDocument(make(source,utf8("x"))),/损坏/);
+await assert.rejects(readDocument(zipSync({"../graph.txt":utf8(source)})),/路径/);
+console.log("PASS CGraph/5 round trip, attachment, groups, duplicate titles, directions, invalid files");

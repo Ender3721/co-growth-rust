@@ -84,6 +84,18 @@
     "line": 1
   },
   {
+    "from": "file.cgraph",
+    "to": "canvas.workspace",
+    "file": "apps/web/src/local/cgraph/index.tsx",
+    "line": 3
+  },
+  {
+    "from": "file.cgraph",
+    "to": "ui.custom",
+    "file": "apps/web/src/local/cgraph/index.tsx",
+    "line": 7
+  },
+  {
     "from": "graph.generate",
     "to": "graph.chain",
     "file": "apps/web/src/local/Generate.tsx",
@@ -124,6 +136,12 @@
     "to": "space.access",
     "file": "apps/local/src/structure.rs",
     "line": 3
+  },
+  {
+    "from": "home.start",
+    "to": "file.cgraph",
+    "file": "apps/web/src/local/QuickStart.tsx",
+    "line": 2
   },
   {
     "from": "home.timeline",

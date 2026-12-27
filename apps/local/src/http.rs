@@ -28,6 +28,7 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 #[derive(Clone)]
 pub struct App {
     pub accounts: Arc<Accounts>,
+    pub documents: crate::cgraph::Documents,
     pub host: String,
     #[cfg(not(feature = "embedded"))]
     pub root: PathBuf,
@@ -299,6 +300,7 @@ async fn explain(
 pub fn router(a: App) -> Router {
     Router::new()
         .merge(crate::account::routes())
+        .merge(crate::cgraph::routes(a.documents.clone()))
         .merge(crate::online::routes())
         .merge(crate::plans::routes())
         .route("/", get(asset))

@@ -1,6 +1,6 @@
 [package]
 name = "co-growth-local"
-version = "0.3.3"
+version = "0.3.4"
 edition = "2021"
 publish = false
 description = "Co-Growth personal workspace, loopback only"
@@ -22,11 +22,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
+tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2", optional = true, default-features = false, features = ["wry", "common-controls-v6", "custom-protocol"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Console", "Win32_Security_Cryptography", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-
-[dev-dependencies]
-tempfile = "3"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Console", "Win32_Security_Cryptography", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

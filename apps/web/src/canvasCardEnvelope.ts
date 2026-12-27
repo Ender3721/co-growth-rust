@@ -11,7 +11,10 @@ type EnvelopeMember = { id: string; bounds: Rect };
 
 function fitEnvelope(node: CanvasNode, shape: CardEnvelopeShape, bounds: Rect[]): CanvasNode {
   const object = objectOf(node)!;
-  const { left, top, width, height, points } = envelopeGeometry(bounds, shape);
+  const inset = object.envelope?.padding;
+  const padding = typeof inset === "number" && Number.isFinite(inset) && inset >= 0 && inset <= 1024
+    ? { x: inset, top: inset, bottom: inset } : undefined;
+  const { left, top, width, height, points } = envelopeGeometry(bounds, shape, padding);
   if (node.x === left && node.y === top && node.width === width && node.height === height
     && object.viewWidth === width && object.viewHeight === height && points.length === object.points.length
     && points.every(([x, y], i) => object.points[i][0] === x && object.points[i][1] === y)) return node;

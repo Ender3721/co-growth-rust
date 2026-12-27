@@ -1,4 +1,5 @@
 import {ArrowUpRight,Cloud,HardDrive,LoaderCircle} from "lucide-react";
+import {useGraphFiles} from "./cgraph";
 import {useAccount} from "./useAccount";
 import {Workbench} from "./Workbench";
 import {Brand} from "./Brand";
@@ -6,7 +7,7 @@ import {SyncProgress} from "./SyncProgress";
 import "./account.css";
 
 export function LocalApp(){
-  const a=useAccount();
+  const a=useAccount(),files=useGraphFiles();
   if(a.page==="work")return <Workbench key={a.device?.id||"guest"} account={a}/>;
   return <main className="login-shell lc-entry-page">
     <section className="login-brand"><Brand size={116}/><div><strong>Co-Growth</strong><span>划词解与个人背景工作台</span></div></section>
@@ -30,6 +31,7 @@ export function LocalApp(){
         <button className="secondary-button lc-choice-login" onClick={a.guest} disabled={a.busy} aria-label="暂不登录，直接使用">
           <HardDrive size={18}/>暂不登录，直接使用
         </button>
+        <button className="lc-plain" onClick={files.open}>打开 .cgraph 图文档</button>
         <p className="lc-hint">免登录时，资料只保存在这台电脑上。</p>
       </>:a.page==="authorizing"&&a.pair?<>
         <strong className="lc-pair">{a.pair.code}</strong>

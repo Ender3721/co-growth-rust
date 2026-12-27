@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, feature = "desktop"), windows_subsystem = "windows")]
 mod account;
 mod activity;
+mod cgraph;
 mod db;
 #[cfg(all(windows, feature = "desktop"))]
 mod desktop;
@@ -63,6 +64,7 @@ fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
         ));
     }
     let data = data_dir()?;
+    let document = cgraph::argument()?;
     std::fs::create_dir_all(&data)?;
     #[cfg(unix)]
     {
@@ -87,6 +89,9 @@ fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
             Err(std::fs::TryLockError::WouldBlock) => {
                 #[cfg(all(windows, feature = "embedded"))]
                 if automatic {
+                    if let Some(path) = &document {
+                        cgraph::notify(&data, path)?;
+                    }
                     if launcher::reopen(&data) {
                         return Ok(());
                     }
@@ -131,6 +136,7 @@ fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
     let host = socket.local_addr()?.to_string();
     let router = http::router(http::App {
         accounts: accounts.clone(),
+        documents: cgraph::Documents::new(&data, document),
         #[cfg(not(feature = "embedded"))]
         root,
         host: host.clone(),

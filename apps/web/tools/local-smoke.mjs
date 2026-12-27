@@ -170,6 +170,16 @@ try{
   await page.getByLabel("画布名称").fill("联动画布");
   await click("新建画布");
   await page.locator("dialog").waitFor({state:"hidden"});
+  // A self-contained CGraph/5 fixture for the offline Windows validation image.
+  const graphFile=Buffer.from("UEsDBBQAAAAAAAZhm10rmpPxwgAAAMIAAAAJAAAAZ3JhcGgudHh0Q28tR3Jvd3RoIENHcmFwaC81LWRyYWZ0LjEK5Zu+5ZCNID0gIuWbvuaWh+aho+mqjOaUtiIK5paH5qGjID0gImRvYyIKW+WFs+ezu10KQCBhCiAg4oaSIOebuOWFsyByIGIKW+e7huiKgl0KQCBhIHwgIua1i+ivlei1t+eCuSIKQCBiIHwgIua1i+ivlee7iOeCuSIKKyBnIHwgIuaWh+S7tuWIhue7hCIKICDmiJDlkZggPSBbIkBhIiwiQGIiXQpQSwMEFAAAAAAABmGbXX3t+WRgAAAAYAAAAAsAAABsYXlvdXQuanNvbnsidmVyc2lvbiI6MSwibm9kZXMiOnsiYSI6eyJwb3MiOlstMzAwLDBdLCJzaXplIjpbMjAwLDgwXX0sImIiOnsicG9zIjpbMTAwLDBdLCJzaXplIjpbMjAwLDgwXX19fVBLAQIUABQAAAAAAAZhm10rmpPxwgAAAMIAAAAJAAAAAAAAAAAAAACAAQAAAABncmFwaC50eHRQSwECFAAUAAAAAAAGYZtdfe35ZGAAAABgAAAACwAAAAAAAAAAAAAAgAHpAAAAbGF5b3V0Lmpzb25QSwUGAAAAAAIAAgBwAAAAcgEAAAAA","base64");
+  await page.getByLabel("选择要置入的图文档").setInputFiles({name:"验收.cgraph",mimeType:"application/zip",buffer:graphFile});
+  await click("置入副本");
+  await page.locator(".react-flow__edge-path").first().waitFor({state:"attached"});
+  await page.locator(".small-note-content .node-title-input").first().waitFor();
+  assert.equal(await page.getByLabel("包络名称",{exact:true}).first().inputValue(),"文件分组");
+  await page.keyboard.press("Control+z");
+  await page.locator(".react-flow__node").first().waitFor({state:"detached"});
+  console.log("PASS CGraph/5 placement with editable titles, link, group and undo");
   await click("对象库");
   await page.locator(".lc-library .lc-main").first().click();
   await click("联动放入当前画布");

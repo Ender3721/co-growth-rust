@@ -6,6 +6,7 @@ import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
 import type {CanvasAccess,CanvasHost} from "../features/canvas-workspace";
 import type {ObjectReference} from "../features/object-relations";
 import {WorkbenchFrame,moduleAvailability,OfflineLabel} from "../workbench-ui";
+import {FileMenu,useGraphFiles} from "./cgraph";
 import {useDesktopClose} from "./useDesktopClose";
 import {defaultLayout,type Layout} from "../workbench-ui/layout";
 import type {CanvasDetail,CanvasDraft} from "../types";
@@ -69,6 +70,7 @@ function loadLayout():Layout {
   return {...defaultLayout,size:value==="large"?"large":"normal"};
 }
 export function Workbench({account}:{account:AccountControls}){
+  const files=useGraphFiles();
   const profile=account.device?.personal?"."+account.device.account:"";
   const screenKey="cg.local.screen"+profile;
   const [editor,switchEditor]=useState(()=>sessionStorage.getItem(screenKey)==="editor");
@@ -124,6 +126,10 @@ export function Workbench({account}:{account:AccountControls}){
   const enabled=useCallback((key:string)=>!unavailableHere.has(key)&&(
     runtime?.catalog.modules[key]?accessPolicy.usable(key):true),[runtime,accessPolicy]);
   const explanation=accessPolicy.state("ai.explain");
+  useEffect(()=>{
+    files.leave.current=async()=>!busy&&!conflict&&(!flush.current||await flush.current());
+    return ()=>{files.leave.current=null;};
+  });
   useDesktopClose(async()=>{
     if(conflict)return confirm("当前草稿尚未保存为副本，仍要退出吗？");
     if(busy){report("正在保存或切换内容，请稍后再关闭。");return false;}
@@ -316,6 +322,7 @@ export function Workbench({account}:{account:AccountControls}){
       if(panel==="library"&&!canRead)close();
       return;
     }
+    if(key==="file.cgraph"&&enabled(key)){files.open();return;}
     if(key&&app?.scope==="首页"&&enabled(key)){
       void perform(async()=>{
         list(await repo.catalog());close();screen(false);
@@ -494,7 +501,7 @@ export function Workbench({account}:{account:AccountControls}){
         open={view=>selectView(view)} createCanvas={createCanvas} created={()=>void perform(async()=>list(await repo.catalog()),false)}/>}
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
-      <Chrome home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
+      <Chrome files={enabled("file.cgraph")?<FileMenu access={access}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
         offline={account.offline} more={enabled("study.session")||editing&&(enabled("graph.generate")||explanation!=="hidden")}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
         <div ref={titleRef} className="canvas-title-slot"/>

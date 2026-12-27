@@ -5,6 +5,7 @@ export type CanvasSaveReason = "manual" | "auto" | "exit";
 export type CanvasCheckpoint = CanvasDraft & { revision: number; compactRestore?: CompactLayoutSnapshot };
 export type CanvasPersistenceStatus = Readonly<{ dirty: boolean; saving: boolean }>;
 export type CanvasPersistenceEnvironment = {
+  manualOnly?:boolean;
   canEdit: boolean; collaborative: boolean; backgroundPending: boolean; version: number;
   busy: boolean; interacting: boolean; dragging: boolean;
 };

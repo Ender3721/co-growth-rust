@@ -136,6 +136,13 @@ import { buildSharedAiCanvasStructure, type SharedAiCanvasDirection, type Shared
 import { CANVAS_EDGE_LIMIT, CANVAS_NODE_LIMIT, type CanvasDetail, type CanvasDraft, type CanvasEdge, type CanvasMedia, type CanvasNode, type CanvasNodeType, type CanvasSharePermission, type CanvasShareSummary, type CanvasSummary } from "./types";
 import { webpagePortalContent, webpagePortalUrl } from "./webpagePortal";
 
+// Preserve small, explicitly sized notes without the full editor's minimum chrome.
+function smallNote(node: CanvasNode) {
+  if (node.type !== "note" || !node.height || node.height >= 160 || node.collapsed || node.maximized || objectOf(node)) return false;
+  const files = node.media?.filter(m => !m.canvasPresentation) ?? [];
+  return !files.length || files.length === 1 && files[0].kind === "file" && files[0].url.startsWith("data:");
+}
+
 const nodeColors: Record<CanvasNodeType, string> = {
   source: "var(--teal)",
   explanation: "#1769aa",
@@ -476,7 +483,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         const focused = document.activeElement;
         const focusedEditor = focused instanceof HTMLElement && focused.matches("input,textarea,select,[contenteditable='true']")
           && (canvasSurfaceRef.current?.contains(focused) || canvasToolbarRef.current?.contains(focused));
-        return { canEdit, collaborative, backgroundPending, version: detail.canvas.version,
+        return { canEdit, collaborative, manualOnly:!!host?.file, backgroundPending, version: detail.canvas.version,
           busy: Boolean(busyNodeId || importingStructure || transferringTargetId || generation.getSnapshot().activeCount),
           interacting: Boolean(focusedEditor || standaloneQuestionPosition || sharedAiImportPosition || conversationPreview || canvasContextMenu)
             || Boolean(document.querySelector("dialog[open],.confirm-backdrop,.react-flow__node.dragging,.react-flow__node.resizing")),
@@ -498,6 +505,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const { dirty, saving, setDirty, commitHistory: commitPendingHistory, flushEditors: flushPendingEditors,
     markEditing: markEditingActivity, registerEditor: registerEditorCommit, undo: undoCanvas, redo: redoCanvas,
     isComposing: isCanvasComposing, save: saveCanvas } = persistence;
+  const fileStatus=host?.file?.status;
+  useEffect(()=>{fileStatus?.(dirty,saving);},[fileStatus,dirty,saving]);
   const generateNodeHtml = useLatestCanvasCallback(async (nodeId: string, rawInstruction: string) => {
     const key = `html:${nodeId}`, instruction = rawInstruction.trim();
     if (guest) { guest.requireAccount(); return false; }
@@ -1888,6 +1897,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       className: `flow-node ${objectOf(item) ? "free-object-node" : ""}${objectOf(item)?.annotation ? " canvas-annotation-node" : ""} flow-node-${item.type}${item.collapsed ? " is-collapsed" : ""}${item.maximized ? " is-maximized" : ""}`,
       style: { borderColor: nodeColors[item.type] || "var(--teal)", width: resizing?.bounds.width ?? canvasCardWidth(item), height: resizing?.bounds.height ?? (item.collapsed ? undefined : layout && !objectOf(item) ? (compact ? layout.compact : layout.normal) : item.height || undefined) }
     };
+      if (smallNote(item)) {
+        next.className += " small-note";
+        next.style = { ...next.style, width: Math.max(100, item.width ?? 320), height: Math.max(56, item.height!) };
+      }
       if (concise) { next.className = "canvas-concise-node"; next.style = {width:resizing?.bounds.width ?? concise.width,height:resizing?.bounds.height ?? concise.height}; }
       if (foldedGroup) {
         next.className = "canvas-connected-group-node";
@@ -1942,6 +1955,14 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     setEditingEdgeId("");
   });
   const edgeSelection = useMemo(() => new Set(growth.active ? [] : selectedNodeIds), [growth.active, selectedNodeIds]);
+  const lanes = useMemo(()=>{
+    const counts=new Map<string,number>(),lanes=new Map<string,number>();
+    for(const edge of canvasEdges){
+      const pair=JSON.stringify([edge.source,edge.target].sort()),lane=counts.get(pair)??0;
+      lanes.set(edge.id,lane);counts.set(pair,lane+1);
+    }
+    return lanes;
+  },[canvasEdges]);
   const flowEdges = useMemo<Edge[]>(() => canvasEdges.filter((item) => {
     const child = reversedPaths.has(item.id) ? item.source : item.target;
     return !cutPreview?.has(item.id) && (growth.active || visibleNodeIds.has(item.source) && visibleNodeIds.has(item.target)
@@ -1967,7 +1988,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       label: item.label,
       type: anchorsToText ? "textCanvas" : readingMode ? "compactCanvas" : "adaptiveCanvas",
       data: {
-        sourceSelected, targetSelected, cuttable: editable,
+        sourceSelected, targetSelected, cuttable: editable,lane:lanes.get(item.id),
         relation: editable ? { editing: editingEdgeId === item.id, start: startRelationLabel, finish: finishRelationLabel, register: registerEditorCommit } : undefined,
         conciseAction: editable && anchorsToText && conciseCandidates.get(target) === source
           ? {busy:conciseBusyIds.includes(target),disabled:conciseBusy || !canUseAi,onClick:()=>void simplifyChildren([target],true)} : undefined
@@ -2074,6 +2095,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     flushSync(() => { setCanvasNodes(nextNodes); setCanvasEdges(nextEdges); canvasSelection.replace(added.nodes.map(node => node.id)); setDirty(true); });
     commitPendingHistory();
     setNotice(t("已粘贴 {0} 张独立卡片，可继续编辑", added.nodes.length));
+    return added.nodes.map(n=>n.id);
   });
   const importGraphFile = useLatestCanvasCallback(async (file: File) => {
     const canvasId = detail.canvas.id, token = session.token;
@@ -2269,6 +2291,31 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   };
   const access = useLatestCanvasCallback(():CanvasAccess => ({
     canvasId:detail.canvas.id,
+    document:()=>{
+      flushPendingEditors();commitPendingHistory();
+      const latest=latestCanvasStateRef.current;
+      return {draft:{title:latest.title,nodes:snapshotNodes(latest.nodes),edges:latest.edges},...persistence.getSnapshot()};
+    },
+    saveDocument:()=>saveCanvas("manual"),
+    insertDocument:draft=>{
+      if(!canEdit||growth.active||!draft.nodes.length)throw Error("请先打开可编辑的画布和非空图文档。");
+      const rect=canvasSurfaceRef.current?.getBoundingClientRect(),flow=flowInstanceRef.current;
+      if(!rect||!flow)throw Error("画布尚未就绪。");
+      const center=flow.screenToFlowPosition({x:rect.left+rect.width/2,y:rect.top+rect.height/2});
+      const right=(n:CanvasNode)=>n.x+(n.width??320),bottom=(n:CanvasNode)=>n.y+(n.height??210);
+      const left=Math.min(...draft.nodes.map(n=>n.x)),top=Math.min(...draft.nodes.map(n=>n.y));
+      const w=Math.max(...draft.nodes.map(right))-left,h=Math.max(...draft.nodes.map(bottom))-top;
+      const position={x:center.x-w/2,y:center.y-h/2};
+      for(const n of [...latestCanvasStateRef.current.nodes].sort((a,b)=>a.x-b.x)){
+        if(n.x<position.x+w+96&&right(n)>position.x-96&&n.y<position.y+h+96&&bottom(n)>position.y-96)
+          position.x=right(n)+96;
+      }
+      const ids=pasteCards({format:"co-growth-cards",version:1,nodes:draft.nodes,edges:draft.edges},position);
+      if(!ids?.length)throw Error("无法置入图文档，请检查画布容量。");
+      setNotice("已置入独立副本，可整体撤销。");
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(activeCanvasIdRef.current===detail.canvas.id)
+        void flow.fitView({nodes:ids.map(id=>({id})),padding:.32,maxZoom:1.1,duration:220});}));
+    },
     selection:()=>[...canvasSelection.ids],
     viewport:()=>flowInstanceRef.current?.getViewport(),
     locate:ids=>locateNode(ids.filter(k=>canvasNodesById.has(k))),
@@ -2285,6 +2332,9 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     let active=true;
     registerAccess({
       canvasId:detail.canvas.id,
+      document:()=>{if(!active)throw Error("画布已切换。");return access().document!();},
+      saveDocument:()=>active?access().saveDocument!():Promise.resolve(false),
+      insertDocument:draft=>{if(!active)throw Error("画布已切换。");access().insertDocument!(draft);},
       selection:()=>active?access().selection():[],viewport:()=>active?access().viewport():undefined,
       select:ids=>{if(active)access().select(ids);},locate:ids=>{if(active)access().locate(ids);},
       create:()=>{if(active)access().create();},openEngineering:()=>{if(active)access().openEngineering?.();},cards:()=>active?access().cards():[]
@@ -2653,7 +2703,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
             canvasSurfaceRef.current?.focus({preventScroll:true});
           }} open={searching} setOpen={setSearching} shortcut={shortcutTitle(t("搜索画布"), "canvas.search", shortcuts)} />
           <div className="canvas-toolbar-end">
-            <button data-tour="save-canvas" className="save" aria-keyshortcuts={shortcutAria("canvas.save", shortcuts)} title={shortcutTitle(t("保存画布"), "canvas.save", shortcuts) + t("；停止操作约 8 秒后自动保存，两次自动保存至少间隔 30 秒；退出画布后继续保存")} onClick={() => void saveCanvas()} disabled={!canEdit || !dirty || saving}>{saving ? t("保存中") : dirty ? t("保存画布") : backgroundPending ? t("待保存") : t("已保存")}</button>
+            <button data-tour="save-canvas" className="save" aria-keyshortcuts={shortcutAria("canvas.save", shortcuts)} title={host?.file?"保存图文档 (Ctrl+S)":shortcutTitle(t("保存画布"), "canvas.save", shortcuts) + t("；停止操作约 8 秒后自动保存，两次自动保存至少间隔 30 秒；退出画布后继续保存")} onClick={() => void saveCanvas()} disabled={!canEdit || !dirty || saving}>{saving ? t("保存中") : dirty ? host?.file?"保存文件":t("保存画布") : backgroundPending ? t("待保存") : t("已保存")}</button>
             {onTransferToDiscovery && <details className="canvas-share-menu canvas-transfer-menu" ref={transferMenuRef}>
               <summary>{t("复制到其他画布")}<ChevronDown size={14} /></summary>
               <div className="canvas-share-popover canvas-transfer-popover">
@@ -2793,6 +2843,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         deleteKeyCode={null}
         defaultViewport={viewportMemory.initial}
         fitView={initiallyHasNodes && !viewportMemory.initial}
+        fitViewOptions={host?.file || detail.nodes.some(smallNote) ? {padding: .34, maxZoom: 1.15} : undefined}
         minZoom={CANVAS_MIN_ZOOM}
         maxZoom={1.8}
       >
@@ -3393,6 +3444,33 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
 
   const cardStyle = { "--canvas-body-height": `${cardLayout?.body ?? 140}px`, "--node-color": nodeColors[node.type], "--node-tint": nodeTints[node.type] } as CSSProperties;
 
+  const handles = <>
+      <Handle type="target" position={Position.Left} isConnectable={!readOnly} />
+      <Handle type="source" position={Position.Right} isConnectable={!readOnly} />
+      <Handle id="top" type="target" position={Position.Top} isConnectable={!readOnly} />
+      <Handle id="bottom" type="source" position={Position.Bottom} isConnectable={!readOnly} />
+  </>;
+  if (smallNote(node)) {
+    const attachment = node.media?.find(m => !m.canvasPresentation);
+    const edit = {
+      readOnly: readOnly || generating, onBlur: commitEditorDrafts,
+      onCompositionStart: beginEditorComposition, onCompositionEnd: endEditorComposition
+    };
+    return <article data-canvas-selection-card={node.id} data-tour-node={node.id} className="small-note-content" style={cardStyle}>
+      {handles}
+      <header>
+        <input {...edit} aria-label={t("卡片标题")} className="node-title-input nodrag" value={titleDraft}
+          onChange={event => changeEditorDraft("title", event.target.value)}
+          onKeyDown={event => {event.stopPropagation(); if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();}}/>
+        {attachment && <a className="nodrag" href={attachment.url} download={attachment.fileName || attachment.title}
+          title={"保存附件 · "+attachment.title} aria-label="保存附件"><Paperclip size={13}/></a>}
+        <button className="nodrag" title="全屏查看" aria-label="全屏查看" onClick={() => {commitEditorDrafts(); onInspect(node.id);}}><Expand size={13}/></button>
+      </header>
+      <textarea {...edit} aria-label="卡片正文" className="nodrag nowheel" value={contentDraft}
+        onChange={event => changeEditorDraft("content", event.target.value)} onKeyDown={event => event.stopPropagation()}/>
+    </article>;
+  }
+
   return (
     <><CanvasImageTextContext.Provider value={imageTextContext}><article ref={cardRef} data-canvas-selection-card={node.id} aria-busy={generating} data-tour-node={node.id} className={`canvas-node-card${compact ? " reading-compact" : ""}${data.resizing ? " is-resizing" : ""}${node.collapsed ? " is-collapsed" : ""}${node.maximized ? " is-maximized" : ""}`} style={cardStyle}>
       <NodeResizer
@@ -3406,10 +3484,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         onResize={previewResize}
         onResizeEnd={finishResize}
       />
-      <Handle type="target" position={Position.Left} isConnectable={!readOnly} />
-      <Handle type="source" position={Position.Right} isConnectable={!readOnly} />
-      <Handle id="top" type="target" position={Position.Top} isConnectable={!readOnly} />
-      <Handle id="bottom" type="source" position={Position.Bottom} isConnectable={!readOnly} />
+      {handles}
       {!node.collapsed && highlightAnchors.map((anchor) => {
         const offset = anchorOffsets[anchor.id];
         return <Handle

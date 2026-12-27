@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react";
-import {Blocks,Compass,Library,Network} from "lucide-react";
+import {useGraphFiles} from "./cgraph";
+import {Blocks,Compass,FolderOpen,Library,Network} from "lucide-react";
 import type {SpaceObject} from "@co-growth/contracts/graph";
 import {QuickColumn,StartPreview,type QuickSection} from "../DashboardQuickStart";
 import {CanvasProjectPreview} from "../CanvasProjectPreview";
@@ -31,6 +32,7 @@ function preview(view:View,detail?:CanvasDetail):CanvasSummary|undefined {
 }
 
 export function QuickStart({repo,views,detail,enabled,connected,page,createCanvas,open,build,busy}:Props){
+  const files=useGraphFiles();
   const [expanded,expand]=useState<Partial<Record<QuickSection,boolean>>>({});
   const [stars,load]=useState<SpaceObject[]>();
   const [error,report]=useState(false);
@@ -50,7 +52,10 @@ export function QuickStart({repo,views,detail,enabled,connected,page,createCanva
   return <section className="dashboard-quick" aria-labelledby="dashboard-quick-title">
     <div className="lc-quick-heading">
       <h2 id="dashboard-quick-title">快速开始</h2>
-      <button onClick={build} disabled={busy}><Blocks size={16}/>构建空间</button>
+      <div>
+        {enabled("file.cgraph")&&<button onClick={files.open} title="打开设备上的 .cgraph"><FolderOpen size={16}/>打开图文档</button>}
+        <button onClick={build} disabled={busy}><Blocks size={16}/>构建空间</button>
+      </div>
     </div>
     <div className="dashboard-quick-columns">
       <QuickColumn label="新的探索与构建" icon={<Compass/>} open={!!expanded.start} reveal={reveal("start")}>
