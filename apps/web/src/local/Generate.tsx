@@ -69,7 +69,7 @@ export function Generate({ runtime, busy, commit, configure, slot, reset }: {
   }
   const next=group?.keep&&range&&range.last<group.count
     ? {text,batch:batchAt(group.key,group.count,range.last+1),material:true} : undefined;
-  const controls=group&&<BatchControls value={group} disabled={reading||busy} preview={!!active&&!material}
+  const controls=group&&<BatchControls text={text} split={plan.split} value={group} disabled={reading||busy} preview={!!active&&!material}
     update={value=>{choose(value);say("");}}/>;
   return <>
     <div className="lc-row"><span>{t(plan.parser)} · {t(plan.organizer)}</span><button disabled={reading||busy} onClick={configure}>{t("更换方式")}</button></div>

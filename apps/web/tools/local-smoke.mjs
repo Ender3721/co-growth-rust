@@ -292,6 +292,8 @@ try{
   await resumeMaterial({page,click,more,shot,read,modelCalls});
   const {reviewRange}=await import("./range-review-smoke.mjs");
   await reviewRange({page,click,more,shot,read,modelCalls});
+  const {findSections}=await import("./section-search-smoke.mjs");
+  await findSections({page,click,more,shot,read,modelCalls});
   await click("任务引领");
   await page.getByLabel("新任务",{exact:true}).fill("阅读光合作用");
   await click("添加任务");

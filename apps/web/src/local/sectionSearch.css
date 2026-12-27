@@ -1,0 +1,10 @@
+.lc-lookup { min-width:0; border:none; border-top:1px solid var(--line); margin:4px 0 0; padding:8px 0 0; display:grid; gap:8px; }
+.lc-lookup label { display:grid; gap:4px; }
+.lc-lookup input[type=search] { min-width:0; width:100%; border-radius:8px; border:1px solid var(--line); padding:8px 9px; font:inherit; font-size:16px; color:inherit; background:var(--paper,white); }
+.lc-lookup section { display:grid; gap:6px; min-width:0; }
+.lc-lookup p { margin:0; white-space:normal; overflow-wrap:anywhere; font-size:13px; }
+.lc-lookup .lc-limits p { font-size:12px; }
+.lc-lookup nav { display:flex; flex-wrap:wrap; gap:5px; }
+.lc-lookup nav button { color:var(--teal); background:var(--paper,white); padding:6px 8px; border-radius:8px; border:1px solid var(--line); font-size:12px; font-weight:600; min-height:36px; }
+.lc-lookup nav button:disabled { opacity:.55; }
+.lc-lookup b { color:var(--teal); }

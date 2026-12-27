@@ -1,6 +1,8 @@
 import {useEffect,useRef} from "react";
 import {t} from "../i18n";
 import "./batches.css";
+import {SectionSearch} from "./sectionSearch";
+import type {Piece} from "./draft";
 
 export type Batch = {key:string; count:number; first:string; last:string; keep:boolean};
 export const limit=200;
@@ -15,7 +17,8 @@ export function bounds(batch:Batch) {
   if(first>=1 && first<=last && last<=batch.count && last-first<limit)return {first,last};
 }
 
-export function BatchControls({value,update,disabled,preview}:{
+export function BatchControls({value,update,disabled,preview,text,split}:{
+  text:string;split:(text:string)=>Piece[];
   value:Batch;update:(b:Batch)=>void;disabled:boolean;preview:boolean
 }){
   const range=bounds(value);
@@ -31,6 +34,7 @@ export function BatchControls({value,update,disabled,preview}:{
       <small>{t("按材料分切后的顺序编号，与文件页码无关。")}</small>
       <div>{field("first",t("起始段"))}{field("last",t("结束段"))}</div>
       {!range&&<span role="alert">{t("请按顺序输入 1 至 {0} 的整数，每次最多 200 段。",value.count)}</span>}
+    <SectionSearch text={text} split={split} value={value} update={update} disabled={disabled} max={limit} range={range}/>
     </>}
     {preview&&range&&<small>{t("以下卡片从 1 重新编号，每批单独成图。")}</small>}
     {preview&&range&&range.last<value.count&&<label>
