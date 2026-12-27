@@ -28,6 +28,12 @@ export async function loadFile(ref:FileRef){
   const doc=await readDocument(new Uint8Array(await res.arrayBuffer()),ref.name);
   return {ref:{...ref,revision},doc};
 }
+// Validate the original handle without repacking an unchanged ZIP. A new
+// archive timestamp alone would break the link to the last synced revision.
+export async function verifyFile(ref:FileRef){
+  const res=await request("files/"+ref.id,{method:"HEAD",cache:"no-store"});
+  if(res.headers.get("x-cgraph-revision")!==ref.revision)throw Error(t("文件已在外部更改，请重新打开后再操作。"));
+}
 export async function saveFile(data:Uint8Array,format:GraphFormat,ref?:FileRef):Promise<FileRef|null>{
   const response=await request("files/"+(ref?.id??"copy"),{method:"PUT",body:new Uint8Array(data),
     headers:{"Content-Type":"application/octet-stream","x-cgraph-format":format,...(ref?{"x-cgraph-revision":ref.revision}:{})}});

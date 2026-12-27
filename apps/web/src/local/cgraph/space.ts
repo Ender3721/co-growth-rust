@@ -1,7 +1,7 @@
 import {wireDraft} from "./parts";
 import {api,post} from "../../api";
 import type {CanvasDraft} from "../../types";
-import type {DocumentArchive} from "@co-growth/contracts/graph";
+import type {DocumentArchive,DocumentDates} from "@co-growth/contracts/graph";
 import {toSpace} from "./exchange";
 import type {FileRef} from "./device";
 import type {DocumentData} from "./document";
@@ -32,10 +32,10 @@ export function visit(ref:FileRef,doc:DocumentData,refresh?:string){
   return updateFile(ref,{action:"visit",title:doc.detail.canvas.title,nodes:doc.graph.nodes.size,refresh,...documentPreview(doc)});
 }
 export async function spaceSnapshot(space:string,view:string){
-  const detail=await api<{canvas:{version:number;id:string;title:string};document?:DocumentArchive|null}&Pick<CanvasDraft,"nodes"|"edges">>(
+  const detail=await api<{canvas:{version:number;id:string;title:string};dates?:DocumentDates;document?:DocumentArchive|null}&Pick<CanvasDraft,"nodes"|"edges">>(
     root+"spaces/"+encodeURIComponent(space)+"/"+encodeURIComponent(view),{cache:"no-store"});
   if(detail.canvas.id!==view)throw Error("画布已切换。");
-  return {draft:{title:detail.canvas.title,nodes:detail.nodes,edges:detail.edges},document:detail.document,version:detail.canvas.version};
+  return {draft:{title:detail.canvas.title,nodes:detail.nodes,edges:detail.edges},document:detail.document,version:detail.canvas.version,dates:detail.dates};
 }
 export async function transferDraft(doc:DocumentData,link?:Entry["link"]){
   if(!link)return wireDraft(await toSpace(doc));

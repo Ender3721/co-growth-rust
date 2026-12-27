@@ -2,13 +2,13 @@
 -- Materialize the narrow keys once. Pin the inner join to this view so
 -- SQLite never scans the space's entire history for every project.
 WITH projects AS MATERIALIZED (
-  SELECT o.id, o.title, o.revision, o.created,
+  SELECT o.id, o.title, o.revision, o.born AS created,
          p.id IS NOT NULL AS pinned, f.id IS NOT NULL AS favorite,
-         COALESCE((SELECT max(h.saved) FROM history h WHERE h.space=o.space AND h.id=o.id),o.created) AS saved,
+         o.saved,
          CASE WHEN o.kind='canvas' THEN
            (SELECT v.id FROM views v WHERE v.space=o.space AND v.object=o.id
             ORDER BY (v.id=v.object) DESC, v.rowid LIMIT 1) END AS view_id
-  FROM objects o
+  FROM timed_objects o
   LEFT JOIN progress p ON p.space=o.space AND p.kind='project-pin' AND p.id=o.id
   LEFT JOIN progress t ON t.space=o.space AND t.kind='project-removed' AND t.id=o.id
   LEFT JOIN favorites f ON f.space=o.space AND f.id=o.id
@@ -22,7 +22,7 @@ WITH projects AS MATERIALIZED (
   SELECT id, title, revision, pinned, favorite, view_id, created,
     CASE WHEN view_id IS NULL THEN saved ELSE
       max(saved,coalesce((SELECT max(h.saved) FROM refs r
-        CROSS JOIN history h ON h.space=r.space AND h.id=r.object
+        CROSS JOIN timed_objects h ON h.space=r.space AND h.id=r.object
         WHERE r.space=?1 AND r.view=projects.view_id),0)) END AS updated
   FROM projects
   ORDER BY pinned DESC,updated DESC,created DESC,id LIMIT ?4 OFFSET ?5

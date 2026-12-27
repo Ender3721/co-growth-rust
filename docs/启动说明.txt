@@ -19,6 +19,7 @@ Co-Growth 本地版 0.3.19 · Windows 10 / 11 x64
    Edit an active input to rerun that structure. Details shows the full output. Select × to stop.
    The runner uses built-in Rust operations on this device. Opening a document never starts a run.
    在「画布结构」点卡片、联图或画布旁的「同步」或「副本」，查看范围后可只切换这一处。恢复同步前可对比当前副本与来源。
+   对象详情显示创建时间和最近修改时间。查看或收藏不改时间。同步时只补齐缺少的记录，旧版本时间尚未核实会暂时留空。
    分开或合并联图，保存后会生成新联图。在原联图的详情里查看「联图去向」。原链接和收藏继续保留。
    「画布结构 → 复制关系描述」可复制文字。点「另存为」选择副本格式和语法。给 0.3.7 和 0.3.8 用户选 .cgraph 和中文。
    Open .cgraph or .cgraphx files offline. Click a relationship name to edit its description. Choose Save as to convert a copy. Ctrl+S keeps the current format and language.

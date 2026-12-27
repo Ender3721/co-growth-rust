@@ -1,5 +1,11 @@
 import {z} from "zod";
 
+// The complete saved graph includes its canvas, reusable cards and structures.
+// These display dates are not part of an archive or a client write request.
+const instant=z.number().int().positive().max(8640000000000000);
+export const documentDates=z.object({createdAt:instant,updatedAt:instant}).strict();
+export type DocumentDates=z.infer<typeof documentDates>;
+
 // Part zero contains only the map between file IDs and canvas positions. The
 // other names are ZIP entry names. Hashes cover the actual DEFLATE streams.
 // A missing payload must resolve in the same authorized canvas and revision.

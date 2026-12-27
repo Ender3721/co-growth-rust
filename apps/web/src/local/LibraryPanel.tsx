@@ -4,7 +4,7 @@ import {t} from "../i18n";
 import {CopyReference} from "../features/object-relations";
 import {setObjectFavorite} from "../features/space-objects";
 import type {SpaceObject} from "@co-growth/contracts/graph";
-import {LinkPreview} from "../features/space-objects";
+import {LinkPreview,ObjectDates} from "../features/space-objects";
 import {failure,type LinkRequest,type LocalObject,type Repository,type View,type Filter,type LocalCommand,type Version} from "./repository";
 
 const names={card:"卡片",graph:"联图",canvas:"画布",favorites:"收藏"};
@@ -58,6 +58,7 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
       <div className="lc-detail-title"><h3>{item.title}</h3>{favoriteButton(item)}<CopyReference compact
         owner={{kind:item.kind,id:item.id,teamId:space,library:true}} title={item.title}/></div>
       <p className="lc-muted">{names[item.kind]} · v{item.version} · {spaceName}</p>
+      <ObjectDates object={item}/>
       {!!item.successors?.length&&<>
         <h4>{t("联图去向")}</h4>
         {item.successors.map(next=><div className="lc-row" key={next.id}>

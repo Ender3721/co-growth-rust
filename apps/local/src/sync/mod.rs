@@ -3,6 +3,7 @@
 //! operation id and body. No local or cloud deletions are inferred.
 mod compare;
 mod confirmation;
+pub(crate) mod dates;
 mod import;
 pub(crate) mod locations;
 mod media;
@@ -42,6 +43,8 @@ struct Entry {
 struct Manifest {
     items: Vec<Entry>,
     favorites: Vec<String>,
+    #[serde(default)]
+    object_dates: bool,
     card_pins: Option<Vec<String>>,
     card_locations: Option<Vec<locations::Location>>,
     #[serde(default)]
@@ -441,6 +444,9 @@ async fn transfer(
             Err(Error::Invalid) => skip(&mut result, "数据格式或连接无效"),
             Err(e) => return Err(e),
         }
+    }
+    if download && index.object_dates {
+        dates::transfer(a, d, client).await?;
     }
     updates.publish(Stage::Favorites, 0, 0, &result);
     let stars = index.favorites.clone();

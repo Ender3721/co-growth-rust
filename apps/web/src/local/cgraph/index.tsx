@@ -23,7 +23,7 @@ import {session} from "../../api";
 import {t,useUiLanguage,useUiLanguagePreference} from "../../i18n";
 import {WorkbenchFrame} from "../../workbench-ui";
 import {defaultLayout} from "../../workbench-ui/layout";
-import {isGraphFile,loadFile,selectFile,saveFile,readCopy,closeFile,type FileRef} from "./device";
+import {isGraphFile,loadFile,selectFile,saveFile,verifyFile,readCopy,closeFile,type FileRef} from "./device";
 import {emptyDocument,encodeDocument,insertion,type DocumentData} from "./document";
 import {LanguageButton,newFileSyntax,SaveCopy,type CopyOptions} from "./Preferences";
 import type {GraphFormat} from "./format";
@@ -200,7 +200,7 @@ export function FileMenu({access,allowExport,space,version,attachments}:{space:s
       const stored=await spaceSnapshot(space,access.canvasId);
       if(stored.version!==version)throw Error(t("画布已有更新，请载入后再导出。"));
       const {bytes}=await fromSpace(snapshot.dirty?snapshot.draft:stored.draft,stored.document,format,
-        stored.document?undefined:newFileSyntax());
+        stored.document?undefined:newFileSyntax(),snapshot.dirty?undefined:stored.dates);
       const saved=await saveFile(bytes,format);
       if(saved){
         try{await visit(saved,(await loadFile(saved)).doc);tell(t("已另存为 {0}",saved.name));}
@@ -376,7 +376,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       const target=await spaceSnapshot(linked.space,linked.view);
       if(!copy&&(!linked.current||target.version===linked.version))return;
       const source=target.document??(await toSpace(doc,null,target.draft)).document;
-      const {bytes}=await fromSpace(target.draft,source,doc.graph.format,doc.graph.syntax);
+      const {bytes}=await fromSpace(target.draft,source,doc.graph.format,doc.graph.syntax,target.dates);
       if(copy){
         const saved=await saveFile(bytes,doc.graph.format);
         if(saved){
@@ -431,6 +431,13 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       // Only an explicit Save As selection may change an existing file's syntax.
       const options=typeof copy==="object"?copy:undefined;
       const plan=pendingPlan.current;
+      // The persistence controller has flushed pending edits. A repeated
+      // Ctrl+S still checks the file handle, without re-dating the document.
+      const unchanged=!copy&&!plan&&doc.files.has("graph.txt")&&access.current?.document?.().dirty===false;
+      if(unchanged){
+        await verifyFile(previous);
+        return doc.detail;
+      }
       const encoded=await encodeDocument(doc,draft,!!copy,options?.syntax,options?.format,plan??undefined);
       const saved=await saveFile(encoded.bytes,encoded.graph.format,copy?undefined:previous);
       if(!saved)return;

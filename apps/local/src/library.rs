@@ -80,6 +80,14 @@ impl Store<'_> {
         let mut detail = json!({"teamId":self.space,"kind":o.kind,"id":o.id,"title":o.title,"version":o.version,
             "linked":o.linked,"origins":o.origins,"locations":positions.len(),"positions":positions,
             "favorite":favorite,"parent":o.split_from,"reason":o.reason});
+        if let Some((created, updated)) = crate::sync::dates::detail(*self, &o)? {
+            if created > 0 {
+                detail["createdAt"] = json!(created);
+            }
+            if updated > 0 {
+                detail["updatedAt"] = json!(updated);
+            }
+        }
         if o.kind == "graph" {
             let mut stmt = self.db.prepare(
                 "SELECT j.key,c.id,c.title FROM current_objects o,json_each(o.snapshot,'$.body.nodes') j
@@ -144,9 +152,9 @@ impl Store<'_> {
             Value::Null
         };
         let views = if active.contains("canvas.library") {
-            let mut stmt=self.db.prepare("SELECT v.id,o.id,o.title,v.revision,(SELECT COUNT(*) FROM refs r JOIN objects b
+            let mut stmt=crate::sync::dates::query(*self,"SELECT v.id,o.id,o.title,v.revision,(SELECT COUNT(*) FROM refs r JOIN objects b
            ON b.space=r.space AND b.id=r.object WHERE r.space=v.space AND r.view=v.id AND b.kind='card'),
-           (SELECT MAX(saved) FROM history h WHERE h.space=v.space AND
+           (SELECT MAX(saved) FROM timed_objects h WHERE h.space=v.space AND
               h.id IN (SELECT v.object UNION ALL SELECT object FROM refs WHERE space=v.space AND view=v.id))
            FROM views v JOIN objects o ON v.space=o.space AND v.object=o.id WHERE v.space=?1 ORDER BY v.rowid")?;
             let views=stmt.query_map([self.space],|r|Ok(json!({"id":r.get::<_,String>(0)?,"object":r.get::<_,String>(1)?,

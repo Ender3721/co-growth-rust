@@ -46,7 +46,10 @@ export type ProjectPage=z.infer<typeof projectPageSchema>;
 export const objectLocationSchema = z.object({
   canvasId:id, title:z.string(), nodeIds:z.array(id), placement:id
 });
+// UTC milliseconds. Older libraries can omit dates they cannot establish.
+const instant=z.number().int().positive().max(8640000000000000);
 export const spaceObjectDetailSchema = spaceObjectSchema.extend({
+  createdAt:instant.optional(),updatedAt:instant.optional(),
   positions:z.array(objectLocationSchema),parent:id.nullish().transform(value=>value??undefined),reason:z.string().optional(),
   members:z.array(z.object({id,card:id,title:z.string()})).optional(),
   successors:z.array(objectVersionSchema.extend({title:z.string(),sourceVersion:revision})).optional(),

@@ -2,7 +2,7 @@ import {t} from "../../i18n";
 import {CANVAS_EDGE_LIMIT,CANVAS_NODE_LIMIT,type CanvasDetail,type CanvasDraft,type CanvasNode,type CanvasMedia} from "../../types";
 import {createCardEnvelope} from "../../canvasCardEnvelope";
 import {objectOf,objectMedia,envelopeBinding} from "../../canvasObjects";
-import {canvasEdgeSchema} from "@co-growth/contracts/graph";
+import {canvasEdgeSchema,documentDates,type DocumentDates} from "@co-growth/contracts/graph";
 import {digest,pack,unpack,text,utf8} from "./archive";
 import {flowKey,readPlan,writePlan} from "./plan";
 import {parseGraph,graphText,parseValue,isRecord,requireValue,type Fields,type Graph,type GraphFormat,type Syntax} from "./format";
@@ -191,11 +191,18 @@ export function emptyDocument(syntax:Syntax="zh",format:GraphFormat="cgraph"):Do
     detail:{canvas:{id:crypto.randomUUID(),title:syntax==="en"?"Untitled":"未命名",canvas_type:"knowledge_discovery",version:1},nodes:[],edges:[]}};
 }
 const entries=(map:Map<string,unknown>)=>Object.fromEntries(map);
-export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=false,syntax:Syntax=doc.graph.syntax,format:GraphFormat=doc.graph.format,plan=readPlan(doc.graph)){
+export async function encodeDocument(doc:DocumentData,draft:CanvasDraft,asCopy=false,syntax:Syntax=doc.graph.syntax,format:GraphFormat=doc.graph.format,plan=readPlan(doc.graph),dates?:DocumentDates){
   const old=doc.graph;
   requireValue(asCopy||format===old.format,t("转换格式时请另存副本。"));
-  const header:Fields={...old.header,图名:draft.title,修改时间:new Date().toISOString()};
-  if(asCopy)header.文档=crypto.randomUUID();
+  const saved=dates&&!asCopy?documentDates.parse(dates):undefined;
+  const modified=new Date(saved?.updatedAt??Date.now()).toISOString();
+  const header:Fields={...old.header,图名:draft.title,修改时间:modified};
+  if(asCopy){
+    header.文档=crypto.randomUUID();
+    header.创建时间=modified;
+  } else if(saved&&(!doc.files.has("graph.txt")||header.创建时间===undefined)){
+    header.创建时间=new Date(saved.createdAt).toISOString();
+  }
   const graph:Graph={format,syntax,header,nodes:new Map(),edges:new Map(),groups:new Map()};
   writePlan(graph,plan,draft);
   const shapes=new Map<string,Fields>(),paths=new Map<string,Fields>(),frames=new Map<string,Fields>();

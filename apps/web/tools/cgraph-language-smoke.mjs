@@ -85,6 +85,9 @@ try{
       const written=await readFile(file);
       assert.equal(graph(written).split("\n")[0],line(syntax));
       assert(graph(written).includes(edited));
+      const [again]=await Promise.all([page.waitForResponse(r=>r.request().method()==="HEAD"&&r.url().includes("/cgraph/files/")),page.keyboard.press("Control+s")]);
+      assert(again.ok());
+      assert.deepEqual(await readFile(file),written,"repeat save must preserve the complete file revision");
       // Inspect the bytes presented to the native save dialog and simulate Cancel.
       let offered;
       await page.route("**/api/session/cgraph/files/copy",async route=>{

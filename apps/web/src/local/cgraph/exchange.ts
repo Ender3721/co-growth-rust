@@ -1,4 +1,4 @@
-import type {DocumentArchive} from "@co-growth/contracts/graph";
+import type {DocumentArchive,DocumentDates} from "@co-growth/contracts/graph";
 import type {CanvasDraft,CanvasNode} from "../../types";
 import {envelopeBinding,objectOf} from "../../canvasObjects";
 import {t} from "../../i18n";
@@ -138,7 +138,7 @@ function signature(draft:CanvasDraft){
     }),
     edges:draft.edges.map(e=>[e.id,e.source,e.target,e.label,e.description,e.directed!==false,e.role])}));
 }
-export async function fromSpace(canvas:CanvasDraft,archive?:DocumentArchive|null,format?:GraphFormat,syntax?:Syntax){
+export async function fromSpace(canvas:CanvasDraft,archive?:DocumentArchive|null,format?:GraphFormat,syntax?:Syntax,dates?:DocumentDates){
   const source=archive?await joinDocument(archive):undefined;
   const doc=source?.doc??emptyDocument(syntax,format);
   if(archive?.embedded?.length)canvas=await expandDraft(canvas,archive,doc.files);
@@ -147,6 +147,6 @@ export async function fromSpace(canvas:CanvasDraft,archive?:DocumentArchive|null
   const target=format??doc.graph.format,language=syntax??doc.graph.syntax;
   if(source&&original&&target===doc.graph.format&&language===doc.graph.syntax&&signature(draft)===signature(original))
     return {bytes:source.bytes,format:target,doc};
-  const result=await encodeDocument(doc,draft,target!==doc.graph.format||language!==doc.graph.syntax,language,target);
+  const result=await encodeDocument(doc,draft,target!==doc.graph.format||language!==doc.graph.syntax,language,target,undefined,dates);
   return {bytes:result.bytes,format:target,doc:await readDocument(result.bytes)};
 }

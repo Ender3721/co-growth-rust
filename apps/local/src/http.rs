@@ -250,8 +250,10 @@ async fn list(
     .await
 }
 async fn read(Extension(a): Extension<Active>, Path((space, obj)): Path<(Id, Id)>) -> Reply {
+    let audience = a.audience();
     a.run(move |db| {
         Store::authorized(db, &space)?
+            .for_session(audience)
             .require("object.operations")?
             .object_detail(&obj)
     })

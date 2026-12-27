@@ -125,6 +125,9 @@ pub(super) async fn snapshot(
             .require("canvas.library")?;
         let mut detail = s.detail(&view)?;
         detail["document"] = json!(s.document_parts(&view, false)?);
+        if let Some(dates) = crate::sync::dates::document(s, &view)? {
+            detail["dates"] = dates;
+        }
         Ok(detail)
     })
     .await

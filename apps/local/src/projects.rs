@@ -38,7 +38,7 @@ impl Store<'_> {
         } else {
             Default::default()
         };
-        let mut stmt = self.db.prepare_cached(include_str!("projects.sql"))?;
+        let mut stmt = crate::sync::dates::query(*self, include_str!("projects.sql"))?;
         let mut rows = stmt.query(params![self.space, q.kind, q.category, PAGE, q.offset])?;
         let mut items = vec![];
         let mut total: usize = 0;

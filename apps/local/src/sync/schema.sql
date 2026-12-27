@@ -59,3 +59,10 @@ CREATE TABLE IF NOT EXISTS sync_scope_changes(
  previous TEXT NOT NULL, target TEXT NOT NULL, parent_version INTEGER,
  PRIMARY KEY(view,revision)
 );
+
+-- A date describes a confirmed version, never an import or favorite event.
+CREATE TABLE IF NOT EXISTS sync_object_dates(
+ local TEXT PRIMARY KEY, kind TEXT NOT NULL, remote TEXT NOT NULL,
+ version INTEGER NOT NULL, revision INTEGER NOT NULL,
+ created INTEGER NOT NULL, modified INTEGER NOT NULL
+);

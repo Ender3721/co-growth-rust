@@ -6,6 +6,7 @@ import {UI} from "../presentation";
 import {t} from "../../i18n";
 import {LinkPreview} from "./LinkPreview";
 import {hostedLibrary,listSpaceObjects,readSpaceObject,type Favorites} from "./repository";
+import {ObjectDates} from "./ObjectDates";
 import "./objects.css";
 
 type Actions={id:string;kind:ObjectKind;title:string;teamId:string;favorites:Favorites;editable:boolean;favorite?:boolean};
@@ -99,6 +100,7 @@ export function ObjectLibrary({teamId,canvasId,editable,favorites,locate,close,p
         <ObjectActions {...item} favorites={favorites} editable={editable&&stars}/>
       </div>
       {chosen===item.id && detail?.id===item.id && <div className="space-detail">
+        <ObjectDates object={detail}/>
         {detail.content && <UI.Body>{detail.content}</UI.Body>}
         {detail.origins.map(o=><UI.Button type="button" key={o.id} onClick={()=>{close();openReference({kind:item.kind,id:o.id,teamId,library:true});}}>
           {t("查看来源")} · v{o.version}</UI.Button>)}

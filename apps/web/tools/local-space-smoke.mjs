@@ -143,6 +143,12 @@ async function check(signedIn){
     await title.fill("同步后的内容");
     await Promise.all([page.waitForResponse(r=>r.url().includes("/cgraph/workspace/")&&r.request().postDataJSON()?.action==="push"&&r.ok()),page.keyboard.press("Control+s")]);
     await page.locator(".cg-file-name",{hasText:"已同步"}).waitFor();
+    const linkedBytes=await readFile(file);
+    const [verified]=await Promise.all([page.waitForResponse(r=>r.request().method()==="HEAD"&&r.url().includes("/cgraph/files/")),
+      page.keyboard.press("Control+s")]);
+    assert(verified.ok());
+    assert.deepEqual(await readFile(file),linkedBytes);
+    await page.locator(".cg-file-name",{hasText:"已同步"}).waitFor();
     await click("关闭图文档");await workspace.selectOption("personal");
     const cards=page.locator(".lc-projects[data-kind=canvas] .canvas-project-card",{hasText:"本地画布"});
     await cards.first().waitFor();assert.equal(await cards.count(),2);

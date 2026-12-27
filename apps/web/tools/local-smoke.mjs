@@ -167,6 +167,10 @@ try{
   await click("打开卡片 第一张本地卡片");
   await page.getByRole("dialog",{name:"全屏卡片"}).getByRole("heading",{name:"第一张本地卡片"}).waitFor();
   await click("卡片详情");await page.locator(".lc-detail-title h3").filter({hasText:"第一张本地卡片"}).waitFor();
+  const dates=page.locator(".space-object-dates time");
+  await dates.nth(1).waitFor();
+  assert((await dates.evaluateAll(all=>all.map(n=>Date.parse(n.dateTime)))).every(ms=>Number.isFinite(ms)&&ms>0));
+  await shot("object-dates");
   await click("返回项目列表");await click("首页");await click("构建空间");
   await page.locator(".mm-tile").first().waitFor();
   assert.equal(await page.locator(".run-info").count(),0);
@@ -540,6 +544,7 @@ try{
     const style=getComputedStyle(button);
     return style.color!==style.backgroundColor;
   }),"linked placement must stay legible");
+  assert.equal(await library.locator(".space-object-dates time").count(),2);
   await shot("graph-successors");
   await library.locator(".lc-main").filter({hasText:results[0].title}).click();
   await library.getByRole("heading",{name:results[0].title,exact:true}).waitFor();

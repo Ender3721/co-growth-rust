@@ -99,7 +99,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
         <Preview item={item} kind={kind}/>
         <div className="canvas-project-copy">
           <span>{label}</span><h3 title={item.title}>{item.title}</h3>
-          <p>{summary(item,kind)} · 更新于<time title={new Date(item.updated).toLocaleString()}>{updated.format(item.updated)}</time></p>
+          <p>{summary(item,kind)}{item.updated>0&&<> · 更新于<time title={new Date(item.updated).toLocaleString()}>{updated.format(item.updated)}</time></>}</p>
         </div>
         </>}
         <span className="canvas-open-hint">{view?<><Maximize2 size={15}/>打开全屏画布</>:<><ArrowUpRight size={15}/>查看{label}</>}</span>

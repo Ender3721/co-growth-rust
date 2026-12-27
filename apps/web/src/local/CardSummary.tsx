@@ -56,9 +56,9 @@ export function CardSummary({item,repo}:{item:ProjectSummary;repo:Repository}){
   return <div className="lc-card-summary">
     <div className="lc-card-meta">
       <span><Icon size={15}/>{label}</span>
-      <time dateTime={new Date(item.updated).toISOString()} title={new Date(item.updated).toLocaleString()}>
+      {item.updated>0&&<time dateTime={new Date(item.updated).toISOString()} title={new Date(item.updated).toLocaleString()}>
         {new Date(item.updated).toLocaleDateString("zh-CN")}
-      </time>
+      </time>}
     </div>
     <h3 title={title}>{title}</h3>
     <div className={"lc-card-body"+(photo&&text?" with-image":"")}>
