@@ -136,11 +136,13 @@ import { buildSharedAiCanvasStructure, type SharedAiCanvasDirection, type Shared
 import { CANVAS_EDGE_LIMIT, CANVAS_NODE_LIMIT, type CanvasDetail, type CanvasDraft, type CanvasEdge, type CanvasMedia, type CanvasNode, type CanvasNodeType, type CanvasSharePermission, type CanvasShareSummary, type CanvasSummary } from "./types";
 import { webpagePortalContent, webpagePortalUrl } from "./webpagePortal";
 
-// Preserve small, explicitly sized notes without the full editor's minimum chrome.
-function smallNote(node: CanvasNode) {
-  if (node.type !== "note" || !node.height || node.height >= 160 || node.collapsed || node.maximized || objectOf(node)) return false;
-  const files = node.media?.filter(m => !m.canvasPresentation) ?? [];
-  return !files.length || files.length === 1 && files[0].kind === "file" && files[0].url.startsWith("data:");
+// File notes use the regular card editor. A short frame keeps its saved bounds
+// in both views so controls cannot push neighbouring cards or their envelopes.
+function basicFrame(node: CanvasNode, file: boolean) {
+  if (node.type !== "note" || objectOf(node)) return;
+  const tight = (node.width ?? 330) < 240 || (node.height ?? Infinity) < (file ? 260 : 160);
+  if (tight && !node.maximized) return "fitted";
+  if (file) return "full";
 }
 
 const nodeColors: Record<CanvasNodeType, string> = {
@@ -192,6 +194,7 @@ type CanvasFlowData = {
   onRenameGroup: (nodeId: string, title: string) => void;
   onExpandGroup: (nodeId: string, direction?: CanvasGroupDirection) => void;
   node: CanvasNode;
+  basicFrame?: "fitted" | "full";
   virtualize?: boolean;
   deferFirstDetail?: boolean;
   compact: boolean;
@@ -1733,6 +1736,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const visibleCanvasNodes = useMemo(() => canvasNodes.filter((node) => visibleNodeIds.has(node.id)), [canvasNodes, visibleNodeIds]);
   // The opening placeholder lasts until the first paint. Only the viewport
   // policy can defer off-screen editors once the canvas is interactive.
+  const fileCanvas = Boolean(host?.file);
   const virtualize = visibleCanvasNodes.length >= 100;
   const deferFirstDetail = Boolean(onFirstPaint && !virtualize && visibleCanvasNodes.length > 1);
 
@@ -1814,7 +1818,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       const shown = concise ? displayedNode(item) : item;
       const resizing = cardResize?.id === item.id ? cardResize : null;
       const compact = readingMode && !objectOf(item);
-      const layout = cardLayouts[item.id];
+      const frame = basicFrame(item, fileCanvas);
+      const layout = frame === "fitted" ? undefined : cardLayouts[item.id];
       // React Flow applies the origin to bounds, edges, dragging and resizing while
       // the stored position stays in normal-mode coordinates.
       const compactOffset = compact && !item.collapsed && !concise && !foldedGroup ? layout?.compactOffset ?? 0 : 0;
@@ -1834,7 +1839,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       position: resizing ? { x: resizing.bounds.x, y: resizing.bounds.y } : !canEdit && readOnlyGroupPositions[item.id] || { x: Number(shown.x), y: Number(shown.y) },
       data: {
         node: displayNode,
-        virtualize, deferFirstDetail,
+        basicFrame: frame, virtualize, deferFirstDetail,
         foldedGroup,
         onRestoreConcise: restoreConcise,
         onUpdateConcise: updateConcise,
@@ -1897,9 +1902,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       className: `flow-node ${objectOf(item) ? "free-object-node" : ""}${objectOf(item)?.annotation ? " canvas-annotation-node" : ""} flow-node-${item.type}${item.collapsed ? " is-collapsed" : ""}${item.maximized ? " is-maximized" : ""}`,
       style: { borderColor: nodeColors[item.type] || "var(--teal)", width: resizing?.bounds.width ?? canvasCardWidth(item), height: resizing?.bounds.height ?? (item.collapsed ? undefined : layout && !objectOf(item) ? (compact ? layout.compact : layout.normal) : item.height || undefined) }
     };
-      if (smallNote(item)) {
-        next.className += " small-note";
-        next.style = { ...next.style, width: Math.max(100, item.width ?? 320), height: Math.max(56, item.height!) };
+      if (frame === "fitted") {
+        next.className += " fitted-frame";
+        next.style = { ...next.style, width: Math.max(100, resizing?.bounds.width ?? item.width ?? 330),
+          height: item.collapsed ? undefined : Math.max(56, resizing?.bounds.height ?? item.height ?? 240) };
       }
       if (concise) { next.className = "canvas-concise-node"; next.style = {width:resizing?.bounds.width ?? concise.width,height:resizing?.bounds.height ?? concise.height}; }
       if (foldedGroup) {
@@ -1910,7 +1916,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     });
     flowNodeCacheRef.current = new Map(nextNodes.map(node => [node.id, node]));
     return nextNodes;
-  }, [virtualize, deferFirstDetail, growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
+  }, [fileCanvas, virtualize, deferFirstDetail, growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
 
   const conciseCandidates = useMemo(()=>new Map(conciseChildren(canvasNodes,canvasEdges,selectedNodeIds).map(({node,source})=>[node.id,source.id])),[canvasNodes,canvasEdges,selectedNodeIds]);
   const deleteEdges = useCallback((deletedEdges: Pick<Edge,"id">[]) => {
@@ -2843,7 +2849,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         deleteKeyCode={null}
         defaultViewport={host?.file?.viewport ?? viewportMemory.initial}
         fitView={initiallyHasNodes && !host?.file?.viewport && !viewportMemory.initial}
-        fitViewOptions={host?.file || detail.nodes.some(smallNote) ? {padding: .34, maxZoom: 1.15} : undefined}
+        fitViewOptions={fileCanvas || detail.nodes.some(node => basicFrame(node, false)) ? {padding: .34, maxZoom: 1.15} : undefined}
         minZoom={CANVAS_MIN_ZOOM}
         maxZoom={1.8}
       >
@@ -3047,12 +3053,13 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
   const [subtitleDraft, setSubtitleDraft] = useState(node.subtitle ?? "");
   const [contentDraft, setContentDraft] = useState(node.content);
   const [anchorOffsets, setAnchorOffsets] = useState<Record<string, number>>({});
+  const fitted = data.basicFrame === "fitted";
   const [cardLayout, setCardLayout] = useState<CanvasCardLayout | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const resizeStateRef = useRef({ data, layout: cardLayout });
   resizeStateRef.current = { data, layout: cardLayout };
   const resizeMinimumRef = useRef<number | null>(null);
-  const resizeMinimum = resizeMinimumRef.current ?? (cardLayout ? Math.ceil((data.readingMode ? cardLayout.compact : cardLayout.normal) - cardLayout.body + MIN_CANVAS_CARD_BODY_HEIGHT) : 160);
+  const resizeMinimum = fitted ? 56 : resizeMinimumRef.current ?? (cardLayout ? Math.ceil((data.readingMode ? cardLayout.compact : cardLayout.normal) - cardLayout.body + MIN_CANVAS_CARD_BODY_HEIGHT) : 160);
   const startResize = useCallback((_event: unknown, bounds: CanvasCardBounds) => {
     const { data: current, layout } = resizeStateRef.current;
     resizeMinimumRef.current = layout ? Math.ceil((current.readingMode ? layout.compact : layout.normal) - layout.body + MIN_CANVAS_CARD_BODY_HEIGHT) : 160;
@@ -3064,8 +3071,9 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
   }, []);
   const finishResize = useCallback((_event: unknown, bounds: CanvasCardBounds) => {
     const { data: current, layout } = resizeStateRef.current;
-    const measured = cardRef.current ? measureCanvasCardLayout(cardRef.current, current.node.height) : null;
-    current.onResizeEnd(current.node.id, bounds, measured ?? layout);
+    const measured = current.basicFrame === "fitted" ? null
+      : (cardRef.current && measureCanvasCardLayout(cardRef.current, current.node.height)) ?? layout;
+    current.onResizeEnd(current.node.id, bounds, measured);
     resizeMinimumRef.current = null;
   }, []);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -3109,6 +3117,11 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
       setCardLayout(current => current?.normal === layout.normal && current?.compact === layout.compact && current?.body === layout.body && current?.compactOffset === layout.compactOffset ? current : layout);
       onLayout(node.id, layout);
     };
+    if (fitted) {
+      const height = Math.max(56, node.height ?? 240);
+      report({normal: height, compact: height, body: height});
+      return;
+    }
     const request = { card, savedHeight: node.height, report };
     let cancel = scheduleCanvasCardLayout(request), width = card.offsetWidth;
     const schedule = () => { cancel = scheduleCanvasCardLayout(request); };
@@ -3123,7 +3136,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
     const header = card.querySelector(":scope > header");
     if (header) sourceObserver.observe(header, { childList: true, subtree: true });
     return () => { observer.disconnect(); sourceObserver.disconnect(); cancel(); };
-  }, [node.id, node.height, node.width, node.collapsed, bodyLocked, node.media, node.subtitle, readOnly, generating, showMedia, Boolean(titleDraft.trim()), onLayout]);
+  }, [fitted, node.id, node.height, node.width, node.collapsed, bodyLocked, node.media, node.subtitle, readOnly, generating, showMedia, Boolean(titleDraft.trim()), onLayout]);
 
   useEffect(() => {
     const card = cardRef.current;
@@ -3442,6 +3455,19 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
   const htmlEditor = <CanvasHtmlEditor title={titleDraft} content={contentDraft} canGenerate={canUseAi} generating={htmlGenerating}
     onGenerate={instruction => onGenerateHtml(node.id, instruction)} onStop={() => onStopHtml(node.id)} onSave={applyHtmlSource} onRemove={removeHtmlSource} />;
 
+  const titleInHeader = fitted && !compact && !node.collapsed;
+  const title = readOnly ? <CanvasFormattedTitle node={node}>
+    <h3 data-annotation-title="" data-empty-title={!node.title.trim()}>{node.title}</h3>
+  </CanvasFormattedTitle> : <div className="annotation-title-wrap" data-empty-title={!titleDraft.trim()}>
+    <CanvasFormattedTitle node={node} onUpdate={generating ? undefined : patch => onUpdate(node.id, patch)}>
+      <input aria-label={t("卡片标题")} className="node-title-input nodrag" value={titleDraft} disabled={generating}
+        onFocus={() => { if (presentationOf(node)?.autoTitle?.status === "pending") onUpdate(node.id, { title: titleDraft }); }}
+        onChange={event => changeEditorDraft("title", event.target.value)} onBlur={commitEditorDrafts}
+        onCompositionStart={beginEditorComposition} onCompositionEnd={endEditorComposition}
+        onKeyDown={event => { event.stopPropagation(); if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
+      {annotations.some(mark => mark.field === "title") && <span className="annotation-title-mirror" data-annotation-title="" aria-hidden="true">{titleDraft}</span>}
+    </CanvasFormattedTitle>
+  </div>;
   const cardStyle = { "--canvas-body-height": `${cardLayout?.body ?? 140}px`, "--node-color": nodeColors[node.type], "--node-tint": nodeTints[node.type] } as CSSProperties;
 
   const handles = <>
@@ -3450,33 +3476,12 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
       <Handle id="top" type="target" position={Position.Top} isConnectable={!readOnly} />
       <Handle id="bottom" type="source" position={Position.Bottom} isConnectable={!readOnly} />
   </>;
-  if (smallNote(node)) {
-    const attachment = node.media?.find(m => !m.canvasPresentation);
-    const edit = {
-      readOnly: readOnly || generating, onBlur: commitEditorDrafts,
-      onCompositionStart: beginEditorComposition, onCompositionEnd: endEditorComposition
-    };
-    return <article data-canvas-selection-card={node.id} data-tour-node={node.id} className="small-note-content" style={cardStyle}>
-      {handles}
-      <header>
-        <input {...edit} aria-label={t("卡片标题")} className="node-title-input nodrag" value={titleDraft}
-          onChange={event => changeEditorDraft("title", event.target.value)}
-          onKeyDown={event => {event.stopPropagation(); if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur();}}/>
-        {attachment && <a className="nodrag" href={attachment.url} download={attachment.fileName || attachment.title}
-          title={"保存附件 · "+attachment.title} aria-label="保存附件"><Paperclip size={13}/></a>}
-        <button className="nodrag" title="全屏查看" aria-label="全屏查看" onClick={() => {commitEditorDrafts(); onInspect(node.id);}}><Expand size={13}/></button>
-      </header>
-      <textarea {...edit} aria-label="卡片正文" className="nodrag nowheel" value={contentDraft}
-        onChange={event => changeEditorDraft("content", event.target.value)} onKeyDown={event => event.stopPropagation()}/>
-    </article>;
-  }
-
   return (
-    <><CanvasImageTextContext.Provider value={imageTextContext}><article ref={cardRef} data-canvas-selection-card={node.id} aria-busy={generating} data-tour-node={node.id} className={`canvas-node-card${compact ? " reading-compact" : ""}${data.resizing ? " is-resizing" : ""}${node.collapsed ? " is-collapsed" : ""}${node.maximized ? " is-maximized" : ""}`} style={cardStyle}>
+    <><CanvasImageTextContext.Provider value={imageTextContext}><article ref={cardRef} data-canvas-selection-card={node.id} aria-busy={generating} data-tour-node={node.id} className={`canvas-node-card${data.basicFrame ? " basic-frame" : ""}${fitted ? " is-fitted" : ""}${compact ? " reading-compact" : ""}${data.resizing ? " is-resizing" : ""}${node.collapsed ? " is-collapsed" : ""}${node.maximized ? " is-maximized" : ""}`} style={cardStyle}>
       <NodeResizer
         color={nodeColors[node.type]}
         isVisible={Boolean(selected && !readOnly && !node.collapsed && !generating)}
-        minWidth={240}
+        minWidth={fitted ? 100 : 240}
         minHeight={resizeMinimum}
         maxWidth={1200}
         maxHeight={50000}
@@ -3498,17 +3503,19 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         />;
       })}
       <header title={data.groupCardCount > 1 ? t("双击选中连通图；右键可收起或收藏") : t("Ctrl+C 复制卡片，Ctrl+V 粘贴；按住 Alt 拖动可复制")} >
-        <span className="node-header-leading"><span className="node-kind" title={nodeLabel(node.type)} aria-label={nodeLabel(node.type)}>{node.type === "folder" ? <Folder size={12} /> : node.type === "file" ? <File size={12} /> : null}{!(node.collapsed && isStructureNode) && (collected ? t("已收藏 · 个人卡片") : nodeLabel(node.type))}</span>
+        <span className="node-header-leading">{data.basicFrame ? <span className="basic-card-grip" aria-hidden="true" /> : <span className="node-kind" title={nodeLabel(node.type)} aria-label={nodeLabel(node.type)}>{node.type === "folder" ? <Folder size={12} /> : node.type === "file" ? <File size={12} /> : null}{!(node.collapsed && isStructureNode) && (collected ? t("已收藏 · 个人卡片") : nodeLabel(node.type))}</span>}
         <TeamCanvasGems nodeId={node.id} author={node.agentAuthor} recipient={node.agentRecipient} /></span>
+        {titleInHeader && title}
         {node.collapsed&&node.agentRecipient&&<b className="canvas-agent-addressee">{recipientTitle(node.agentRecipient)}</b>}
         {node.collapsed && <strong data-annotation-title="" title={node.title}>{node.title}</strong>}
         {node.collapsed && generating && canUseAi && <button type="button" className="nodrag" onClick={() => onStop(node.id)}>{t("停止生成")}</button>}
         <div className="node-header-actions nodrag">
-          <button className="node-icon-button" title="全屏查看" aria-label="全屏查看" onMouseDown={event=>event.preventDefault()} onClick={()=>{commitEditorDrafts();onInspect(node.id);}}><Expand size={13}/></button>
-          <button className="node-icon-button" title={node.maximized ? t("还原卡片大小") : t("放大卡片：固定为默认卡片宽度的 2.7 倍，高度最多 8192px")} aria-label={node.maximized ? t("还原卡片大小") : t("放大卡片")} disabled={generating} onClick={toggleMaximized}>
+          {fitted && !node.collapsed && !readOnly && <button className="node-icon-button basic-card-media" data-attached={node.media?.some(m => !m.canvasPresentation) || undefined} title={t("管理附件")} aria-label={t("管理附件")} onClick={() => performCardAction("media")}><Paperclip size={13}/></button>}
+          <button className="node-icon-button card-inspect" title="全屏查看" aria-label="全屏查看" onMouseDown={event=>event.preventDefault()} onClick={()=>{commitEditorDrafts();onInspect(node.id);}}><Expand size={13}/></button>
+          <button className="node-icon-button card-zoom" title={node.maximized ? t("还原卡片大小") : t("放大卡片：固定为默认卡片宽度的 2.7 倍，高度最多 8192px")} aria-label={node.maximized ? t("还原卡片大小") : t("放大卡片")} disabled={generating} onClick={toggleMaximized}>
             {node.maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
           </button>
-          <button className="node-icon-button" title={node.collapsed ? t("展开卡片") : t("缩略卡片")} aria-label={node.collapsed ? t("展开卡片") : t("缩略卡片")} onClick={() => onUpdate(node.id, { collapsed: !node.collapsed })}>
+          <button className="node-icon-button card-collapse" title={node.collapsed ? t("展开卡片") : t("缩略卡片")} aria-label={node.collapsed ? t("展开卡片") : t("缩略卡片")} onClick={() => onUpdate(node.id, { collapsed: !node.collapsed })}>
             {node.collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
           {active("canvas.engineering") && isEngineeringFileNode(node) && node.collapsed && !readOnly && <button className="node-icon-button" title={t("读取文件本体")} aria-label={t("读取文件本体")} disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={13}/> : <File size={13}/>}</button>}
@@ -3518,18 +3525,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
       </header>
       {!node.collapsed && <div className="node-card-body">
         {node.agentRecipient&&<b className="canvas-agent-addressee">{recipientTitle(node.agentRecipient)}</b>}
-        {readOnly ? <CanvasFormattedTitle node={node}>
-          <h3 data-annotation-title="" data-empty-title={!node.title.trim()}>{node.title}</h3>
-        </CanvasFormattedTitle> : <div className="annotation-title-wrap" data-empty-title={!titleDraft.trim()}>
-          <CanvasFormattedTitle node={node} onUpdate={generating ? undefined : patch => onUpdate(node.id, patch)}>
-            <input aria-label={t("卡片标题")} className="node-title-input nodrag" value={titleDraft} disabled={generating}
-              onFocus={() => { if (presentationOf(node)?.autoTitle?.status === "pending") onUpdate(node.id, { title: titleDraft }); }}
-              onChange={event => changeEditorDraft("title", event.target.value)} onBlur={commitEditorDrafts}
-              onCompositionStart={beginEditorComposition} onCompositionEnd={endEditorComposition}
-              onKeyDown={event => { event.stopPropagation(); if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
-            {annotations.some(mark => mark.field === "title") && <span className="annotation-title-mirror" data-annotation-title="" aria-hidden="true">{titleDraft}</span>}
-          </CanvasFormattedTitle>
-        </div>}
+        {!titleInHeader && title}
         {shouldShowNodeSubtitle(node) && (readOnly
           ? <div className="node-subtitle-static">{node.subtitle}</div>
           : <input className="node-subtitle-input nodrag" value={subtitleDraft} onChange={(event) => changeEditorDraft("subtitle", event.target.value)} onBlur={commitEditorDrafts} onCompositionStart={beginEditorComposition} onCompositionEnd={endEditorComposition} onKeyDown={(event) => event.stopPropagation()} placeholder={t("副标题")} />)}
@@ -3549,7 +3545,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
           {!generating && retryHint === "legacy-source" && <small>{t("使用原卡片的当前内容")}</small>}
           {!generating && retryHint === "missing-source" && <small>{t("原卡片或问题已缺失，无法恢复上下文")}</small>}
         </div>}
-        {!readOnly && !isStructureNode && !generating && <div className="node-quick-actions nodrag">
+        {!fitted && !readOnly && !isStructureNode && !generating && <div className="node-quick-actions nodrag">
           {extensions?.explanation!=="hidden"&&<button title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
           {active("favorites") && <button data-tour="collect-node" title={favorites ? collected ? t("取消空间收藏") : t("加入空间收藏") : collected ? t("已经收藏") : t("收藏为个人卡片")} onClick={() => onCollect(node.id)} disabled={busy || generating || (collected && !favorites)}><Star size={14} fill={collected ? "currentColor" : "none"} /><span>{collected ? t("已收藏") : t("收藏")}</span></button>}
           {active("canvas.drawing") && <button title={t("创建草图")} onClick={() => setCreatingSketch(true)}>✎<span>{t("草图")}</span></button>}
@@ -3569,9 +3565,9 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
           {!readOnly && <button title={t("管理附件")} onClick={() => setShowMedia(value => !value)}><Paperclip size={14}/><span>{t("附件")}</span></button>}
           {!readOnly && <button className="danger icon-only" title={t("删除节点")} aria-label={t("删除节点")} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>}
         </div>}
-        {!readOnly && node.type !== "folder" && !generating && questionEditor()}
-        {!generating && <MediaList media={(node.media ?? []).filter(item => !item.sketch)} readOnly={readOnly} onInsert={insertAttachment} onRemove={(mediaId) => onRemoveMedia(node.id, mediaId)} />}
-        {!readOnly && !generating && showMedia && mediaEditor}
+        {!fitted && !readOnly && node.type !== "folder" && !generating && questionEditor()}
+        {(!fitted || readOnly) && !generating && <MediaList media={(node.media ?? []).filter(item => !item.sketch)} readOnly={readOnly} onInsert={insertAttachment} onRemove={(mediaId) => onRemoveMedia(node.id, mediaId)} />}
+        {!fitted && !readOnly && !generating && showMedia && mediaEditor}
       </div>}
       <CanvasOverviewTitle title={titleDraft} width={width} height={height} />
     </article></CanvasImageTextContext.Provider>

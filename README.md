@@ -6,13 +6,15 @@
 
 「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph。只读写 CGraph/5-draft.1 压缩文档（最大 32 MB）。用 Ctrl+S 保存，Ctrl+Shift+S 另存为。原件在别处改过时请另存为。
 
+图文档里的普通卡片不显示「笔记」标签。点「简洁」隐藏操作栏，再点一次恢复。双击正文编辑，小卡片也可以拖动边框调整大小。
+
 每个文件有独立标签。再次打开同一个文件会回到原标签，保留草稿、画布位置和缩放。标签旁的圆点表示有未保存的修改。点左上角的关闭按钮只关闭当前文件，退出应用会逐一询问未保存的文件。
 
 在现有画布的「文件」菜单里可置入副本，或直接拖入文件。副本可整体撤销，可选择一起放入文档附件。保存画布不会改动来源文件。也能把整幅画布另存为 .cgraph。
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.4/Co-Growth-Local-0.3.4-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.4)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.5/Co-Growth-Local-0.3.5-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.5)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 

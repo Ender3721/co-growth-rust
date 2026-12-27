@@ -7,6 +7,32 @@
 .canvas-search-panel small{display:block;margin:7px 0;color:var(--muted)}.canvas-search-results{max-height:45vh;overflow:auto}.canvas-search-results button{width:100%;display:flex;align-items:flex-start;flex-direction:column;text-align:left;border-bottom:1px solid var(--line)}.canvas-search-results span{font-size:11px;line-height:1.5;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
 .canvas-keyboard-help{line-height:1.6;max-height:70vh;overflow:auto}.canvas-keyboard-help p{margin:8px 0;color:var(--muted)}.canvas-keyboard-help dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:0}.canvas-keyboard-help dd{margin:0;color:var(--muted)}
 
+/* Small file frames share the full editor and its reading-mode controls. */
+.basic-card-grip {width:14px;height:10px;background:radial-gradient(circle,currentColor 1px,transparent 1.5px) 0 0/5px 5px;color:var(--node-color);opacity:.65}
+.react-flow__node.flow-node.fitted-frame {min-width:0;min-height:0}
+.canvas-node-card.is-fitted {border-top-width:2px}
+.canvas-node-card.is-fitted > header {min-height:26px;padding:2px 5px;gap:4px;container-type:inline-size}
+.canvas-node-card.is-fitted .basic-card-grip {width:10px}
+.canvas-node-card.is-fitted > header :is(.annotation-title-wrap,.canvas-title-format,h3) {flex:1 1 0;min-width:0}
+.canvas-node-card.is-fitted .node-header-actions {gap:2px}
+.canvas-node-card.is-fitted .node-header-actions > .node-icon-button {width:20px;height:20px;min-height:20px;flex-basis:20px}
+.canvas-node-card.is-fitted .node-card-body {padding:0 5px 4px}
+.canvas-node-card.is-fitted :is(.node-title-input,.canvas-formatted-title,h3) {margin:0;padding:0 3px;min-height:20px;height:20px;font-size:13px;line-height:18px;text-overflow:ellipsis}
+.canvas-node-card.is-fitted > header :is(.node-title-input,.canvas-formatted-title):not(:focus) {background:transparent;border-color:transparent}
+.canvas-node-card.is-fitted.reading-compact .node-card-body {padding-top:3px}
+.canvas-node-card.is-fitted .node-main-content {margin-top:3px;flex:1 1 0}
+.canvas-node-card.is-fitted .node-main-content :is(.node-content.locked,.node-content-editor) {padding:2px 4px;font-size:12px;line-height:1.4;scrollbar-width:thin}
+@container (max-width:210px) {
+  .canvas-node-card.is-fitted .basic-card-media:not([data-attached]),
+  .canvas-node-card.is-fitted .node-header-actions:has([data-attached]) > .card-zoom {display:none}
+}
+@container (max-width:165px) {
+  .canvas-node-card.is-fitted .node-header-actions > :is(.card-zoom,.card-collapse) {display:none}
+}
+@container (max-width:125px) {
+  .canvas-node-card.is-fitted .node-header-actions > :not(.card-inspect) {display:none}
+}
+
 /* Compact cards keep their layout while editing; operations live in the context menu. */
 .canvas-node-card.reading-compact:not(.is-collapsed){grid-template-rows:minmax(0,1fr);border-top:0}
 .canvas-node-card.reading-compact:not(.is-collapsed)>header,
