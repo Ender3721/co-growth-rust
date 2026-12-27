@@ -6,7 +6,7 @@ import { star } from "./star";
 import { chain } from "./chain";
 import { generationPlan, type GeneratorMethods } from "./generation";
 import type { Commit } from "./draft";
-import type { Row } from "./review";
+import {DraftStatus,useKeepDraft,type DraftSlot,type Material} from "./panelDrafts";
 import { Fragments } from "./Fragments";
 import { t } from "../i18n";
 import { Source } from "./Source";
@@ -19,16 +19,21 @@ const methods: GeneratorMethods = {
   organize: new Map([["graph.chain", chain], ["graph.star", star]])
 };
 
-export function Generate({ runtime, busy, commit, configure }: {
-  runtime: Runtime; busy: boolean; commit: Commit; configure: () => void
+export function Generate({ runtime, busy, commit, configure, slot, reset }: {
+  slot: DraftSlot<Material>; reset: () => void; runtime: Runtime; busy: boolean; commit: Commit; configure: () => void
 }) {
-  const [text, edit] = useState("");
+  const [saved] = useState(slot.read);
+  const [text, edit] = useState(saved?.text ?? "");
   const [reading, setReading] = useState(false);
-  const [preview, show] = useState<{ key: string; rows: Row[] }>();
-  const [material, returnToSource] = useState(false);
+  const [preview, show] = useState<Material["preview"]>(saved?.preview);
+  const [material, returnToSource] = useState(saved?.material ?? false);
   const [error, say] = useState("");
+  const keep = !!text.trim() || !!preview;
+  useKeepDraft(slot, keep ? {text, preview, material} : undefined);
+  const status = keep && <DraftStatus restored={!!saved} disabled={reading || busy} clear={reset}/>;
   const plan = generationPlan(runtime, methods);
   if (!plan) return <>
+    {status}
     <p role="alert">{t("当前生成方式不可用。请检查材料、分切和连线设置。")}</p>
     <button onClick={configure}>{t("更换方式")}</button>
   </>;
@@ -38,6 +43,7 @@ export function Generate({ runtime, busy, commit, configure }: {
   function update(value: string) { edit(value); show(undefined); say(""); }
   return <>
     <div className="lc-row"><span>{t(plan.parser)} · {t(plan.organizer)}</span><button disabled={reading||busy} onClick={configure}>{t("更换方式")}</button></div>
+    {status}
     {active&&!material?<Fragments rows={active.rows} update={rows=>show({...active,rows})}
       back={()=>returnToSource(true)} organize={plan.organize} busy={busy} commit={commit}/>:<>
       {preview&&!active&&<p role="status">{t("生成方式已更换，原材料已保留。请重新预览。")}</p>}

@@ -4,15 +4,19 @@ import {ModelAccess,useModelAccess} from "./ModelAccess";
 import {t} from "../i18n";
 import {failure} from "./repository";
 import type {Commit} from "./draft";
+import {DraftStatus,useKeepDraft,type DraftSlot,type Questions} from "./panelDrafts";
 import {useConversation} from "./useConversation";
 import {definitionInput,definitionCard} from "@co-growth/contracts/explain";
 export type Snippet={term:string;context:string;source?:string};
-export function Explain({canUseCloud,canUseLocal,canUsePersonal,switchProvider,offline,lost,logged,space,provider,selection,commit,busy,configure}:{
-  canUseCloud:boolean;canUseLocal:boolean;canUsePersonal:boolean;switchProvider:(id:"ai.hosted"|"ai.local"|"ai.personal")=>Promise<void>;
+export function Explain({canUseCloud,canUseLocal,canUsePersonal,switchProvider,offline,lost,logged,space,provider,selection:incoming,commit,busy,configure,slot,reset}:{
+  slot:DraftSlot<Questions>;reset:()=>void;canUseCloud:boolean;canUseLocal:boolean;canUsePersonal:boolean;switchProvider:(id:"ai.hosted"|"ai.local"|"ai.personal")=>Promise<void>;
   offline:boolean;lost:()=>void;logged:boolean;space:string;provider?:string;selection:Snippet;commit:Commit;busy:boolean;configure:()=>void
 }){
-  const [join,attach]=useState(false);
-  const flow=useConversation(selection);
+  const [saved]=useState(slot.read);
+  const selection=saved?.selection??incoming;
+  const [join,attach]=useState(saved?.join??false);
+  const flow=useConversation(selection,saved?.conversation);
+  useKeepDraft(slot,flow.changed?{selection,join,conversation:flow.snapshot}:undefined);
   const {active,at,last,current,update,mode,following,appending,input,valid}=flow;
   const {include,context,addHint,hint}=active;
   const draft=current?.card,origin=current?.origin;
@@ -67,6 +71,7 @@ export function Explain({canUseCloud,canUseLocal,canUsePersonal,switchProvider,o
     {!cloud&&logged&&canUseCloud&&<button className="lc-back" disabled={running||switching||busy} onClick={()=>void choose("ai.hosted")}>{t("使用云端解词 · DeepSeek")}</button>}
     {!own&&canUsePersonal&&<button className="lc-back" disabled={running||switching||busy} onClick={()=>void choose("ai.personal")}>{t("使用自己的 API")}</button>}
     {!local&&canUseLocal&&<button className="lc-back" disabled={running||switching||busy} onClick={()=>void choose("ai.local")}>{t("使用本机模型")}</button>}
+    {flow.changed&&<DraftStatus restored={!!saved} disabled={busy||switching||running} clear={reset}/>}
     {draft&&at!==undefined?<><p role="status">{t("卡片草稿 · 尚未入库")}</p>
       {last>0&&<div className="lc-rounds">
         <button disabled={busy||at===0} onClick={()=>flow.select(at-1)}>{t("上一张")}</button>

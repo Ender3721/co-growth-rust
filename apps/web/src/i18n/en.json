@@ -1,4 +1,12 @@
 {
+  "还有 {0} 份联图或问答草稿只保留在当前工作台。离开会丢失草稿，确定离开？": "Unsaved graph or Q&A drafts in this workspace · {0}. Leave and discard them?",
+  "已恢复本画布的草稿。离开工作台前请保存。": "Draft restored for this canvas. Save before leaving the workspace.",
+  "收起后可在本画布继续。离开工作台前请保存。": "Resume here after closing this panel. Save before leaving the workspace.",
+  "放弃当前草稿并重新开始？已保存的卡片不受影响。": "Discard this draft and start over? Your saved cards will stay unchanged.",
+  "清空草稿": "Clear draft",
+  "用新选词替换这幅画布里的问答草稿？取消可保留原草稿。": "Replace this canvas’s Q&A draft with the new selection? Cancel to keep your draft.",
+  "继续本画布的问答草稿": "Resume the Q&A draft for this canvas",
+  "继续本画布的联图草稿": "Resume the graph draft for this canvas",
   "在设备上读取 PDF、DOCX、纯文本或 Markdown 正文": "Read text from PDF, DOCX, plain text and Markdown files on this device",
   "没有可提取的正文。扫描件需要先做文字识别。": "No text found. Run text recognition on scanned pages first.",
   "文档文字太多，请拆成小文件再读取。": "This document contains too much text. Split it into smaller files first.",

@@ -67,6 +67,8 @@ export async function exerciseQuestions({page,click,more,shot,server,headers,vie
     assert(edges.some(e=>e.source===source&&e.target===ids[i+1]&&e.directed));
   }
   await more("AI 解词");
+  assert.equal(await panel.locator(".lc-kept").count(),0);
+  assert.equal(await textbox("待解词句").inputValue(),"");
   await textbox("待解词句").fill("保留这个词句");
   await click("单次提问");
   const q=textbox("你的问题");
@@ -95,6 +97,7 @@ export async function exerciseQuestions({page,click,more,shot,server,headers,vie
   assert.equal(modelCalls.length,before+4);
   // Keep the single-draft path covered independently of the chain actions.
   await more("AI 解词");
+  assert.equal(await panel.locator(".lc-kept").count(),0);
   await textbox("待解词句").fill("蒸腾作用");
   await click("生成解释草稿");await draft.waitFor();
   assert.deepEqual(modelCalls.at(-1),{term:"蒸腾作用"});

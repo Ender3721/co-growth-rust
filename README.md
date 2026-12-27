@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.23/Co-Growth-Local-0.3.23-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.23)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.24/Co-Growth-Local-0.3.24-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.24)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -147,7 +147,9 @@ pnpm local
 
 也可以点「单次提问」，直接输入一个问题。生成草稿后点「继续追问」，默认只发送原词或最初的问题和本次追问。要参考上一张的内容，勾选「引用上次回答」，再编辑引文。上一张超过 4000 字时先取开头的一段。每次使用云端或自己的 API 都可以预览发送内容，修改后需重新确认。
 
-点「上一张」「下一张」检查和修改每份草稿。可按提问顺序保存并连线，也可以只保留其中一张。关闭窗口前请保存需要的草稿。
+点「上一张」「下一张」检查和修改每份草稿。可按提问顺序保存并连线，也可以只保留其中一张。
+
+联图生成和问答草稿按空间、画布分开。在同一个工作台里，按 Esc 或关闭面板后回到原画布，从「更多」继续。临时草稿只在内存里，切换身份、打开独立图文档或退出应用前请先保存。关掉面板会停止等待模型回复，重新打开不会沿用上次的发送授权。「清空草稿」要先确认，不影响已保存的卡片。
 
 ### 使用自己的 API
 

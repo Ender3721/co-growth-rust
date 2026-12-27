@@ -288,6 +288,8 @@ try{
   await reviewBranches({page,click,more,apply,shot,read});
   const {reviewDocuments}=await import("./document-review-smoke.mjs");
   await reviewDocuments({page,click,more,shot,read,modelCalls});
+  const {resumeMaterial}=await import("./resume-drafts-smoke.mjs");
+  await resumeMaterial({page,click,more,shot,read,modelCalls});
   await click("任务引领");
   await page.getByLabel("新任务",{exact:true}).fill("阅读光合作用");
   await click("添加任务");
@@ -391,9 +393,16 @@ try{
   await expectCanvas();
   assert.equal(await page.locator(".guide-open").count(),0);
   assert.equal(await page.locator(".react-flow__node").count(),0);
+  await more("联图生成");
+  assert.equal(await page.locator(".lc-generate textarea").inputValue(),"");
+  await click("关闭");
   await click("我的画布");await page.getByLabel("当前空间").selectOption("personal");
   await page.locator('.lc-canvases').waitFor({state:"hidden"});
   assert.equal(await page.locator(".guide-open").count(),0);
+  await more("联图生成");
+  assert.equal(await page.locator("article.lc-fragment").count(),2);
+  const {decision}=await import("./resume-drafts-smoke.mjs");
+  await decision(page,click,true);await click("关闭");
   await builder();await module("guide.tasks");await click("启用本机实现");await apply();await click("返回工作界面");
   await click("任务引领");
   await page.locator(".guide-tasks").getByText("1 / 1").waitFor();

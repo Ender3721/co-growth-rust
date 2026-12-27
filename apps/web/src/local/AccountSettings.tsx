@@ -29,9 +29,9 @@ function TransferConfirmation({mode,disabled,cancel,confirm}:{mode:Manual;disabl
     </div>
   </dialog>;
 }
-type Props={sync:Availability;available:(id:string)=>boolean;configure:(id:string)=>void;account:AccountControls;busy:boolean;perform:(op:()=>Promise<void>)=>Promise<void>;
+type Props={leave:()=>boolean;sync:Availability;available:(id:string)=>boolean;configure:(id:string)=>void;account:AccountControls;busy:boolean;perform:(op:()=>Promise<void>)=>Promise<void>;
   reload:(id?:string)=>Promise<void>};
-export function AccountSettings({account:a,busy,perform,reload,available,configure,sync}:Props){
+export function AccountSettings({account:a,leave,busy,perform,reload,available,configure,sync}:Props){
   const d=a.device,disabled=busy||a.busy||a.syncing||a.changingMode;
   const [choice,choose]=useState<Manual>();
   useEffect(()=>choose(undefined),[d?.id]);
@@ -46,7 +46,7 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
   if(!d)return <section className="lc-account">
     <h3><UserRound size={18}/> 免登录使用中</h3>
     <p>当前内容只保存在本机。登录后，个人空间与本机库分开存放。</p>
-    {paused||<button disabled={disabled} onClick={()=>void perform(a.login)}><Cloud size={15}/> 登录并同步</button>}
+    {paused||<button disabled={disabled} onClick={()=>{if(leave())void perform(a.login);}}><Cloud size={15}/> 登录并同步</button>}
     {a.notice&&<p role="alert">{a.notice}</p>}
   </section>;
   return <section className="lc-account">
@@ -90,7 +90,7 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
         <CloudOff size={14}/>{t("切回离线")}</button>:a.offline&&(!missing||a.manualOffline)&&
         <button disabled={disabled} onClick={()=>void a.setManualOffline(false)}><RefreshCw size={14}/>{a.manualOffline?"切回在线":"重新连接"}</button>}
       <button disabled={disabled} onClick={()=>{
-        if(confirm("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。"))void perform(a.logout);
+        if(leave()&&confirm("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。"))void perform(a.logout);
       }}><LogOut size={14}/> 退出登录</button>
     </div>
     {available("online.gateway")&&<Consent account={a} compact/>}

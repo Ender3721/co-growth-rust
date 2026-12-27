@@ -174,6 +174,8 @@ export async function exercisePersonalApi({page,click,more,shot,server,headers,m
   await shot("follow-narrow-en");
   await page.setViewportSize(viewport);
   await lang("zh-CN");
+  const {resumeQuestion,decision}=await import("./resume-drafts-smoke.mjs");
+  await resumeQuestion({page,click,more,shot,consent,send,question,quote,calls});
   await consent.check();
   await send.click();
   await panel.getByText("卡片草稿 · 尚未入库").waitFor();
@@ -195,6 +197,8 @@ export async function exercisePersonalApi({page,click,more,shot,server,headers,m
   assert.equal(await question.inputValue(),"细胞如何分裂？");
   await page.keyboard.press("Escape");await panel.waitFor({state:"hidden"});
   await more("AI 解词");
+  assert.equal(await question.inputValue(),"细胞如何分裂？");
+  await decision(page,click,true);
   await term.waitFor();assert(!await page.getByLabel("附带上下文").isChecked());
   await term.fill("叶绿体");
   await network(null);

@@ -22,6 +22,7 @@ import {ProjectLibrary,projectNames,firstPage,type ProjectPosition} from "./Proj
 import {GuideTasks} from "../features/guide-tasks";
 import {runtimeRepo,tasks,type Runtime} from "./runtime";
 import {Builder} from "./Builder";
+import {usePanelDrafts} from "./panelDrafts";
 import {Generate} from "./Generate";
 import {Study} from "./Study";
 import {Explain,type Snippet} from "./Explain";
@@ -142,6 +143,14 @@ export function Workbench({account}:{account:AccountControls}){
   const pending=useRef<{payload:string;key:string}|null>(null);
   const repo=useMemo(()=>localLibrary(space),[space]);
   const current=catalog?.views.find(v=>v.id===detail?.canvas.id);
+  const drafts=usePanelDrafts(space,current?.id);
+  const [resetId,restart]=useState(0);
+  const draftKey=JSON.stringify([space,current?.id,resetId]);
+  function clearDraft(kind:"generate"|"explain"){
+    drafts[kind].write(undefined);
+    if(kind==="explain")selectText({term:"",context:""});
+    restart(id=>id+1);
+  }
   const loaded=useCallback((key:string)=>!!runtime?.enabled.includes(key),[runtime]);
   // Guest libraries have no account sync loop listening to connectivity changes.
   const disconnected=useSyncExternalStore(observeNetwork,browserDisconnected);
@@ -151,12 +160,13 @@ export function Workbench({account}:{account:AccountControls}){
     runtime?.catalog.modules[key]?accessPolicy.usable(key):true),[runtime,accessPolicy]);
   const explanation=accessPolicy.state("ai.explain");
   useEffect(()=>{
-    files.leave.current=async()=>!busy&&!conflict&&(!flush.current||await flush.current());
+    files.leave.current=async()=>!busy&&!conflict&&drafts.leave()&&(!flush.current||await flush.current());
     return ()=>{files.leave.current=null;};
   });
   useDesktopClose(async()=>{
-    if(conflict)return confirm("当前草稿尚未保存为副本，仍要退出吗？");
     if(busy){report("正在保存或切换内容，请稍后再关闭。");return false;}
+    if(!drafts.leave())return false;
+    if(conflict)return confirm("当前草稿尚未保存为副本，仍要退出吗？");
     return flush.current?flush.current():true;
   });
   const editing=enabled("canvas.workspace")&&!!current;
@@ -186,7 +196,7 @@ export function Workbench({account}:{account:AccountControls}){
     if(found)localStorage.setItem(remember(target),found.id);
     localStorage.setItem(spaceKey,target);
     change(target);configure(config);list(data);accept(next);locate(node);mount(prev=>prev+1);preserve(undefined);
-    pending.current=null;showGuide(0);close();
+    pending.current=null;selectText({term:"",context:""});showGuide(0);close();
     const returning=landing.current;
     if(returning){
       landing.current=false;
@@ -305,6 +315,11 @@ export function Workbench({account}:{account:AccountControls}){
       const body=node?.content??"";
       const pos=body.indexOf(term);
       const start=Math.max(0,pos-400);
+      const saved=drafts.explain.read();
+      if(term&&saved&&(id!==saved.selection.source||term.slice(0,500)!==saved.selection.term)){
+        if(!confirm(t("用新选词替换这幅画布里的问答草稿？取消可保留原草稿。")))return;
+        clearDraft("explain");
+      }
       selectText({term:term.slice(0,500),context:body.slice(start,start+1300),source:node?.id});
       setPanel("explain");
     });
@@ -315,7 +330,11 @@ export function Workbench({account}:{account:AccountControls}){
       if(!value||!enabled("canvas.workspace"))throw Error("当前画布不可用，请先恢复画布编辑。");
       const {draft,focus}=assemble(value,proposal);
       const stored=await save(draft);
-      if(stored){mount(n=>n+1);locate(focus);close();screen(true);}
+      if(stored){
+        // Clear only the tool that committed, and only on confirmed save.
+        if(panel==="generate"||panel==="explain")drafts[panel].write(undefined);
+        mount(n=>n+1);locate(focus);close();screen(true);
+      }
     });
   }
   async function chooseProvider(id:"ai.local"|"ai.hosted"|"ai.personal"){
@@ -468,15 +487,15 @@ export function Workbench({account}:{account:AccountControls}){
           const created=await repo.send({action:"newCard",title,content});
           await load(space,current?.id);screen(false);page("library","card",created.object);
         })}>
-        {editing&&explanation!=="hidden"&&<button disabled={explanation==="offline"} onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/><span>{t("AI 解词")} {explanation==="offline"&&<OfflineLabel/>}</span><small>{explanation==="offline"?t("当前解词服务需联网，可在设置中切换为本机模型。"):t("解释所选词句并预览草稿")}</small></button>}
-        {editing&&enabled("graph.generate")&&<button onClick={()=>setPanel("generate")}><Network/>{t("联图生成")}<small>{t("把文章或对话整理成卡片")}</small></button>}
+        {editing&&explanation!=="hidden"&&<button disabled={explanation==="offline"} onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/><span>{t("AI 解词")} {explanation==="offline"&&<OfflineLabel/>}</span><small>{explanation==="offline"?t("当前解词服务需联网，可在设置中切换为本机模型。"):drafts.explain.read()?t("继续本画布的问答草稿"):t("解释所选词句并预览草稿")}</small></button>}
+        {editing&&enabled("graph.generate")&&<button onClick={()=>setPanel("generate")}><Network/>{t("联图生成")}<small>{drafts.generate.read()?t("继续本画布的联图草稿"):t("把文章或对话整理成卡片")}</small></button>}
         {enabled("study.session")&&<button onClick={()=>setPanel("study")}><BookOpen/>交互学习<small>回想、对照并记录学习进度</small></button>}
       </MoreTools>}
       {panel==="study"&&enabled("study.session")&&<Study space={space} repo={repo} practice={enabled("study.practice")} configure={()=>enterBuilder("study.session")}/>}
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>
-        <Generate runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
+        <Generate key={draftKey} slot={drafts.generate} reset={()=>clearDraft("generate")} runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
       {panel==="explain"&&<div hidden={!loaded("ai.explain")||!editing}>
-        <Explain canUsePersonal={!!runtime.device.installed["ai.personal"]} canUseCloud={accessPolicy.usable("ai.hosted")} canUseLocal={!!runtime.device.installed["ai.local"]}
+        <Explain key={draftKey} slot={drafts.explain} reset={()=>clearDraft("explain")} canUsePersonal={!!runtime.device.installed["ai.personal"]} canUseCloud={accessPolicy.usable("ai.hosted")} canUseLocal={!!runtime.device.installed["ai.local"]}
           switchProvider={chooseProvider} offline={offline} lost={account.lost} logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!loaded("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
@@ -523,7 +542,7 @@ export function Workbench({account}:{account:AccountControls}){
             configure(r=>r&&({...r,hideOffline:before}));handle(e);
           }).finally(()=>saveVisibility(false));
         }}>
-        <AccountSettings available={loaded} sync={accessPolicy.state("device.sync")} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
+        <AccountSettings leave={drafts.leave} available={loaded} sync={accessPolicy.state("device.sync")} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
       </LocalSettings>}
     </Drawer>;
 
