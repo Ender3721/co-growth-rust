@@ -3,6 +3,9 @@
 .cg-envelope .cg-grip:active {cursor:grabbing;}
 .cg-envelope .cg-grip span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
 .cg-envelope .cg-fold {left:auto;right:8px;cursor:pointer;}
+.cg-envelope .cg-rename {position:absolute;pointer-events:auto;top:5px;width:30px;height:30px;padding:0;background:transparent;color:inherit;cursor:pointer;border:0;border-radius:6px;}
+.cg-envelope .cg-rename:hover {background:color-mix(in srgb,currentColor 10%,transparent);}
+.cg-envelope .cg-rename-input {pointer-events:auto;position:absolute;z-index:5;top:3px;transform-origin:top left;width:200px;height:32px;box-sizing:border-box;border:1px solid currentColor;border-radius:5px;padding:3px 7px;background:white;color:inherit;font-size:14px;}
 .cg-envelope .cg-grip:hover,.cg-envelope .cg-fold:hover {border-radius:7px;background:color-mix(in srgb,currentColor 9%,transparent);}
 .cg-envelope[data-folded=true] {background:var(--paper,#fff);border-style:solid;}
 .cg-envelope[data-folded=true] small {display:inline;}

@@ -1,4 +1,4 @@
-import { CanvasSurface, CanvasEnvelope, type Positions } from "./features/canvas-surface";
+import { CanvasSurface, CanvasEnvelope, createCanvasSelectionBindings, useCanvasSelection, type Positions } from "./features/canvas-surface";
 import { afterNextPaint } from "./features/presentation";
 import { useCanvasGeneration, type GenerationTransport } from "./features/canvas-generation";
 import { readCanvasHtmlEmbedEnabled } from "./canvasHtmlPreference";
@@ -8,7 +8,6 @@ import { CanvasMenu, useCanvasMenu, type CanvasMenuActions, type CardMenuAction 
 import { useCanvasLayout, type CanvasCardBounds } from "./features/canvas-layout";
 import { useCanvasDrag } from "./features/canvas-drag";
 import { CanvasSelectionOrb } from "./CanvasSelectionOrb";
-import { createCanvasSelectionBindings, useCanvasSelection } from "./features/canvas-selection";
 import { orderCanvasContext } from "./canvasContextOrder";
 import { useCanvasAutoTitle, newAutoTitle } from "./useCanvasAutoTitle";
 import { arrangementCount, type ArrangementAction } from "./canvasArrangement";

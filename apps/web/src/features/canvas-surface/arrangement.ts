@@ -2,8 +2,9 @@ import {useEffect,useRef,useState} from "react";
 import {mergePositions,readPlacement,type Positions,type Box,type SizeRange} from "./index";
 
 export type Group={id:string;name:string;members:string[];folded?:boolean};
-type Board={moved:Positions;groups:Group[]};
-type Diagram={nodes:{id:string;x:number;y:number;name:string}[];groups:Group[]};
+type SectionEdit={name?:string;folded?:boolean};
+type Board={moved:Positions;groups:Group[];sections?:Record<string,SectionEdit|null>};
+type Diagram={nodes:{id:string;x:number;y:number;name:string}[];groups:Group[];sections?:Group[]};
 export function initial(data:Diagram):Board{
   return {moved:{},groups:data.groups};
 }
@@ -14,13 +15,12 @@ function read(data:Diagram,key:string):Board {
     const ids=new Set(data.nodes.map(n=>n.id));
     const groups:Group[]=[];
     for(const g of stored.groups){
-      if(typeof g.id!=="string"||typeof g.name!=="string"||!Array.isArray(g.members))continue;
+      if(!g||typeof g.id!=="string"||typeof g.name!=="string"||!Array.isArray(g.members))continue;
       const members=[...new Set(g.members.filter(id=>ids.has(id)))];
       if(members.length<2)continue;
-      for(const id of members)ids.delete(id);
       groups.push({id:g.id,name:g.name.slice(0,70),members,folded:g.folded===true});
     }
-    return {moved:stored.moved,groups};
+    return {moved:stored.moved,groups,sections:stored.sections};
   }catch{return initial(data);}
 }
 export function useCanvasArrangement(data:Diagram,scope:string,dimensions:{width:number;height:number},range:SizeRange) {
@@ -30,6 +30,15 @@ export function useCanvasArrangement(data:Diagram,scope:string,dimensions:{width
   const [past,remember]=useState<Board[]>([]);
   const [future,ahead]=useState<Board[]>([]);
   const drag=useRef<Positions>({});
+  // Section membership follows the current host, including after login.
+  // Only user edits are stored. Older layouts get sections without a reset.
+  const sections=(data.sections??[]).flatMap(section=>{
+    const edit=board.sections?.[section.id];
+    if(edit===null)return [];
+    const name=typeof edit?.name==="string"&&edit.name.trim()?edit.name.slice(0,70):section.name;
+    return [{...section,name,folded:edit?.folded===true}];
+  });
+  const groups=[...sections,...board.groups];
   useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(board));}catch{/* Volatile layouts are still usable. */}},[board,key]);
   const boxes=new Map<string,Box>();
   for(const n of data.nodes){
@@ -51,18 +60,26 @@ export function useCanvasArrangement(data:Diagram,scope:string,dimensions:{width
   function group(ids:readonly string[]){
     const members=new Set(ids.filter(id=>boxes.has(id)));
     if(members.size<2)return;
-    const groups=board.groups.map(g=>({...g,members:g.members.filter(id=>!members.has(id))})).filter(g=>g.members.length>1);
     const first=data.nodes.find(n=>members.has(n.id));
     const name=(first?.name??"组合")+"等 "+members.size+" 项";
-    commit({...board,groups:[...groups,{id:crypto.randomUUID(),name,members:[...members]}]});
+    commit({...board,groups:[...board.groups,{id:crypto.randomUUID(),name,members:[...members]}]});
   }
-  function ungroup(id:string){commit({...board,groups:board.groups.filter(g=>g.id!==id)});}
-  function fold(id:string,value:boolean){commit({...board,groups:board.groups.map(g=>g.id===id?{...g,folded:value}:g)});}
+  function change(ids:string[],edit:SectionEdit|null){
+    if(!ids.length)return;
+    const next={...board.sections};
+    for(const g of sections)if(ids.includes(g.id))next[g.id]=edit?{...next[g.id],...edit}:null;
+    const custom=board.groups.flatMap(g=>!ids.includes(g.id)?[g]:edit?[{...g,...edit}]:[]);
+    commit({...board,groups:custom,sections:next});
+  }
+  function rename(id:string,title:string){
+    const name=title.trim().slice(0,70);
+    if(name&&name!==groups.find(g=>g.id===id)?.name)change([id],{name});
+  }
   function show(id:string) {
-    const folded=board.groups.find(g=>g.folded&&g.members.includes(id));
-    if(folded)fold(folded.id,false);
+    change(groups.filter(g=>g.folded&&g.members.includes(id)).map(g=>g.id),{folded:false});
   }
-  return {boxes,groups:board.groups,undo,redo,move,draw,group,ungroup,fold,show,
+  return {boxes,groups,undo,redo,move,draw,group,rename,show,
+    ungroup:(id:string)=>change([id],null),fold:(id:string,folded:boolean)=>change([id],{folded}),
     canUndo:past.length>0,canRedo:future.length>0,
     reset:()=>commit(initial(data)),begin:()=>{drag.current={};},
     shift:(changes:Positions)=>{drag.current=mergePositions(drag.current,changes);draw(drag.current);},

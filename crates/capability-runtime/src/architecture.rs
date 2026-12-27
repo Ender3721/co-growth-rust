@@ -118,7 +118,6 @@ fn order(i: &Item) -> (u8, usize, &str) {
             "object.operations",
             "space.objects",
             "canvas.interaction",
-            "canvas.selection",
             "canvas.drag",
             "ui.basic",
             "ui.presentation",

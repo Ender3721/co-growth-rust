@@ -1,10 +1,9 @@
-import {useEffect,useMemo,useRef,useState} from "react";
-import {MarkerType,ReactFlowProvider,ViewportPortal,useReactFlow,useViewport,type Edge} from "@xyflow/react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {MarkerType,ReactFlowProvider,useReactFlow,useViewport,type Edge} from "@xyflow/react";
 import {Boxes,ChevronRight,Group as GroupIcon,Layers,Maximize2,Minus,MousePointer2,Plus,Redo2,RotateCcw,
   Scan,Undo2,Ungroup,X} from "lucide-react";
-import {CanvasSurface,CanvasEnvelope,edgeGestures,openEdgeWithKey,layoutDiagramPorts,useCanvasArrangement,readView} from "../canvas-surface";
-import {useCanvasSelection} from "../canvas-selection";
-import {Capability,type Tile} from "./Tile";
+import {CanvasSurface,CanvasEnvelope,edgeGestures,openEdgeWithKey,layoutDiagramPorts,useCanvasArrangement,readView,useCanvasSelection} from "../canvas-surface";
+import {Capability,tileHandles,type Tile} from "./Tile";
 import {layers,descriptions,description,range,dimensions,isUI,isObjects,primary,keyOf,
   type BoardProps,type Route,type Layer,type Command} from "./model";
 import {wireActions,wireError} from "./wiring";
@@ -17,7 +16,13 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   const index=useMemo(()=>new Map(d.nodes.map(m=>[m.id,m])),[d]);
   const defaults=useMemo(()=>{
     const members=d.nodes.filter(m=>m.role==="信息对象").map(m=>m.id);
-    return {nodes:d.nodes,groups:members.length>=2?[{id:"objects",name:"信息对象",members}]:[]};
+    const middle=d.nodes.find(n=>n.layer==="core")?.y??0;
+    // Initial rows determine membership only. Bounds follow live boxes.
+    const sections=layerIds.flatMap(layer=>(layer==="core"?[false]:[true,false]).flatMap(above=>{
+      const ids=d.nodes.filter(n=>n.layer===layer&&(layer==="core"||(n.y<middle)===above)).map(n=>n.id);
+      return ids.length?[{id:"tier-"+layer+(above?"-top":"-bottom"),layer,name:layers[layer],members:ids}]:[];
+    }));
+    return {nodes:d.nodes,sections,groups:members.length>=2?[{id:"objects",name:"信息对象",members}]:[]};
   },[d]);
   const layout=useCanvasArrangement(defaults,storage,dimensions,range);
   const [layer,show]=useState<Layer>();
@@ -40,34 +45,36 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   const links=d.links.filter(r=>(ui||!uiLink(r))&&(all||primary(r)||related(r)||isUI(index.get(r.provider))));
   const filter=(id:string)=> (!include||include.has(id))&&(!layer||index.get(id)?.layer===layer)
     &&(!focusOnly||!focus||around.has(id));
-  const folded=new Set(layout.groups.filter(g=>g.folded).flatMap(g=>g.members));
+  const collapsed=layout.groups.filter(g=>g.folded);
+  const folded=new Set(collapsed.flatMap(g=>g.members));
   const boxes=new Map([...layout.boxes].filter(([id])=>!folded.has(id)&&filter(id)));
   const {pins,paths}=layoutDiagramPorts(d.ports,boxes,links);
   const current=paths.find(p=>p.key===inspected)?.route;
   const actions=current?wireActions(d,current):[];
   const details=useRef<HTMLDivElement>(null);
-  const kernel=d.nodes.filter(n=>n.layer==="core");
-  const middle=kernel.length?kernel[0].y:0;
-  const bands=layerIds.flatMap(layer=>[true,false].flatMap(above=>{
-    const rows=d.nodes.filter(n=>n.layer===layer&&filter(n.id)&&(n.y<middle)===above);
-    return rows.length?[{layer,y:Math.min(...rows.map(n=>n.y))}]:[];
-  }));
+  const kernel=d.nodes.find(n=>n.layer==="core");
   useEffect(()=>{if(inspected)details.current?.focus({preventScroll:true});},[inspected]);
   const activeGroup=layout.groups.find(g=>g.members.length===selection.ids.length&&g.members.every(id=>selection.ids.includes(id)));
   const viewKey="cg.module-map.view."+storage;
   const [initial]=useState(()=>readView(viewKey));
   const lastLocate=useRef<number|undefined>(undefined);
   const located=useRef<string|undefined>(undefined);
+  const fitAfterReset=useRef(false);
+  useLayoutEffect(()=>{
+    if(!fitAfterReset.current)return;
+    fitAfterReset.current=false;
+    frame(undefined,true);
+  });
   function frame(ids?:string[],full=false){
     const rect=board.current?.getBoundingClientRect();
     if(!rect||!rect.width)return;
     const subset=[...layout.boxes.values()].filter(b=>ids?ids.includes(b.id):filter(b.id));
     if(!subset.length)return;
-    const x=Math.min(...subset.map(n=>n.x))-32,y=Math.min(...subset.map(n=>n.y))-66;
-    const w=Math.max(...subset.map(n=>n.x+n.width))+32-x,h=Math.max(...subset.map(n=>n.y+n.height))+40-y;
+    const x=Math.min(...subset.map(n=>n.x))-44,y=Math.min(...subset.map(n=>n.y))-88;
+    const w=Math.max(...subset.map(n=>n.x+n.width))+44-x,h=Math.max(...subset.map(n=>n.y+n.height))+40-y;
     const z=Math.max(.16,Math.min(ids?.length===1?1.08:1,(rect.width-32)/w,full?(rect.height-56)/h:1));
-    const centered=!full&&(!ids||ids.length===d.nodes.length)&&kernel.length&&h*z>rect.height;
-    const center=(layout.boxes.get(kernel[0]?.id)?.y??middle)+dimensions.height/2;
+    const centered=!full&&(!ids||ids.length===d.nodes.length)&&kernel&&h*z>rect.height;
+    const center=(kernel?layout.boxes.get(kernel.id)?.y??kernel.y:0)+dimensions.height/2;
     const start=centered?Math.min(20-y*z,Math.max(rect.height-48-(y+h)*z,rect.height*.56-center*z)):20-y*z;
     void flow.setViewport({x:(rect.width-w*z)/2-x*z,y:full?(rect.height-h*z)/2-y*z:start,zoom:z});
   }
@@ -144,9 +151,10 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   const nodes:Tile[]=[...boxes.values()].map(b=>{
     const item=index.get(b.id)!;
     const fixed=item.layer==="core"?"常驻":!item.managed?"固定":!item.enabled?"已关闭":item.active?"已启用":"已暂停";
-    return {id:b.id,type:"capability",position:{x:b.x,y:b.y},width:b.width,height:b.height,
+    const handles=pins.get(b.id)??[];
+    return {id:b.id,handles:tileHandles(handles,b.width,b.height),type:"capability",position:{x:b.x,y:b.y},width:b.width,height:b.height,
       selected:selection.ids.includes(b.id),
-      data:{item,status:status?.(item)??fixed,pins:pins.get(b.id)??[],ports:d.ports.filter(p=>p.consumer===b.id),
+      data:{item,status:status?.(item)??fixed,pins:handles,ports:d.ports.filter(p=>p.consumer===b.id),
         chosen:b.id===focus,neighbors:!focus||around.has(b.id),choose:()=>choose(b.id),output:pick,
         pick:id=>{examine(undefined);picking(p=>p===id?undefined:id);notice("");},attach:slot=>connect(pick,slot),
         inspect:()=>{choose(b.id);inspect?.(item);}}};
@@ -159,7 +167,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
       selectable:false,focusable:true,interactionWidth:16,domAttributes:openEdgeWithKey(key,inspectWire),
       reconnectable:key===inspected&&d.ports.some(p=>p.id===r.port&&p.max===1)?"source":false,
       ariaLabel:index.get(r.provider)?.name+" → "+index.get(r.consumer)?.name+" · "+r.label,
-      style:{stroke:color,strokeWidth:on?2.8:object?2.2:1.65,opacity:on?1:focus ? .13 : object ? .95 : r.port ? .78 : .45,
+      style:{stroke:color,strokeWidth:Math.max(on?2.8:object?2.2:1.65,(on?1.8:1)/zoom),opacity:on?1:focus ? .38 : object ? .95 : r.port ? .78 : .55,
         strokeDasharray:object?undefined:r.port&&!r.active?"7 4":!r.port?"4 5":undefined},
       markerEnd:{type:MarkerType.ArrowClosed,color,width:12,height:12},data:{route:r},
       label:on&&zoom>.58?r.label:undefined,labelStyle:{fill:"#25463e",fontSize:11},labelBgStyle:{fill:"#fbfdfc",fillOpacity:.97}
@@ -201,15 +209,13 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
         {...edgeGestures<Wire>({inspect:inspectWire,detach:e=>disconnect(e.data!.route),
           replace:(e,source)=>{const port=e.data!.route.port;if(port)connect(source,port);}})}
         onConnect={c=>{if(c.targetHandle?.startsWith("in-"))connect(c.source,c.targetHandle.slice(3));}}>
-        <ViewportPortal>
-          {bands.map(({layer:l,y})=>
-            <div className="mm-band" key={l+y} data-tier={l} style={{top:y-72,left:26}}>
-              <i/><b>{layers[l]}</b><span>{descriptions[l]}</span>
-            </div>)}
-        </ViewportPortal>
         {layout.groups.map(g=>{
+          const tier=defaults.sections.find(s=>s.id===g.id)?.layer;
           const members=g.members.filter(filter).map(id=>layout.boxes.get(id)!).filter(Boolean);
-          return members.length===g.members.length&&<CanvasEnvelope key={g.id} title={g.name} range={range}
+          if(!members.length||collapsed.some(parent=>parent!==g&&members.every(m=>parent.members.includes(m.id))
+            &&(!g.folded||parent.members.length>g.members.length)))return null;
+          return <CanvasEnvelope key={g.id} title={g.name} range={range} outer={!!tier}
+            className={tier?"mm-section mm-"+tier:""} onRename={name=>layout.rename(g.id,name)}
             members={members} active={activeGroup?.id===g.id} folded={g.folded}
             onSelect={ids=>selection.selectGroup(ids)} onPreview={layout.draw} onCancel={()=>layout.draw(undefined)}
             onMove={layout.move} onFold={value=>{layout.fold(g.id,value);selection.clear();}}/>;
@@ -237,11 +243,13 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
         <button title="按宽度显示" onClick={()=>frame()}>{Math.round(zoom*100)}%</button>
         <button title="放大" onClick={()=>void flow.zoomIn()}><Plus/></button>
         <button title="适应全图" onClick={()=>frame(undefined,true)}><Maximize2/></button>
-        <button title="重置排版" onClick={()=>{layout.reset();selection.clear();show(undefined);requestAnimationFrame(()=>frame(undefined,true));}}><RotateCcw/></button>
+        <button title="重置排版" onClick={()=>{
+          fitAfterReset.current=true;layout.reset();selection.clear();show(undefined);toggleFocus(false);
+        }}><RotateCcw/></button>
       </div>
     </div>
     <footer className="mm-footer" role="status">
-      <span>{message||(pick?"已选 "+index.get(pick)?.name+" 的输出，点击接收模块的输入":"右击连线查看操作。Shift 框选，Ctrl + G 编组。拖边线移动整组，拉角点缩放。")}</span>
+      <span>{message||(pick?"已选 "+index.get(pick)?.name+" 的输出，点击接收模块的输入":"Shift 框选，Ctrl + G 编组。双击包络名称改名，拖边线移动整组，拉角点缩放。")}</span>
       <div><Layers/>提供方 → 使用方　<i/>必需　<i className="may"/>可选　<i className="static"/>固定引用</div>
     </footer>
   </div>;

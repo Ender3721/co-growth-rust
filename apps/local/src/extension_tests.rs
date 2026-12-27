@@ -37,7 +37,6 @@ fn base_workflow_survives_every_extension_being_removed_and_reinstalled() {
         "card.content",
         "graph.structure",
         "canvas.library",
-        "canvas.selection",
         "canvas.interaction",
         "canvas.workspace",
         "ui.basic",

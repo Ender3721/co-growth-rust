@@ -124,6 +124,52 @@ fn login_limits_runtime_and_offline_ui_never_rewrites_wires() {
     assert_eq!(restored["device"], expected["device"]);
 }
 #[test]
+fn selection_is_built_in_for_both_saved_revisions_and_v4_is_kept_for_rollback() {
+    use crate::runtime;
+    let home = tempfile::tempdir().unwrap();
+    let mut old = runtime::catalog().defaults();
+    old.installed.insert("canvas.selection".into(), false);
+    old.links
+        .insert("selection".into(), vec!["canvas.selection".into()]);
+    old.installed.insert("canvas.interaction".into(), false);
+    old.links.remove("tracesOnline");
+    let undo = serde_json::to_string(&old).unwrap();
+    old.installed.insert("canvas.interaction".into(), true);
+    old.links.remove("selection");
+    let saved = serde_json::to_string(&old).unwrap();
+    let device = Connection::open(home.path().join("modules.sqlite3")).unwrap();
+    device.execute_batch("CREATE TABLE runtime_settings_v4(scope TEXT PRIMARY KEY, revision INTEGER, current TEXT, previous TEXT);").unwrap();
+    device
+        .execute(
+            "INSERT INTO runtime_settings_v4 VALUES('@device',8,?1,?2)",
+            [&saved, &undo],
+        )
+        .unwrap();
+    drop(device);
+
+    let mut db = db::open(&home.path().join("library.sqlite3")).unwrap();
+    runtime::attach(&db, home.path()).unwrap();
+    let state = store(&db).runtime().unwrap();
+    assert_eq!(state["revision"], 8);
+    assert!(!state.to_string().contains("canvas.selection"));
+    assert!(state["catalog"]["slots"].get("selection").is_none());
+    assert!(store(&db).require("canvas.workspace").is_ok());
+    assert!(store(&db).require("trace.square").is_err());
+    change(&mut db, json!({"undo":"device"}));
+    assert!(store(&db).require("canvas.interaction").is_err());
+    change(&mut db, json!({"op":"enable","id":"canvas.interaction"}));
+    assert!(store(&db).require("canvas.workspace").is_ok());
+    let legacy: (String, String) = db
+        .query_row(
+            "SELECT current,previous FROM module_host.runtime_settings_v4",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(legacy, (saved, undo));
+}
+
+#[test]
 fn version_three_profiles_gain_online_features_once_without_rewiring_or_overwriting_undo() {
     use crate::runtime;
     let home = tempfile::tempdir().unwrap();

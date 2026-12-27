@@ -51,35 +51,46 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             |r| r.get(0),
         )?)
     };
-    if !exists("runtime_settings_v4")? {
-        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v4(
+    if !exists("runtime_settings_v5")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v5(
           scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
         );")?;
-        let has_projects = exists("runtime_settings_v3")?;
-        if has_projects {
+        let has_online = exists("runtime_settings_v4")?;
+        let has_projects = has_online || exists("runtime_settings_v3")?;
+        if has_online {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v4
+                "INSERT INTO module_host.runtime_settings_v5
+                SELECT * FROM module_host.runtime_settings_v4 WHERE scope='@device';",
+            )?;
+        } else if has_projects {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v5
                 SELECT * FROM module_host.runtime_settings_v3 WHERE scope='@device';",
             )?;
         } else if schema == 1 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v4
+                "INSERT INTO module_host.runtime_settings_v5
                 SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
             )?;
         } else {
             if exists("runtime_settings")? {
                 tx.execute_batch(
-                    "INSERT INTO module_host.runtime_settings_v4
+                    "INSERT INTO module_host.runtime_settings_v5
                     SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
                 )?;
             }
-            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v4
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v5
                 SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
         }
         let defaults = catalog().defaults();
         let mut saved = read(&tx, DEVICE, defaults.clone())?;
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
+                embed_selection(c);
+                if has_online {
+                    catalog().resolve(c).map_err(Error::Rule)?;
+                    continue;
+                }
                 let mut added = vec![
                     "online.gateway",
                     "friends.chat",
@@ -117,7 +128,7 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v4 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v5 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -175,7 +186,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v4"
+        "module_host.runtime_settings_v5"
     } else {
         "main.runtime_settings"
     })
@@ -204,6 +215,13 @@ fn read<T: DeserializeOwned>(db: &Connection, key: &str, initial: T) -> Result<R
         previous: None,
     })
 }
+// Selection is part of canvas.interaction. Retire only the obsolete
+// provider and socket, preserving the user's setting for interaction itself.
+fn embed_selection(config: &mut Config) {
+    config.installed.remove("canvas.selection");
+    config.links.remove("selection");
+}
+
 /// Add only capabilities introduced after the stored schema version.
 /// Do not restore a removed provider or reattach a disconnected input on restart.
 pub(crate) fn upgrade_operations(db: &Connection, version: u32) -> Result<()> {
@@ -213,6 +231,7 @@ pub(crate) fn upgrade_operations(db: &Connection, version: u32) -> Result<()> {
     }
     let defaults = catalog().defaults();
     for c in std::iter::once(&mut config.current).chain(config.previous.iter_mut()) {
+        embed_selection(c);
         let mut additions = vec!["device.login", "device.sync"];
         let mut connections = vec!["loginOwner", "syncAccount", "syncObjects", "hostedAccount"];
         if version < 3 {

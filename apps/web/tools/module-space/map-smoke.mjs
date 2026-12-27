@@ -21,6 +21,12 @@ export async function checkMap(page,objects){
  await all.click();await settle();
  const total=await board.locator(".mm-tile").count();
  assert(total>15);
+ assert.equal(await node("canvas.selection").count(),0);
+ assert.equal(await node("canvas.interaction").count(),1);
+ assert.equal(await board.locator(".mm-band").count(),0);
+ const sections=board.locator(".cg-envelope.mm-section");
+ assert.equal(await sections.count(),5);
+ assert.equal(await sections.locator(".cg-grip small").evaluateAll(ns=>ns.reduce((s,n)=>s+Number(n.textContent),0)),total);
  assert.equal(await page.getByRole("button",{name:/^(运行接线|代码引用|构建依赖)$/}).count(),0);
  for(const layer of ["core","base","extension"]){
    const tier=root.locator('.mm-levels [data-tier="'+layer+'"]');
@@ -40,6 +46,62 @@ export async function checkMap(page,objects){
  assert(before.every(b=>Math.abs(b.y-before[0].y)<1));
  const paths=()=>board.locator(".react-flow__edge-path").evaluateAll(lines=>lines.map(p=>p.getAttribute("d")));
  const initial=await paths();
+ const tier=board.locator(".mm-section.mm-base").first();
+ const title=async()=>tier.locator(".cg-grip span").innerText();
+ assert.equal(await title(),"基础模块");
+ await tier.locator(".cg-grip").dblclick();
+ const name=board.getByLabel("包络名称");
+ await name.fill("  基础对象  ");await name.press("Enter");
+ assert.equal(await title(),"基础对象");
+ await tier.locator(".cg-rename").click();await name.fill("不要保存");await name.press("Escape");
+ assert.equal(await title(),"基础对象");
+ await btn("撤回排版").click();assert.equal(await title(),"基础模块");
+ await btn("重做排版").click();assert.equal(await title(),"基础对象");
+ await btn("撤回排版").click();
+ const watch=async()=>board.evaluate(b=>{
+   const ids=()=>[...b.querySelectorAll(".react-flow__edge[data-id]")].map(e=>e.dataset.id).sort().join("|");
+   const baseline=ids();
+   const watch={ticks:0,lost:0};
+   function sample(){
+     watch.ticks++;
+     if(baseline!==ids())watch.lost++;
+     watch.id=requestAnimationFrame(sample);
+   }
+   b.wires=watch;sample();
+ });
+ const verify=async()=>{
+   const {ticks,lost}=await board.evaluate(b=>{cancelAnimationFrame(b.wires.id);return b.wires;});
+   assert(ticks>1);assert.equal(lost,0,"missing wires during drag");
+ };
+ // Move a member across its peers. This changes the side of its wires,
+ // then redraws both the custom envelope and its enclosing tier.
+ await all.click();await settle();
+ const left=(await frame.boundingBox()).x;
+ const member=before[0],x=member.x+member.width*.4,y=member.y+member.height*.2;
+ const dx=before.at(-1).x-member.x+member.width+18;
+ await watch();
+ await page.mouse.move(x,y);await page.mouse.down();
+ await page.mouse.move(x+2,y);
+ await page.mouse.move(x+dx,y-8,{steps:12});await page.mouse.up();await settle();
+ await verify();
+ assert((await frame.boundingBox()).x>left+5);
+ const newMember=(await read())[0],outer=await tier.boundingBox();
+ assert(Math.abs(newMember.x-member.x-dx)<4,JSON.stringify({newMember,member,dx,outer}));
+ assert(Math.abs((await read())[1].x-before[1].x)<2);
+ assert(newMember.x+newMember.width<outer.x+outer.width);
+ await btn("撤回排版").click();await settle();
+ assert(Math.abs((await frame.boundingBox()).x-left)<2);
+ await watch();
+ const origin=await tier.boundingBox();
+ await drag(tier.locator(".cg-grip"),-44,13);
+ await verify();
+ assert(Math.abs((await tier.boundingBox()).x-origin.x+44)<2);
+ await btn("撤回排版").click();await settle();
+ await tier.locator(".cg-fold").click();
+ assert.equal(await frame.count(),0);
+ await tier.locator(".cg-fold").click();await settle();
+ assert.equal(await frame.count(),1);
+ await watch();
  await drag(frame.locator(".cg-grip"),28,24);
  const moved=await read();
  const compare=(a,b,dx=0,dy=0)=>a.forEach((v,i)=>{
@@ -50,6 +112,7 @@ export async function checkMap(page,objects){
  assert.notDeepEqual(await paths(),initial,"wires must follow members");
  await drag(frame.locator(".canvas-group-resize.se"),53,30);
  const resized=await read();
+ await verify();
  resized.forEach((v,i)=>assert(v.width>moved[i].width+2&&v.height>moved[i].height+2,JSON.stringify({v,before:moved[i]})));
  assert(resized.at(-1).x>moved.at(-1).x+12);
  await drag(frame.locator(".canvas-group-resize.nw"),18,14,true);compare(await read(),resized);
@@ -69,7 +132,11 @@ export async function checkMap(page,objects){
  await page.keyboard.press("Control+g");await settle();
  assert.equal(await frame.count(),0);
  await page.keyboard.press("Control+g");await settle();
- assert.equal(await board.locator(".cg-envelope").count(),1);
+ assert.equal(await board.locator(".cg-envelope:not(.mm-section)").count(),1);
+ assert.equal(await sections.count(),5);
+ const custom=board.locator(".cg-envelope:not(.mm-section)");
+ await custom.locator(".cg-rename").click();await name.fill("自定义对象");await name.press("Enter");
+ assert.equal(await custom.locator(".cg-grip span").innerText(),"自定义对象");
  await btn("重置排版").click();await all.click();await settle();
  await root.getByRole("button",{name:"全部依赖",exact:true}).click();await settle();
  const edges=await paths();assert(edges.length>=initial.length);

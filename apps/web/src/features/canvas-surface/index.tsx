@@ -1,11 +1,12 @@
 import {useState,type Ref,type PointerEvent as Gesture} from "react";
 import {Background,ReactFlow,SelectionMode,ViewportPortal,useViewport,
   type ReactFlowProps,type Node,type Edge,type XYPosition,type Viewport} from "@xyflow/react";
-import {ChevronDown,ChevronRight,GripHorizontal} from "lucide-react";
+import {ChevronDown,ChevronRight,GripHorizontal,Pencil} from "lucide-react";
 import {GroupResizeHandles,useGroupGesture} from "./GroupTransform";
 import {objectBounds,type SizeRange,type Corner} from "./geometry";
 import "./surface.css";
 export {GroupResizeHandles,useGroupGesture};
+export {useCanvasSelection,createCanvasSelectionBindings} from "../canvas-selection";
 export type {SizeRange,Corner};
 
 export type Placement=XYPosition & {width?:number;height?:number};
@@ -44,9 +45,10 @@ export function CanvasSurface<N extends Node=Node,E extends Edge=Edge>({
   </ReactFlow>;
 }
 
-export function bounds(boxes:readonly Box[]){
+export function bounds(boxes:readonly Box[],outer=false){
   const box=objectBounds(boxes);
-  return {left:box.x-18,top:box.y-42,width:box.width+36,height:box.height+58};
+  const x=outer?36:18,top=outer?80:42,bottom=outer?28:16;
+  return {left:box.x-x,top:box.y-top,width:box.width+x*2,height:box.height+top+bottom};
 }
 export function mergePositions(old:Positions,changes:Positions):Positions{
   const next={...old};
@@ -64,7 +66,8 @@ export function translated(boxes:readonly Box[],dx:number,dy:number):Positions{
 }
 export type EnvelopeProps={
   title:string;members:readonly Box[];folded?:boolean;className?:string;
-  range?:SizeRange;active?:boolean;onCancel?:()=>void;
+  range?:SizeRange;active?:boolean;onCancel?:()=>void;outer?:boolean;
+  onRename?:(title:string)=>void;
   onSelect?:(ids:string[])=>void;
   onPreview?:(positions:Positions)=>void;
   onMove?:(positions:Positions)=>void;
@@ -73,15 +76,18 @@ export type EnvelopeProps={
 
 /** Envelopes project the host's membership. They never create structural
  * edges or persist results. Movement is measured from one immutable baseline. */
-export function CanvasEnvelope({title,members,folded,className="",onSelect,onPreview,onMove,onFold,
-  range,active,onCancel}:EnvelopeProps) {
+export function CanvasEnvelope({title,members,folded,className="",onSelect,onPreview,onMove,onFold,onRename,
+  range,active,onCancel,outer}:EnvelopeProps) {
   const start=useGroupGesture(JSON.stringify([title,folded,members.map(m=>m.id)]));
+  const [editing,edit]=useState(false);
   // Resize handles stay screen-sized while zooming. Keep both controls
   // outside their hit area even when fitting a large scene on a tiny screen.
   const {zoom}=useViewport();
   const inset=range&&!folded?Math.max(10,14/zoom):10;
+  const scale=onRename&&outer?Math.max(1,Math.min(2,.48/zoom)):1;
+  const actions=(onRename?72:36)*scale;
   if(!members.length)return null;
-  const rect=bounds(members);
+  const rect=bounds(members,outer);
   function begin(event:Gesture<HTMLButtonElement>,op:"move"|Corner="move"){
     if(event.button!==0)return;
     onSelect?.(members.map(m=>m.id));
@@ -97,17 +103,31 @@ export function CanvasEnvelope({title,members,folded,className="",onSelect,onPre
   }
   return <ViewportPortal>
     <div className={"cg-envelope "+className} data-group={title} data-active={!!active&&!folded}
-      data-folded={!!folded} style={{...rect,...(folded?{width:270,height:43}:{})}}>
+      data-folded={!!folded} style={{...rect,...(folded?{width:270*scale,height:43*scale}:{})}}>
       {range&&!folded&&<>
         {["n","s","e","w"].map(edge=><button type="button" tabIndex={-1} aria-label={"移动整组 · "+title}
           key={edge} className={"cg-frame-side nodrag nopan "+edge} onPointerDown={e=>begin(e)}/>)}
         <GroupResizeHandles start={begin} label={corner=>"缩放整个组 · "+title+" "+corner}/>
       </>}
-      <button className="cg-grip nodrag nopan" type="button" style={{left:inset,maxWidth:`calc(100% - ${2*inset+36}px)`}} title={"拖动包络 · "+title} onPointerDown={e=>begin(e)}
-        onDoubleClick={()=>onFold?.(!folded)} onClick={e=>{if(e.detail===0)onSelect?.(members.map(m=>m.id));}}>
+      {editing&&onRename?<input className="cg-rename-input nodrag nopan nokey" aria-label="包络名称"
+        autoFocus maxLength={70} defaultValue={title} style={{left:inset,transform:`scale(${Math.max(1,1/zoom)})`}}
+        onFocus={e=>e.currentTarget.select()} onBlur={e=>{edit(false);onRename(e.currentTarget.value);}}
+        onKeyDown={e=>{
+          e.stopPropagation();
+          if(e.nativeEvent.isComposing)return;
+          if(e.key==="Escape"){e.preventDefault();e.currentTarget.value=title;e.currentTarget.blur();}
+          if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}
+        }}/>:
+      <button className="cg-grip nodrag nopan" type="button" style={{left:inset,transformOrigin:"top left",transform:`scale(${scale})`,
+        maxWidth:`calc((100% - ${2*inset+actions}px) / ${scale})`}} title={"拖动包络 · "+title} onPointerDown={e=>begin(e)}
+        onDoubleClick={()=>onRename?edit(true):onFold?.(!folded)} onClick={e=>{if(e.detail===0)onSelect?.(members.map(m=>m.id));}}>
         <GripHorizontal size={15}/><span>{title}</span><small>{members.length}</small>
-      </button>
-      {onFold&&<button type="button" className="cg-fold nodrag nopan" style={{right:inset}} title={(folded?"展开":"折叠")+"包络 · "+title}
+      </button>}
+      {onRename&&!editing&&<button type="button" className="cg-rename nodrag nopan"
+        style={{right:inset+34*scale,transformOrigin:"top right",transform:`scale(${scale})`}}
+        title={"重命名包络 · "+title} onClick={()=>edit(true)}><Pencil size={15}/></button>}
+      {onFold&&<button type="button" className="cg-fold nodrag nopan"
+        style={{right:inset,transformOrigin:"top right",transform:`scale(${scale})`}} title={(folded?"展开":"折叠")+"包络 · "+title}
         aria-expanded={!folded} onClick={()=>onFold(!folded)}>{folded?<ChevronRight size={16}/>:<ChevronDown size={16}/>}</button>}
     </div>
   </ViewportPortal>;

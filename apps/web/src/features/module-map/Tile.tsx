@@ -1,5 +1,5 @@
-import {memo,useLayoutEffect} from "react";
-import {Handle,Position,useUpdateNodeInternals,type Node,type NodeProps} from "@xyflow/react";
+import {memo} from "react";
+import {Handle,Position,type Node,type NodeProps} from "@xyflow/react";
 import {AppWindow,Blocks,BookOpen,Boxes,Cable,Database,FileCode,KeyRound,Layers3,LockKeyhole,
   MousePointer2,Network,PanelTop,PanelsTopLeft,PlugZap,Workflow,Waypoints} from "lucide-react";
 import {dimensions,layers,type Item,type Pin,type Socket} from "./model";
@@ -8,6 +8,16 @@ type Payload={item:Item;status:string;pins:Pin[];ports:Socket[];neighbors:boolea
   output?:string;pick:(id:string)=>void;attach:(id:string)=>void;choose:()=>void;inspect:()=>void};
 export type Tile=Node<Payload,"capability">;
 const sides={top:Position.Top,bottom:Position.Bottom,left:Position.Left,right:Position.Right};
+// Controlled nodes are replaced on every drag tick. Supply the handles in
+// that same snapshot so edges never wait for a later DOM measurement.
+export function tileHandles(pins:Pin[],width:number,height:number):Tile["handles"]{
+  return pins.map(({id,side,type,at,fixed})=>{
+    const size=fixed?7:12;
+    const x=side==="left"?0:side==="right"?width:width*at/100;
+    const y=side==="top"?0:side==="bottom"?height:height*at/100;
+    return {id,type,position:sides[side],x:x-size/2,y:y-size/2,width:size,height:size};
+  });
+}
 function icon(m:Item) {
   if(m.layer==="core")return m.role==="身份"||m.role==="权限"?KeyRound:Boxes;
   if(m.role==="信息对象")return m.name.includes("画布")?PanelsTopLeft:m.name.includes("联图")?Network:BookOpen;
@@ -15,9 +25,7 @@ function icon(m:Item) {
     "数据":Layers3,"协议":FileCode,"Rust 包":Blocks,"服务":PlugZap} as Record<string,typeof AppWindow>)[m.role]??Waypoints;
 }
 export const Capability=memo(function Capability({data:d,id,width=dimensions.width,height=dimensions.height,selected}:NodeProps<Tile>){
-  const m=d.item,Icon=icon(m),resize=useUpdateNodeInternals();
-  const signature=d.pins.map(p=>[p.id,p.side,p.at].join(":")).join("|");
-  useLayoutEffect(()=>{resize(id);},[resize,id,width,height,signature]);
+  const m=d.item,Icon=icon(m);
   const missing=d.ports.filter(p=>p.needed>0);
   const outputs=d.pins.filter(p=>!p.fixed&&p.type==="source");
   const compact=width<190||height<98;
