@@ -16,7 +16,14 @@ use tauri::{
 };
 
 fn approval(url: &Url) -> bool {
-    let prefix = format!("{}/#connect-device/", cloud::site());
+    let site = cloud::site();
+    if ["model-reviews", "information", "file-reverse-rag"]
+        .iter()
+        .any(|tool| url.as_str() == format!("{site}/#{tool}"))
+    {
+        return true;
+    }
+    let prefix = format!("{site}/#connect-device/");
     url.as_str()
         .strip_prefix(&prefix)
         .map(|id| id.strip_suffix("/online").unwrap_or(id))
@@ -47,7 +54,7 @@ pub fn create(host: &str, key: &str, data: &Path) -> Result<tauri::App, ()> {
         .on_new_window(|url, _| {
             if approval(&url) && !launcher::open_url(url.as_str()) {
                 launcher::failure(&std::io::Error::other(
-                    "无法打开登录页，请检查系统默认浏览器。",
+                    "无法打开网页，请检查系统默认浏览器。",
                 ));
             }
             NewWindowResponse::Deny
@@ -137,10 +144,15 @@ fn confirm_exit() -> bool {
 mod tests {
     use super::*;
     #[test]
-    fn only_device_authorization_may_leave_the_window() {
+    fn only_device_authorization_and_explicit_tool_links_may_leave_the_window() {
         let valid = format!("{}/#connect-device/{}", cloud::site(), "a".repeat(32));
         assert!(approval(&valid.parse().unwrap()));
         assert!(approval(&format!("{valid}/online").parse().unwrap()));
+        for tool in ["model-reviews", "information", "file-reverse-rag"] {
+            let link = format!("{}/#{tool}", cloud::site());
+            assert!(approval(&link.parse().unwrap()));
+            assert!(!approval(&format!("{link}?extra").parse().unwrap()));
+        }
         for denied in [
             format!("{valid}/online/extra"),
             format!("{valid}/online?extra"),

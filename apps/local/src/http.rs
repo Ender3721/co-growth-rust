@@ -297,6 +297,12 @@ async fn explain(
 ) -> Reply {
     crate::explain::execute(&a, space, request).await.map(Json)
 }
+async fn canvas_reply(
+    Extension(a): Extension<Active>,
+    Json(request): Json<crate::explain::CanvasRequest>,
+) -> Reply {
+    crate::explain::canvas(&a, request).await.map(Json)
+}
 pub fn router(a: App) -> Router {
     Router::new()
         .merge(crate::account::routes())
@@ -310,6 +316,7 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/guide/{id}", get(guide).put(save_guide))
         .route("/api/spaces/{space}/study", get(study).post(answer))
         .route("/api/spaces/{space}/explain", post(explain))
+        .route("/api/session/canvas-reply", post(canvas_reply))
         .route("/api/runtime", get(runtime).post(change))
         .route("/api/runtime/visibility", post(visibility))
         .route("/api/spaces/{space}/views/{view}", get(detail))

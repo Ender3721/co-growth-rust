@@ -1,0 +1,15 @@
+.lc-panel .lc-options a{display:grid;gap:6px 14px;align-items:center;grid-template-columns:auto 1fr;text-decoration:none;color:var(--ink);font-weight:620;padding:14px;border-radius:8px;border:1px solid var(--line);min-height:78px}
+.lc-options a[aria-disabled="true"]{opacity:.62}
+.lc-options a[href]:hover{background:var(--teal-soft);color:var(--teal)}
+.lc-options a>svg{grid-row:span 2;color:var(--teal)}
+.lc-options a em{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-style:normal;font-weight:450;color:var(--muted)}
+.lc-subtool{max-width:100%;overflow-wrap:anywhere}
+.lc-subtool .lc-row{justify-content:flex-start}
+.lc-subtool ol{padding:4px 0 0 25px}
+.lc-subtool li{white-space:pre-wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.lc-subtool .skin-presets button,.lc-subtool .skin-actions button{border-color:var(--line)}
+.lc-subtool .skin-actions .primary-button{background:var(--teal);color:var(--skin-on-accent,#fff)}
+.lc-panel .lc-options button,.lc-options a{min-width:0;overflow-wrap:anywhere}
+.lc-options small{line-height:1.5}
+dialog.lc-tools .skin-layout{display:flex;flex-direction:column}
+dialog.lc-tools .skin-preview{display:none}

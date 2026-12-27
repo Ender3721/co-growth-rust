@@ -32,6 +32,8 @@ enum Command {
     },
     NewCanvas {
         title: String,
+        #[serde(default)]
+        draft: Option<Draft>,
     },
     NewSpace {
         title: String,
@@ -119,9 +121,14 @@ pub fn execute_as(
         Command::RemoveProject { object, removed } => {
             s.project_flag(&object, "project-removed", removed)?
         }
-        Command::NewCanvas { title } => {
+        Command::NewCanvas { title, draft } => {
             let v = s.new_canvas(&title)?;
-            json!({"view":v.id,"version":v.version})
+            if let Some(draft) = draft {
+                s.require("canvas.workspace")?;
+                s.save(&v.id, v.version, draft)?
+            } else {
+                json!({"view":v.id,"version":v.version})
+            }
         }
         Command::NewSpace { title: name } => {
             let id = id();

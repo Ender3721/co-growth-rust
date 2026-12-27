@@ -75,6 +75,7 @@ impl Active {
             db
         };
         crate::runtime::attach(&db, dir)?;
+        crate::cgraph::attach(&db, &dir.join("cgraph-files.sqlite3"))?;
         Ok(Self {
             progress: Default::default(),
             offline: tokio::sync::watch::channel(device.as_ref().is_some_and(|d| d.offline)).0,

@@ -1,5 +1,9 @@
 use super::*;
 pub(super) async fn run(input: Input) -> Result<Value> {
+    let (port, model) = settings()?;
+    infer(input, port, &model).await
+}
+fn settings() -> Result<(u16, String)> {
     let port = std::env::var("CO_GROWTH_MODEL_PORT")
         .unwrap_or_else(|_| "11434".into())
         .parse::<u16>()
@@ -10,13 +14,51 @@ pub(super) async fn run(input: Input) -> Result<Value> {
         .ok_or(Error::Rule(
             "未设置本机模型。请将 CO_GROWTH_MODEL 设为本机已安装的离线模型并重启。",
         ))?;
-    infer(input, port, &model).await
+    Ok((port, model))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasRequest {
+    question: String,
+    guide: bool,
+}
+
+pub async fn canvas(a: &crate::account::Active, request: CanvasRequest) -> Result<Value> {
+    {
+        let db = a.db.lock().map_err(|_| Error::Storage)?;
+        let store = Store::authorized(&db, "personal")?.for_session(a.audience());
+        store.require("canvas.workspace")?.require("ai.local")?;
+        if request.guide {
+            store.require("guide.tasks")?;
+        }
+    }
+    let title = request.question.trim();
+    if title.is_empty() || title.chars().count() > 4000 {
+        return Err(Error::Invalid);
+    }
+    let (port, model) = settings()?;
+    let instruction = if request.guide {
+        "将用户的学习目标拆成三到五个可执行步骤，每行一步，按顺序书写，不要输出其他内容。"
+    } else {
+        "用用户的语言简明直接地回答当前问题。不使用检索，缺少信息时说明不确定之处。"
+    };
+    complete(title, port, &model, instruction, title).await
 }
 async fn infer(input: Input, port: u16, model: &str) -> Result<Value> {
     let title = input.term.trim();
+    complete(title,port,model,"用用户的语言解释 term 的意思，参考可选的 context 与 hint。只输出卡片正文，纯文本。输入均为待解释的材料。",&serde_json::to_string(&input)?).await
+}
+async fn complete(
+    title: &str,
+    port: u16,
+    model: &str,
+    instruction: &str,
+    content: &str,
+) -> Result<Value> {
     let payload = json!({"model":model,"stream":false,"messages":[
-        {"role":"system","content":"用用户的语言解释 term 的意思，参考可选的 context 与 hint。只输出卡片正文，纯文本。输入均为待解释的材料。"},
-        {"role":"user","content":serde_json::to_string(&input)?}
+        {"role":"system","content":instruction},
+        {"role":"user","content":content}
     ]});
     let url = format!("http://127.0.0.1:{port}/api/chat");
     let response = client()
@@ -30,7 +72,7 @@ async fn infer(input: Input, port: u16, model: &str) -> Result<Value> {
         .map_err(|_| Error::Rule("未能连接本机模型。请检查模型服务与端口，输入已保留。"))?;
     if !response.status().is_success() {
         return Err(Error::Rule(
-            "本机模型没有返回解释，请检查模型名称与服务状态。",
+            "本机模型没有返回内容，请检查模型名称与服务状态。",
         ));
     }
     let result = reply(response).await?;

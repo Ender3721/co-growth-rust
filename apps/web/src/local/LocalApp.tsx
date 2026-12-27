@@ -1,13 +1,13 @@
 import {ArrowUpRight,Cloud,HardDrive,LoaderCircle} from "lucide-react";
 import {useGraphFiles} from "./cgraph";
-import {useAccount} from "./useAccount";
+
 import {Workbench} from "./Workbench";
 import {Brand} from "./Brand";
 import {SyncProgress} from "./SyncProgress";
 import "./account.css";
 
 export function LocalApp(){
-  const a=useAccount(),files=useGraphFiles();
+  const files=useGraphFiles(),a=files.account;
   if(a.page==="work")return <Workbench key={a.device?.id||"guest"} account={a}/>;
   return <main className="login-shell lc-entry-page">
     <section className="login-brand"><Brand size={116}/><div><strong>Co-Growth</strong><span>划词解与个人背景工作台</span></div></section>

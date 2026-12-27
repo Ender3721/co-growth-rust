@@ -1,3 +1,9 @@
+import {CanvasModes} from "../CanvasModes";
+import {runtimeRepo} from "../runtime";
+import {useAccount,type AccountControls} from "../useAccount";
+import {localLibrary,failure,type Catalog} from "../repository";
+import {reopen,transferDraft,visit,updateFile,type Entry} from "./space";
+import {ArrowLeft,ArrowLeftRight,HardDrive} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {Check,ChevronDown,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
@@ -7,21 +13,27 @@ import type {CanvasDraft} from "../../types";
 import {session} from "../../api";
 import {WorkbenchFrame} from "../../workbench-ui";
 import {defaultLayout} from "../../workbench-ui/layout";
-import {useDesktopClose} from "../useDesktopClose";
 import {loadFile,selectFile,saveFile,readCopy,closeFile,type FileRef} from "./device";
 import {emptyDocument,encodeDocument,insertion,type DocumentData} from "./document";
 import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:"图文档操作失败。";
-type Opened={doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
-type Commands={open:()=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Opened={entry?:Entry;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
+type Commands={account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string)=>void;open:()=>void;create:()=>void;leave:{current:(()=>Promise<boolean>)|null}};
 type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
 type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
 export function useGraphFiles(){return useContext(Context)!;}
 export function FileHost({children}:{children:ReactNode}){
-  const [started,ready]=useState(!session.token),[files,setFiles]=useState<Opened[]>([]);
+  const account=useAccount();
+  const [landing,land]=useState(false);
   const [active,activate]=useState<Opened>();
+  useEffect(()=>{
+    if(!active&&!landing)return;
+    if(account.page==="welcome")account.guest();
+    if(account.page==="initial")account.skip();
+  },[account.page,active,landing]);
+  const [started,ready]=useState(!session.token),[files,setFiles]=useState<Opened[]>([]);
   const [error,tell]=useState(""),leave=useRef<(()=>Promise<boolean>)|null>(null);
   const editor=useRef<Editor|null>(null),exiting=useRef(false);
   const busy=useRef(false),pending=useRef(false);
@@ -33,24 +45,33 @@ export function FileHost({children}:{children:ReactNode}){
     if(exiting.current)return;
     const rest=files.filter(f=>f!==file);
     void closeFile(file.ref);
+    if(!rest.length)land(true);
     setFiles(rest);activate(rest[Math.min(files.indexOf(file),rest.length-1)]);
   }
-  async function choose(mode:"pick"|"pending"){
+  async function blank(){
+    const doc=emptyDocument();
+    const {bytes}=await encodeDocument(doc,insertion(doc,false));
+    return saveFile(bytes);
+  }
+  async function choose(mode:"pick"|"pending"|"recent"|"new",idToOpen?:string){
     if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
     let ref:FileRef|null=null;
     try{
-      ref=await selectFile(mode);
+      ref=mode==="new"?await blank():mode==="recent"?await reopen(idToOpen!):await selectFile(mode);
       if(!ref)return;
       const {id}=ref;
       const existing=files.find(f=>f.ref.id===id);
       if(existing){focus(existing);return;}
-      const next=await loadFile(ref);
+      const next:Opened=await loadFile(ref);
       if(exiting.current||(editor.current?!editor.current.pause():leave.current&&!await leave.current())){
         await closeFile(ref);return;
       }
-      setFiles(current=>[...current,next]);activate(next);tell("");
+      tell("");
+      try{next.entry=await visit(next.ref,next.doc);}
+      catch(e){tell("文件已打开，本地空间记录未更新。"+failure(e));}
+      setFiles(current=>[...current,next]);activate(next);
     }catch(e){if(ref)await closeFile(ref);tell(errorText(e));}
     finally{
       busy.current=false;ready(true);
@@ -69,8 +90,11 @@ export function FileHost({children}:{children:ReactNode}){
         flushSync(()=>activate(file));
         if(editor.current?.file!==file||!await editor.current.beforeExit())return false;
       }
+      for(const file of files)void closeFile(file.ref);
+      setFiles([]);land(true);activate(undefined);
       return true;
-    }finally{exiting.current=false;}
+    }catch(e){tell(errorText(e));return false;}
+    finally{exiting.current=false;}
   }
   useEffect(()=>{
     const launch=()=>void choose("pending");
@@ -78,7 +102,7 @@ export function FileHost({children}:{children:ReactNode}){
     if(!started)launch();
     return ()=>window.removeEventListener("cg-document-open",launch);
   });
-  return <Context.Provider value={{open:()=>void choose("pick"),leave}}>
+  return <Context.Provider value={{account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("new"),reopen:id=>void choose("recent",id),leave}}>
     {active?<FileWindows exit={exit}>
       {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
         <DocumentEditor opened={file} editor={editor} close={()=>close(file)} files={files} focus={focus}/>
@@ -88,7 +112,13 @@ export function FileHost({children}:{children:ReactNode}){
   </Context.Provider>;
 }
 function FileWindows({exit,children}:{exit:()=>Promise<boolean>;children:ReactNode}){
-  useDesktopClose(exit);
+  // An OS close while editing closes the file view. Keep the native window
+  // alive while the user decides what to do with each unsaved draft.
+  useEffect(()=>{
+    const onClose=()=>{void exit();return "cancel" as const;};
+    window.__coGrowthClose=onClose;
+    return ()=>{if(window.__coGrowthClose===onClose)delete window.__coGrowthClose;};
+  },[exit]);
   return <>{children}</>;
 }
 export function FileMenu({access}:{access:CanvasAccess|null}){
@@ -122,7 +152,11 @@ export function FileMenu({access}:{access:CanvasAccess|null}){
       const {draft}=access.document();
       const {bytes}=await encodeDocument(emptyDocument(),draft,true);
       const saved=await saveFile(bytes);
-      if(saved){await closeFile(saved);tell("已另存为 "+saved.name);}
+      if(saved){
+        try{await visit(saved,(await loadFile(saved)).doc);tell("已另存为 "+saved.name);}
+        catch(e){tell("已另存为 "+saved.name+"，本地空间记录未更新。"+failure(e));}
+        finally{await closeFile(saved);}
+      }
     }catch(e){tell(errorText(e));}finally{wait(false);}
   }
   return <>
@@ -154,22 +188,72 @@ function Prompt({title,children,cancel}:{title:string;children:ReactNode;cancel:
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close();},[]);
   return <dialog className="cg-file-prompt" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();cancel();}}
-    onKeyDown={e=>e.stopPropagation()}><header>{title}<button aria-label="关闭" onClick={cancel}><X size={17}/></button></header>{children}</dialog>;
+    onKeyDown={e=>e.stopPropagation()}><header>{title}<button aria-label="关闭面板" onClick={cancel}><X size={17}/></button></header>{children}</dialog>;
 }
 function DocumentEditor({opened,close,files,focus,editor}:{
   opened:Opened;close:()=>void;files:Opened[];focus:(file:Opened)=>void;editor:Current
 }){
   const {doc}=opened;
-  const {open}=useGraphFiles(),access=useRef<CanvasAccess|null>(null);
+  const {open,account}=useGraphFiles(),access=useRef<CanvasAccess|null>(null);
   const register=useCallback((next:CanvasAccess|null)=>{access.current=next;},[]);
   const [title,target]=useState<HTMLElement|null>(null),[name,rename]=useState(opened.ref.name);
   const [modified,dirty]=useState(false),[saving,writing]=useState(false),[notice,tell]=useState("");
   const [confirming,ask]=useState(false),[assets,inspect]=useState(false);
+  const [entry,record]=useState(opened.entry);
+  const [transfer,showTransfer]=useState(false),[working,workingOn]=useState(false);
+  const [spaces,setSpaces]=useState<Catalog["spaces"]>([]),[destination,select]=useState("");
+  const [result,report]=useState("");
+  const linked=entry?.link;
+  function spaceLabel(space:string){
+    const name=spaces.find(s=>s.id===space)?.title;
+    return space==="personal"?(account.device?.personal?account.device.name+"的个人空间":"个人空间 · 仅本机"):(name||"本机空间");
+  }
+  useEffect(()=>{
+    if(!transfer)return;
+    let live=true;
+    void localLibrary("personal").catalog().then(c=>{
+      if(!live)return;
+      setSpaces(c.spaces);select(c.spaces[0]?.id??"");
+    }).catch(e=>{if(live)report(failure(e));});
+    return ()=>{live=false;};
+  },[transfer]);
+  const remember=(next:Entry)=>{opened.entry=next;record(next);};
+  async function send(action:"copy"|"link"|"unlink"|"push"){
+    if(working||saving||!entry)return;
+    const snapshot=access.current?.document?.();
+    if(!snapshot||snapshot.saving)return;
+    if(snapshot.dirty&&action!=="unlink"){report("请先保存本地文件，再复制或设置同步。");return;}
+    workingOn(true);report("");
+    try{
+      if(action==="unlink"){
+        if(!linked)return;
+        remember(await updateFile(opened.ref,{action,view:linked.view}));
+        report("已停止同步，目标空间中的画布已保留。");return;
+      }
+      const draft=transferDraft(doc,snapshot.draft);
+      if(action==="push"){
+        if(!linked)return;
+        remember(await updateFile(opened.ref,{action,draft,view:linked.view,version:linked.version}));
+        report("已更新目标画布。");return;
+      }
+      if(!destination)return;
+      remember(await updateFile(opened.ref,{action,draft,space:destination}));
+      report((action==="copy"?"已复制到":"已开始同步到")+spaceLabel(destination)+"。");
+    }catch(e){report(failure(e));}finally{workingOn(false);}
+  }
   const answer=useRef<((v:boolean)=>void)|null>(null);
   const asCopy=useRef(false),version=useRef(doc.detail.canvas.version);
   const status=useCallback((changed:boolean,active:boolean)=>{opened.dirty=changed;dirty(changed);writing(active);},[opened]);
-  const host:CanvasHost={file:{status,viewport:opened.viewport},enabled:key=>["canvas.workspace","canvas.interaction","canvas.drawing","canvas.layout"].includes(key),
-    explanation:"hidden",spaceObjects:false,register,collect:()=>tell("独立文件不会自动入库。请先在画布中置入副本。")};
+  const [modules,setModules]=useState<string[]>([]);
+  useEffect(()=>{
+    let live=true;
+    void runtimeRepo().read().then(r=>{if(live)setModules(r.enabled);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[account.device?.id]);
+  const host:CanvasHost={file:{status,viewport:opened.viewport},
+    modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={modules.includes("ai.local")} guide={modules.includes("guide.tasks")}/>,
+    enabled:key=>["canvas.workspace","canvas.interaction","canvas.drawing","canvas.layout"].includes(key)||key==="canvas.engineering"&&modules.includes(key),
+    explanation:"hidden",spaceObjects:false,register,collect:()=>tell("本地文件不会自动入库。可通过「复制或同步」加入其他空间。")};
   useEffect(()=>{document.title=(modified?"* ":"")+name+" · Co-Growth";},[modified,name]);
   async function save(draft:CanvasDraft){
     const copy=asCopy.current,previous=opened.ref;
@@ -181,7 +265,17 @@ function DocumentEditor({opened,close,files,focus,editor}:{
       if(copy)await closeFile(previous);
       opened.ref=saved;rename(saved.name);
       doc.graph=encoded.graph;doc.envelopes=encoded.envelopes;doc.files=encoded.files;doc.attachments=encoded.attachments;
-      return {...doc.detail,canvas:{...doc.detail.canvas,title:draft.title,version:++version.current},nodes:draft.nodes,edges:draft.edges};
+      const detail={...doc.detail,canvas:{...doc.detail.canvas,title:draft.title,version:++version.current},nodes:draft.nodes,edges:draft.edges};
+      doc.detail=detail;
+      try{
+        const next=await visit(saved,doc);
+        remember(next);
+        // Never acquire an old binding on Save As, a different account or a replaced file.
+        if(!copy&&linked?.current&&next.link?.view===linked.view&&next.link.version===linked.version){
+          remember(await updateFile(saved,{action:"push",draft:transferDraft(doc,draft),view:linked.view,version:linked.version}));
+        }else if(next.link&&!next.link.current)tell("文件已保存在本地。请在「复制或同步」中核对目标后再同步。");
+      }catch(e){tell("文件已保存在本地，空间未更新。"+failure(e));}
+      return detail;
     }catch(e){tell(errorText(e));return;}
   }
   async function persist(copy=false){
@@ -192,7 +286,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   }
   function finish(value:boolean){ask(false);answer.current?.(value);answer.current=null;}
   async function beforeExit(){
-    if(answer.current||saving)return false;
+    if(answer.current||saving||transfer||working||assets)return false;
     const state=access.current?.document?.();
     if(state?.saving)return false;
     if(!state?.dirty)return true;
@@ -200,7 +294,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   }
   useLayoutEffect(()=>{
     editor.current={file:opened,beforeExit,pause(){
-      if(saving||assets||answer.current)return false;
+      if(saving||assets||transfer||working||answer.current)return false;
       const state=access.current?.document?.();
       if(!state||state.saving)return false;
       opened.dirty=state.dirty;
@@ -213,20 +307,27 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   useLayoutEffect(()=>{currentTab.current?.scrollIntoView({block:"nearest",inline:"nearest"});},[files.length]);
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
-      if(!(e.ctrlKey||e.metaKey)||e.altKey||e.key.toLowerCase()!=="s")return;
-      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&!confirming&&!assets)void persist(e.shiftKey);
+      if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+      if(!e.shiftKey&&e.key.toLowerCase()==="w"){
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)void beforeExit().then(canClose=>{if(canClose)close();});
+        return;
+      }
+      if(e.key.toLowerCase()!=="s")return;
+      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&!confirming&&!assets&&!transfer)void persist(e.shiftKey);
     };
     window.addEventListener("keydown",key,true);return ()=>window.removeEventListener("keydown",key,true);
   });
   return <WorkbenchFrame collapsed wide={false} width={260} layout={defaultLayout}>
     <section className="canvas-fullscreen lc-shell cg-file-editor">
       <header className="canvas-fullscreen-head lc-header">
-        <div className="lc-left"><button aria-label="关闭图文档" title="关闭图文档" onClick={async()=>{if(await beforeExit())close();}}><X size={17}/></button>
+        <div className="lc-left"><button aria-label="关闭图文档" title={files.length===1?"关闭并返回本地空间":"关闭图文档"} onClick={async()=>{if(await beforeExit())close();}}>{files.length===1?<><ArrowLeft size={17}/><span>返回工作台</span></>:<X size={17}/>}</button>
           <button aria-label="打开图文档" title="打开其他图文档" onClick={open}><FolderOpen size={17}/></button>
-          <div className="cg-file-name"><strong title={name}>{name}</strong><small>{saving?"正在保存":modified?"有未保存的修改":"独立文件 · 本机"}</small></div>
+          <div className="cg-file-name"><strong title={name}>{name}</strong><small><HardDrive size={12}/>本地空间 · {saving?"正在保存":modified?"未保存":linked?linked.current?"已同步":"待同步":"本地"}</small></div>
         </div>
         <div className="canvas-title-slot" ref={target}/>
         <div className="lc-right">
+          <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label="复制或同步" title="复制或同步到其他空间"><ArrowLeftRight size={16}/><span>复制或同步</span></button>
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)}><Paperclip size={16}/>附件 {doc.attachments.length}</button>}
           <button disabled={saving} title="另存为 (Ctrl+Shift+S)" onClick={()=>void persist(true)}><SaveAll size={16}/>另存为</button>
           <button disabled={saving} className="cg-primary" title="保存文件 (Ctrl+S)" onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}保存</button>
@@ -248,6 +349,26 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         {notice&&<div className="cg-file-error" role="alert">{notice}<button onClick={()=>tell("")} aria-label="关闭提示"><X/></button></div>}
       </div>
     </section>
+    {transfer&&<Prompt title="复制或同步" cancel={()=>{if(!working)showTransfer(false);}}>
+      <strong>{name}</strong><p>原文件保留在本地。目标空间的修改不会写回原文件。</p>
+      {linked&&<section className="cg-linked"><b>同步到 {spaceLabel(linked.space)}</b>
+        <p>保存本地文件时更新同一幅画布。目标有其他修改时会暂停。</p>
+        <div><button disabled={working} onClick={()=>void send("unlink")}>停止同步</button>
+          {!linked.current&&<button disabled={working||modified} onClick={()=>void send("push")}>现在同步</button>}</div></section>}
+      <label className="lc-field">目标空间<select disabled={working} value={destination} onChange={e=>{select(e.target.value);report("");}}>
+        {spaces.map(s=><option key={s.id} value={s.id}>{spaceLabel(s.id)}</option>)}
+      </select></label>
+      <p>复制会新建一幅独立画布{linked?"。":"。设置同步会新建画布，并在每次保存后更新它。"}
+        {doc.attachments.length>0&&"包含 "+doc.attachments.length+" 份附件。"}
+        {destination==="personal"&&account.device?.personal&&"个人空间将按账号设置同步到云端。"}</p>
+      {modified&&<p>请先保存本地修改。 <button disabled={saving||working} onClick={async()=>{
+        report("");if(!await persist())report("未能写入原文件。请关闭此面板后检查提示，或将文件另存为。");
+      }}>{saving?"正在保存…":"保存本地文件"}</button></p>}
+      {result&&<p role="status">{result}</p>}
+      <footer><button disabled={working} onClick={()=>showTransfer(false)}>关闭</button>
+        <button disabled={working||saving||modified||!destination} onClick={()=>void send("copy")}>复制到空间</button>
+        {!linked&&<button className="cg-primary" disabled={working||saving||modified||!destination} onClick={()=>void send("link")}>设置同步</button>}</footer>
+    </Prompt>}
     {confirming&&<Prompt title="保存对文件的修改？" cancel={()=>finish(false)}>
       <p>{name} 有未保存的修改。</p>
       <footer><button onClick={()=>finish(false)}>取消</button><button onClick={()=>finish(true)}>放弃修改</button>

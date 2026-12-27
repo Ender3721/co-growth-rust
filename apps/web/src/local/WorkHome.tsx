@@ -1,3 +1,4 @@
+import {LOCAL_FILES} from "./cgraph/space";
 import {useEffect,useState,type ReactNode} from "react";
 import {Footprints,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
 import type {ObjectKind,SpaceObject} from "@co-growth/contracts/graph";
@@ -21,6 +22,7 @@ const labels={card:"卡片",canvas:"画布",graph:"联图",favorites:"收藏"};
 const icons={canvas:CanvasIcon,card:CardIcon,graph:LinkedGraphIcon};
 const kinds=["canvas","graph","card"] as const;
 type Props={
+  localPage:boolean;localQuery:string;searchLocal:(query:string)=>void;
   repo:Repository; catalog:Catalog; current?:View; space:string; panel?:Panel; filter:Filter;
   transfer?:ReactNode; moduleState:(id:string)=>Availability;
   wide:boolean; collapsed:boolean; width:number; resize:(n:number)=>void; collapse:(v:boolean)=>void;
@@ -113,7 +115,7 @@ export function WorkHome(props:Props){
   const account=connection.device?.name;
   const [mobile,menu]=useState(false);
   const canRead=enabled("object.operations"),canEdit=enabled("canvas.workspace");
-  const tools=canEdit&&(props.explainVisible||enabled("graph.generate"));
+  const tools=enabled("file.cgraph")||enabled("ui.custom")||enabled("study.session")||canEdit&&(props.explainVisible||enabled("graph.generate")||enabled("canvas.library"));
   const active=panel==="library"?filter:panel==="generate"||panel==="explain"?"tools":panel;
   function online(id:OnlinePanel,icon:ReactNode){
     const state=props.moduleState(onlineModules[id]);
@@ -144,11 +146,11 @@ export function WorkHome(props:Props){
         home:<div className="nav-group" role="group" aria-label="核心空间">
           {nav("首页",<LayoutDashboard size={18}/>)}
           {online("friends",<FriendIcon size={22}/>)}
-          {nav("空间",<UsersRound size={18}/>,"canvases",undefined,catalog.spaces.length)}
+          {nav("空间",<UsersRound size={18}/>,"canvases",undefined,catalog.spaces.length+Number(enabled("file.cgraph")))}
         </div>,
         content:<div className="nav-group nav-primary-sections" role="group" aria-label="内容导航">
           {kinds.filter(k=>canRead||k==="canvas"&&canEdit).map(k=>{const Icon=icons[k];
-            return <div className="nav-primary-section" key={k}>{nav(labels[k],<Icon size={18}/>,canRead?"library":"canvases",canRead?k:undefined,catalog.counts?.[k])}</div>;})}
+            return <div className="nav-primary-section" key={k}>{nav(labels[k],<Icon size={18}/>,canRead?"library":"canvases",canRead?k:undefined,props.localPage?undefined:catalog.counts?.[k])}</div>;})}
         </div>,
         study:<div className="nav-group">{enabled("study.session")&&nav("交互学习",<BrainCircuit size={18}/>,"study")}
           {online("knowledge-qa",<Sparkles size={18}/>)}</div>,
@@ -161,16 +163,17 @@ export function WorkHome(props:Props){
     <main className="main-area lc-desktop">
       <header className="topbar">
         <button className="icon-button menu-button" aria-label="打开导航" onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
-        <LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>
+        {props.localPage?<div className="library-search"><label className="global-search"><Search size={17}/><input type="search" aria-label="搜索本地空间" placeholder="搜索本地文件或画布" value={props.localQuery} onChange={e=>props.searchLocal(e.target.value)}/></label></div>:<LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>}
         {connection.device?<NetworkMode account={connection} settings={()=>page("settings")}/>:
           <button className="lc-device" title="账号设置" onClick={()=>page("settings")}><span>本地版</span></button>}
       </header>
       {props.transfer&&<div className="lc-background-transfer">{props.transfer}</div>}
       <div className="content-stage">
         {!onlinePanel(panel)&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
-          <UsersRound size={18}/><select data-personal={space==="personal"} aria-label="切换工作空间" value={space} disabled={busy}
+          <UsersRound size={18}/><select data-personal={space==="personal"} aria-label="切换工作空间" value={props.localPage?LOCAL_FILES:space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
             {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?(account?account+"的个人空间":"个人空间")+" · 个人":s.title+" · 本机"}</option>)}
+            {enabled("file.cgraph")&&<option value={LOCAL_FILES}>本地空间 · 本地</option>}
           </select>
         </section>}
         {!panel&&<Overview {...props} key={space}/> }

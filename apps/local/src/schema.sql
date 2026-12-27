@@ -40,4 +40,10 @@ CREATE TABLE IF NOT EXISTS progress(
  space TEXT NOT NULL REFERENCES spaces(id), kind TEXT NOT NULL, id TEXT NOT NULL,
  version INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(space,kind,id)
 );
+-- Bindings stay in their owner's library, never in the document or its shared device index.
+CREATE TABLE IF NOT EXISTS file_links(
+ owner TEXT NOT NULL, document TEXT NOT NULL, destination TEXT NOT NULL,
+ target TEXT NOT NULL, version INTEGER NOT NULL, synced TEXT NOT NULL,
+ PRIMARY KEY(owner,document)
+);
 PRAGMA user_version=4;

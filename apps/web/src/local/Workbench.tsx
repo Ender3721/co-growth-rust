@@ -6,6 +6,10 @@ import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
 import type {CanvasAccess,CanvasHost} from "../features/canvas-workspace";
 import type {ObjectReference} from "../features/object-relations";
 import {WorkbenchFrame,moduleAvailability,OfflineLabel} from "../workbench-ui";
+import {CanvasModes} from "./CanvasModes";
+import {MoreTools} from "./MoreTools";
+import {LocalSpace} from "./cgraph/LocalSpace";
+import {LOCAL_FILES} from "./cgraph/space";
 import {FileMenu,useGraphFiles} from "./cgraph";
 import {useDesktopClose} from "./useDesktopClose";
 import {defaultLayout,type Layout} from "../workbench-ui/layout";
@@ -73,10 +77,13 @@ export function Workbench({account}:{account:AccountControls}){
   const files=useGraphFiles();
   const profile=account.device?.personal?"."+account.device.account:"";
   const screenKey="cg.local.screen"+profile;
-  const [editor,switchEditor]=useState(()=>sessionStorage.getItem(screenKey)==="editor");
+  const [editor,switchEditor]=useState(()=>!files.landing&&sessionStorage.getItem(screenKey)==="editor");
+  const landing=useRef(files.landing);
+  const [local,showLocal]=useState(files.landing);
+  const [localQuery,searchLocal]=useState("");
   const [collapsed,collapse]=useState(()=>localStorage.getItem("cg.local.collapsed")==="1");
   const [width,resize]=useState(()=>clampSidebarWidth(Number(localStorage.getItem("cg.local.width")??localSidebarWidth)));
-  const [filter,filterBy]=useState<Filter>("card");
+  const [filter,filterBy]=useState<Filter>(files.landing?"canvas":"card");
   const [browse,move]=useState<ProjectPosition>(firstPage);
   const [projectRevision,refreshProjects]=useState(0);
   const projectKind=filter==="favorites"?"card":filter;
@@ -96,7 +103,7 @@ export function Workbench({account}:{account:AccountControls}){
   const [access,connect]=useState<CanvasAccess|null>(null);
   const [snippet,selectText]=useState<Snippet>({term:"",context:""});
   const [detail,setDetail]=useState<CanvasDetail>();
-  const [panel,setPanel]=useState<Panel>();
+  const [panel,setPanel]=useState<Panel|undefined>(files.landing?"library":undefined);
   const [chosen,choose]=useState<string>();
   const [reading,readProject]=useState<string>();
   const [requested,locate]=useState<string>();
@@ -162,9 +169,14 @@ export function Workbench({account}:{account:AccountControls}){
     localStorage.setItem(spaceKey,target);
     change(target);configure(config);list(data);accept(next);locate(node);mount(prev=>prev+1);preserve(undefined);
     pending.current=null;showGuide(0);close();
-    if(open&&config.enabled.includes("object.operations")){filterBy(targetObject?.kind??"card");choose(targetObject?.id??open);setPanel("library");}
-    else if(!found&&!account.device?.personal&&config.enabled.includes("canvas.workspace")){filterBy("canvas");setPanel("library");}
-    document.title=(next?.canvas.title||"本地工作台")+" · Co-Growth";
+    const returning=landing.current;
+    if(returning){
+      landing.current=false;
+      screen(false);setPanel("library");filterBy("canvas");showLocal(true);files.done();
+    }else showLocal(false);
+    if(!returning&&open&&config.enabled.includes("object.operations")){filterBy(targetObject?.kind??"card");choose(targetObject?.id??open);setPanel("library");}
+    else if(!returning&&!found&&!account.device?.personal&&config.enabled.includes("canvas.workspace")){filterBy("canvas");setPanel("library");}
+    document.title=(returning?"本地空间":next?.canvas.title||"本地工作台")+" · Co-Growth";
   },[profile]);
   function handle(e:unknown){
     if((e as {status?:number})?.status===403){lock(true);session.clear();}
@@ -233,7 +245,7 @@ export function Workbench({account}:{account:AccountControls}){
   },[build,panel,editor,current?.title,projectKind]);
   const page=(next?:Panel,kind:Filter="card",key?:string)=>{
     if(busy)return;
-    close();move(firstPage);filterBy(kind);
+    close();move(firstPage);filterBy(kind);searchLocal("");
     if(next==="library"&&(kind==="card"||kind==="graph"))readProject(key);
     else choose(key);
     setPanel(next);
@@ -395,6 +407,7 @@ export function Workbench({account}:{account:AccountControls}){
     return ()=>window.removeEventListener("cg-memory-link",follow);
   });
   const host:CanvasHost={
+    modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={enabled("ai.local")} guide={enabled("guide.tasks")} tasks={()=>showGuide(v=>v+1)}/>,
     enabled,explanation,explain:explanation==="available"?explain:undefined,
     register,compact:true,favorites:favorites.ids,collect:(kind,nodeId)=>void perform(async()=>{
       const target=live.current?.nodes.find(n=>n.id===nodeId)?.identity?.[kind];
@@ -408,17 +421,24 @@ export function Workbench({account}:{account:AccountControls}){
   const transfer=account.syncing&&account.device?.personal&&!account.offline&&panel!=="settings"&&<SyncProgress compact progress={account.progress}/>;
   const Chrome=runtime.report.bound.baseUI?.[0]==="ui.focus"?FocusHeader:Header;
   const projectPage=!editor&&panel==="library";
+  const localPage=projectPage&&projectKind==="canvas"&&local&&enabled("file.cgraph");
   const projectSlot=(id:string)=>!!runtime.report.bound[id]?.length;
   const projectStars=enabled("favorites")&&projectSlot("projectStars");
   const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
   const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
       title={projectPage?projectNames[projectKind]+"详情":undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
-      {panel==="tools"&&<div className="lc-options">
+      {panel==="tools"&&<MoreTools enabled={enabled} offline={account.offline||!navigator.onLine} hideOffline={runtime.hideOffline} busy={busy}
+        space={spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
+        create={draft=>run({action:"newCanvas",title:draft.title,draft})}
+        note={(title,content)=>void perform(async()=>{
+          const created=await repo.send({action:"newCard",title,content});
+          await load(space,current?.id);screen(false);page("library","card",created.object);
+        })}>
         {editing&&explanation!=="hidden"&&<button disabled={explanation==="offline"} onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/><span>AI 解词 {explanation==="offline"&&<OfflineLabel/>}</span><small>{explanation==="offline"?"云端模型需联网，可以在构建空间切换本机模型":"解释所选词句并预览草稿"}</small></button>}
         {editing&&enabled("graph.generate")&&<button onClick={()=>setPanel("generate")}><Network/>联图生成<small>把文章或对话整理成卡片</small></button>}
         {enabled("study.session")&&<button onClick={()=>setPanel("study")}><BookOpen/>交互学习<small>回想、对照并记录学习进度</small></button>}
-      </div>}
+      </MoreTools>}
       {panel==="study"&&enabled("study.session")&&<Study space={space} repo={repo} practice={enabled("study.practice")} configure={()=>enterBuilder("study.session")}/>}
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>
         <Generate runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
@@ -430,6 +450,9 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
       {panel==="canvases"&&<>
+        {enabled("file.cgraph")&&<button className="lc-row" onClick={()=>void perform(async()=>{
+          close();screen(false);showLocal(true);filterBy("canvas");setPanel("library");searchLocal("");
+        })}><Files size={16}/>本地空间 · 本地</button>}
         {editor&&<label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>
           {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
         {enabled("canvas.library")&&<><form className="lc-create" onSubmit={e=>{e.preventDefault();run({action:addingSpace?"newSpace":"newCanvas",title:name});}}>
@@ -476,11 +499,12 @@ export function Workbench({account}:{account:AccountControls}){
 
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
   return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?layout:defaultLayout}>
-    {!editor?<WorkHome moduleState={accessPolicy.state} transfer={transfer} repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
+    {!editor?<WorkHome localPage={localPage} localQuery={localQuery} searchLocal={searchLocal} moduleState={accessPolicy.state} transfer={transfer} repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
       collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={account.offline} explainVisible={explanation!=="hidden"} connection={account}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}
       collapse={value=>{collapse(value);localStorage.setItem("cg.local.collapsed",value?"1":"0");}}
       createCanvas={createCanvas} selectSpace={id=>void perform(async()=>{
+        if(id===LOCAL_FILES){close();screen(false);showLocal(true);filterBy("canvas");move(firstPage);setPanel("library");searchLocal("");return;}
         await load(id);
         if(projectPage){move(firstPage);filterBy(projectKind);setPanel("library");}
       })} selectView={(view,feature)=>selectView(view,undefined,feature)} page={page}
@@ -489,11 +513,12 @@ export function Workbench({account}:{account:AccountControls}){
       {account.changed&&space!=="personal"&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
       {onlinePanel(panel)&&<OnlineSection key={panel} panel={panel} account={account}
         enabled={loaded(onlineModules[panel])} configure={()=>enterBuilder(onlineModules[panel])}/>}
-      {projectPage&&!enabled("projects.ui")&&<section className="lc-project-empty">
+      {localPage&&<LocalSpace query={localQuery}/>}
+      {projectPage&&!localPage&&!enabled("projects.ui")&&<section className="lc-project-empty">
         <p>项目列表已暂停，已保存的内容仍在本机。</p>
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
       </section>}
-      {projectPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
+      {projectPage&&!localPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
         reading={reading} read={readProject} syncAvailable={accessPolicy.usable("device.sync")} personal={!!account.device?.personal&&space==="personal"}
         stars={projectStars} canEdit={projectEditor}
         canCreate={projectKind==="canvas"?projectEditor:projectSlot(projectKind==="graph"?"projectGraphs":"projectCards")}
@@ -502,7 +527,7 @@ export function Workbench({account}:{account:AccountControls}){
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
       <Chrome files={enabled("file.cgraph")?<FileMenu access={access}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
-        offline={account.offline} more={enabled("study.session")||editing&&(enabled("graph.generate")||explanation!=="hidden")}
+        offline={account.offline} more={true}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
         <div ref={titleRef} className="canvas-title-slot"/>
       </Chrome>

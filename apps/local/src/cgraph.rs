@@ -1,5 +1,6 @@
 //! Only a native dialog or a local shell launch can name a file. The UI
 //! receives a session-scoped handle and a content revision, never a path.
+mod workspace;
 use crate::{account::Active, db::Store, http::App};
 use axum::{
     body::Bytes,
@@ -19,6 +20,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use uuid::Uuid;
+pub(crate) use workspace::attach;
 
 const MAX: u64 = 32 * 1024 * 1024;
 type Problem = (StatusCode, Json<Value>);
@@ -344,6 +346,12 @@ async fn close(
 pub fn routes(d: Documents) -> Router<App> {
     Router::new()
         .route("/api/session/cgraph/open/{mode}", post(open))
+        .route("/api/cgraph/recent", get(workspace::list))
+        .route(
+            "/api/cgraph/recent/{id}",
+            post(workspace::reopen).delete(workspace::forget),
+        )
+        .route("/api/cgraph/workspace/{token}", post(workspace::update))
         .route(
             "/api/session/cgraph/files/{token}",
             get(load).put(save).delete(close),

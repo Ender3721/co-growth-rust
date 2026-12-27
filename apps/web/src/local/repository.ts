@@ -13,7 +13,8 @@ export type {LinkRequest,LinkPreview as Preview} from "@co-growth/contracts/grap
 import {linkPreviewSchema,linkRequestSchema,type LinkRequest} from "@co-growth/contracts/graph";
 export type Receipt={view?:string;object?:string;node?:string;space?:string;removed?:number;version?:number};
 export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:number}
- |{action:"newCanvas"|"newSpace";title:string}
+ |{action:"newCanvas";title:string;draft?:CanvasDraft}
+ |{action:"newSpace";title:string}
  |{action:"newCard";title:string;content:string}
  |{action:"newGraph";title:string;members:string[]}
  |{action:"includeProject";object:string;version:number}

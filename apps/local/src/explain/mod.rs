@@ -1,6 +1,7 @@
 //! Both providers yield text only. Persisting a card is a separate user action.
 mod cloud;
 mod local;
+pub use local::{canvas, CanvasRequest};
 use crate::{db::Store, model::*};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

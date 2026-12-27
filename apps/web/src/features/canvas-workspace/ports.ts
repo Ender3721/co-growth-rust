@@ -18,6 +18,7 @@ export type CanvasAccess = {
 };
 export type CanvasHost = {
   enabled:(operation:string)=>boolean;
+  modes?:(access:CanvasAccess,beforeOpen:()=>void)=>import("react").ReactNode;
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
