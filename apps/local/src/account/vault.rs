@@ -114,6 +114,7 @@ fn windows_user_roundtrip() {
         until: 123456,
         personal: true,
         online: true,
+        offline: true,
         token: format!("dv1.{}", "Q".repeat(43)),
     };
     save(dir.path(), &d).unwrap();
@@ -121,7 +122,9 @@ fn windows_user_roundtrip() {
     assert!(!bytes
         .windows(d.token.len())
         .any(|part| part == d.token.as_bytes()));
-    assert_eq!(restore(dir.path()).unwrap().unwrap().token, d.token);
+    let restored = restore(dir.path()).unwrap().unwrap();
+    assert_eq!(restored.token, d.token);
+    assert!(restored.offline);
     clear(dir.path()).unwrap();
     assert!(restore(dir.path()).unwrap().is_none());
 }

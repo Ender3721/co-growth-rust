@@ -16,4 +16,13 @@ CREATE TABLE IF NOT EXISTS sync_copies(
  local TEXT PRIMARY KEY,source TEXT NOT NULL,reason TEXT NOT NULL
 );
 
+-- Explicit personal-library creations, opt-ins and standalone graph downloads.
+-- Canvas-generated members and local conflict copies are not independent uploads.
+CREATE TABLE IF NOT EXISTS sync_projects(
+ kind TEXT NOT NULL CHECK(kind IN ('card','graph')),local TEXT PRIMARY KEY
+);
 CREATE INDEX IF NOT EXISTS sync_local_bindings ON sync_bindings(local);
+CREATE INDEX IF NOT EXISTS sync_local_items ON sync_items(local);
+-- Opening an older standalone project must not scan all saved operations.
+CREATE INDEX IF NOT EXISTS sync_creation_receipt ON receipts(space,json_extract(result,'$.object'))
+ WHERE json_extract(result,'$.version')=1 AND json_extract(result,'$.view') IS NULL;

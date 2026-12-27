@@ -5,6 +5,7 @@ import {CanvasProjectPreview} from "../CanvasProjectPreview";
 import {validDrawing,type CanvasObject} from "../canvasObjects";
 import {setObjectFavorite} from "../features/space-objects";
 import {failure,type Repository} from "./repository";
+import {ProjectReader} from "./ProjectReader";
 import {ProjectComposer} from "./ProjectComposer";
 import "./projects.css";
 
@@ -12,8 +13,8 @@ export const projectNames={canvas:"画布",graph:"联图",card:"卡片"};
 const titles={canvas:"CANVAS PROJECTS",graph:"GRAPH PROJECTS",card:"CARD PROJECTS"};
 const descriptions={
   canvas:"项目列表仅用于浏览和管理。打开项目后，才会进入可拖动、缩放和编辑的全屏画布。",
-  graph:"预览联图中的卡片和连线。打开联图可以查看成员、定位到画布，或放入当前画布。",
-  card:"查看卡片正文。打开卡片可以查看使用位置、收藏，或放入当前画布。"
+  graph:"点击项目打开全屏联图。可以缩放、移动视野、展开节点查看正文。",
+  card:"点击项目阅读全文。在卡片详情中查看使用位置、联动和版本记录。"
 };
 const options:Record<ProjectCategory,string>={all:"综合",pinned:"已置顶",starred:"已收藏",placed:"已放置",unplaced:"未放置",removed:"已移出"};
 const updated=new Intl.DateTimeFormat("zh-CN",{month:"long",day:"numeric"});
@@ -22,6 +23,7 @@ export const firstPage:ProjectPosition={category:"all",offset:0};
 type Props={
   kind:ObjectKind; space:string; repo:Repository; stars:boolean; canEdit:boolean; canCreate:boolean;
   busy:boolean; revision:number; position:ProjectPosition; move:(next:ProjectPosition)=>void;
+  reading?:string;read:(key?:string)=>void;personal:boolean;syncAvailable:boolean;
   createCanvas:()=>void; created:()=>void; inspect:(id:string)=>void; open:(view:string)=>void;
 };
 
@@ -42,7 +44,7 @@ function summary(item:ProjectSummary,kind:ObjectKind){
   return item.count+" 个节点"+(kind==="graph"?" · "+item.lines+" 条连线":"");
 }
 
-export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created}:Props){
+export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,personal,syncAvailable}:Props){
   const label=projectNames[kind];
   const category=!stars&&position.category==="starred"?"all":position.category;
   const {offset}=position;
@@ -95,7 +97,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
     const remove=(removed?"恢复":"移出列表")+item.title;
     return <article className="canvas-project-card" key={item.id}>
       <button className="canvas-project-open" aria-label={"打开"+label+" "+item.title} disabled={blocked}
-        onClick={()=>view?open(view):inspect(item.id)}>
+        onClick={()=>view?open(view):kind==="canvas"?inspect(item.id):read(item.id)}>
         <Preview item={item} kind={kind}/>
         <div className="canvas-project-copy">
           <span>{label}</span><h3 title={item.title}>{item.title}</h3>
@@ -109,14 +111,14 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
       {stars&&kind!=="canvas"&&!removed&&<button className="canvas-project-action lc-project-star" title={star} aria-label={star}
         aria-pressed={item.favorite} disabled={blocked} onClick={()=>void action(()=>setObjectFavorite(space,item.id,!item.favorite))}>
         <Star size={16} fill={item.favorite?"currentColor":"none"}/></button>}
-      {kind==="canvas"&&!removed&&<button className="canvas-project-action lc-project-details" title="查看位置和联动" aria-label={"查看位置和联动 "+item.title}
+      {!removed&&<button className={"canvas-project-action lc-project-details"+(stars&&kind!=="canvas"?" with-star":"")} title="查看位置和联动" aria-label={"查看位置和联动 "+item.title}
         disabled={blocked} onClick={()=>inspect(item.id)}><Link2 size={16}/></button>}
       <button className={"canvas-project-action "+(removed?"lc-restore":"canvas-project-delete")} disabled={blocked}
         title={remove} aria-label={remove} onClick={()=>toggleRemoved(item)}>
         {removed?<RotateCcw size={16}/>:<Trash2 size={16}/>}</button>
     </article>;
   }
-  return <section className="canvas-library lc-projects page-enter" data-kind={kind} aria-labelledby="projects-title">
+  return <section className="canvas-library lc-projects" data-kind={kind} aria-labelledby="projects-title">
     <div className="canvas-library-head">
       <div><span>{titles[kind]}</span>
         <h2 id="projects-title">{data?data.total+" 个":""}{label}项目</h2>
@@ -145,7 +147,9 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
       <span>{offset/data.limit+1} / {Math.ceil(data.total/data.limit)}</span>
       <button disabled={blocked||offset+data.limit>=data.total} onClick={()=>change(category,offset+data.limit)}>下一页<ChevronRight size={16}/></button>
     </nav>}
-    {composing&&kind!=="canvas"&&<ProjectComposer kind={kind} repo={repo} close={()=>compose(false)}
+    {reading&&kind!=="canvas"&&<ProjectReader syncAvailable={syncAvailable} id={reading} kind={kind} repo={repo} items={data?.items??[]}
+      select={read} close={()=>read()} details={id=>{read();inspect(id);}}/>}
+    {composing&&kind!=="canvas"&&<ProjectComposer personal={personal} kind={kind} repo={repo} close={()=>compose(false)}
       created={()=>{compose(false);change("all");refresh(v=>v+1);created();}}/>}
   </section>;
 }

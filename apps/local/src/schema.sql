@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS history(
  space TEXT NOT NULL,id TEXT NOT NULL, revision INTEGER NOT NULL,saved INTEGER NOT NULL,snapshot TEXT NOT NULL,
  PRIMARY KEY(space,id,revision), FOREIGN KEY(space,id) REFERENCES objects(space,id)
 );
+CREATE INDEX IF NOT EXISTS history_saved ON history(space,id,saved);
 CREATE TABLE IF NOT EXISTS favorites(
  space TEXT NOT NULL,id TEXT NOT NULL, PRIMARY KEY(space,id), FOREIGN KEY(space,id) REFERENCES objects(space,id)
 );

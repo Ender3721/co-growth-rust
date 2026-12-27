@@ -45,7 +45,10 @@ impl<'a> Store<'a> {
     }
     pub fn get(&self, oid: &str) -> Result<Object> {
         let q="SELECT snapshot FROM objects WHERE space=?1 AND id=?2 AND redirect IS NULL AND archived=0";
-        let s: String = self.db.query_row(q, [self.space, oid], |r| r.get(0))?;
+        let s: String = self
+            .db
+            .prepare_cached(q)?
+            .query_row([self.space, oid], |r| r.get(0))?;
         Ok(serde_json::from_str(&s)?)
     }
     pub fn resolve(&self, oid: &str) -> Result<Object> {

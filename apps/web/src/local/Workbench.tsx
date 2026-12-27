@@ -96,6 +96,7 @@ export function Workbench({account}:{account:AccountControls}){
   const [detail,setDetail]=useState<CanvasDetail>();
   const [panel,setPanel]=useState<Panel>();
   const [chosen,choose]=useState<string>();
+  const [reading,readProject]=useState<string>();
   const [requested,locate]=useState<string>();
   const [stamp,mount]=useState(0);
   const [busy,wait]=useState(false);
@@ -134,7 +135,7 @@ export function Workbench({account}:{account:AccountControls}){
   const favorites=useSpaceFavorites(space,current?.id||"",enabled("favorites")&&!!current&&!locked);
   const spaceName=catalog?.spaces.find(s=>s.id===space)?.title||"个人空间";
   const closeDetail=()=>{choose(undefined);report("");refreshProjects(v=>v+1);};
-  const close=()=>{setPanel(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
+  const close=()=>{setPanel(undefined);readProject(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
   const accept=(value:CanvasDetail|undefined)=>{
     revision.current=value?.canvas.version??0;
     live.current=value;setDetail(value);
@@ -226,7 +227,10 @@ export function Workbench({account}:{account:AccountControls}){
   },[build,panel,editor,current?.title,projectKind]);
   const page=(next?:Panel,kind:Filter="card",key?:string)=>{
     if(busy)return;
-    close();move(firstPage);filterBy(kind);choose(key);setPanel(next);
+    close();move(firstPage);filterBy(kind);
+    if(next==="library"&&(kind==="card"||kind==="graph"))readProject(key);
+    else choose(key);
+    setPanel(next);
     document.querySelector(".lc-desktop")?.scrollTo(0,0);
     window.scrollTo(0,0);
   };
@@ -466,7 +470,7 @@ export function Workbench({account}:{account:AccountControls}){
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
   return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?layout:defaultLayout}>
     {!editor?<WorkHome moduleState={accessPolicy.state} transfer={transfer} repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
-      collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={account.offline} explainVisible={explanation!=="hidden"} account={account.device?.name}
+      collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={account.offline} explainVisible={explanation!=="hidden"} connection={account}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}
       collapse={value=>{collapse(value);localStorage.setItem("cg.local.collapsed",value?"1":"0");}}
       createCanvas={createCanvas} selectSpace={id=>void perform(async()=>{
@@ -483,6 +487,7 @@ export function Workbench({account}:{account:AccountControls}){
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
       </section>}
       {projectPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
+        reading={reading} read={readProject} syncAvailable={accessPolicy.usable("device.sync")} personal={!!account.device?.personal&&space==="personal"}
         stars={projectStars} canEdit={projectEditor}
         canCreate={projectKind==="canvas"?projectEditor:projectSlot(projectKind==="graph"?"projectGraphs":"projectCards")}
         busy={busy} revision={projectRevision+stamp} position={browse} move={move} inspect={choose}

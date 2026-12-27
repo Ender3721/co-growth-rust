@@ -122,13 +122,32 @@ async fn poll(State(app): State<App>, Extension(a): Extension<Active>) -> Reply 
     let _transfer = app.accounts.transfers.lock().await;
     app.accounts.switch(&a, Some(device)).map(Json)
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NetworkMode {
+    offline: bool,
+}
+async fn network(
+    State(app): State<App>,
+    Extension(a): Extension<Active>,
+    Json(mode): Json<NetworkMode>,
+) -> Reply {
+    app.accounts.set_offline(&a, mode.offline).map(Json)
+}
 async fn logout(State(app): State<App>, Extension(a): Extension<Active>) -> Reply {
     let _transfer = app.accounts.transfers.lock().await;
     app.accounts.unchanged(&a)?;
     let mut state = app.accounts.switch(&a, None)?;
     let revoked = if let Some(d) = &a.device {
         matches!(
-            cloud::request(&cloud::client()?, Some(d), Method::DELETE, "/current", None).await,
+            a.connected(cloud::request(
+                &cloud::client()?,
+                Some(d),
+                Method::DELETE,
+                "/current",
+                None
+            ))
+            .await,
             Ok(_) | Err(Error::Revoked)
         )
     } else {
@@ -143,6 +162,7 @@ pub fn routes() -> Router<App> {
         .route("/api/session/login", post(start))
         .route("/api/session/cancel", post(cancel))
         .route("/api/session/poll", post(poll))
+        .route("/api/session/network", post(network))
         .route("/api/session/logout", post(logout))
         .route("/api/session/sync", post(crate::sync::synchronize))
         .route(

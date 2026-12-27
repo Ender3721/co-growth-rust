@@ -62,8 +62,9 @@ const relationArrow = { type: MarkerType.ArrowClosed, width: 10, height: 10 };
 const sameStructure = (a: Snapshot, b: Snapshot) => JSON.stringify([a.nodes.map(n => [n.id,n.x,n.y]),a.edges]) === JSON.stringify([b.nodes.map(n => [n.id,n.x,n.y]),b.edges]);
 const altPressed = (event: MouseEvent | TouchEvent) => "altKey" in event && event.altKey;
 
-export function GraphEditor({ actions = linkedActions, nodes: storedNodes, edges, selected, onSelect, onChange, onError, disabled, extraFields, initialView, onViewChange, shortcutRoot, arrange = linkedGraphTree }: GraphEditorProps) {
+export function GraphEditor({ actions = linkedActions, nodes: storedNodes, edges, selected, onSelect, onChange, onError, disabled: locked, reading = false, extraFields, initialView, onViewChange, shortcutRoot, arrange = linkedGraphTree }: GraphEditorProps) {
   useUiLanguage();
+  const disabled = reading || locked;
   const editorRef = useRef<HTMLDivElement>(null);
   const shortcutsDialog = useRef<HTMLDialogElement>(null);
   const diagramRef = useRef<HTMLDivElement>(null), flowInstance = useRef<ReactFlowInstance<FlowNode> | null>(null);
@@ -310,14 +311,14 @@ export function GraphEditor({ actions = linkedActions, nodes: storedNodes, edges
     {!components.connected&&<div className="linked-graph-connectivity-warning" role="alert"><AlertTriangle size={18}/><div><strong>{t("暂时断开：当前有 {0} 个分支",components.components.length)}</strong><p>{t("可以继续调整；重新连接后才能保存、收藏或导入。")}</p></div></div>}
     <section className="linked-graph-diagram-panel" aria-label={t("图结构调整")}>
       <div className="linked-graph-structure-heading"><UI.Note as="span">{components.connected?t("{0} 个节点 · 连通",nodes.length):t("{0} 个节点 · {1} 个分支",nodes.length,components.components.length)}</UI.Note><UI.Button className="secondary-button inline" title={shortcutTitle(t("节点详情"), "linked.details", shortcuts)} aria-expanded={detailsOpen} aria-controls="linked-node-details" onClick={() => setDetailsOpen(value => !value)}>{t("节点详情")}</UI.Button></div>
-      <div className="linked-graph-structure-toolbar" role="toolbar" aria-label={t("图结构调整")}>
+      {!reading && <div className="linked-graph-structure-toolbar" role="toolbar" aria-label={t("图结构调整")}>
         <div role="group" aria-label={t("节点操作")}><UI.Button className="secondary-button inline" disabled={disabled||!selectedNode||nodes.length>=100||edges.length>=200} title={shortcutTitle(t("延伸节点"), "linked.child", shortcuts)} onClick={addChild}><Plus size={15}/>{t("延伸节点")}</UI.Button><UI.Button className="icon-button" aria-label={t("删除节点")} title={shortcutTitle(t("删除节点"), "linked.delete", shortcuts)} disabled={disabled||!selectedNode||nodes.length<=1} onClick={removeNode}><Trash2 size={15}/></UI.Button><UI.Button className="icon-button" aria-label={t("断开上级连接")} title={t("断开上级连接")} disabled={disabled||!selectedNode||!edges.some(edge=>edge.directed!==false && edge.target===selected)} onClick={disconnectParent}><Unplug size={15}/></UI.Button></div>
         <details className="linked-graph-connection-menu"><summary>{t("连线操作")}</summary><div role="group" aria-label={t("连线操作")}><select aria-label={t("连接到节点")} value={nodes.some(node=>node.id===target&&node.id!==selected)?target:""} disabled={disabled||!selectedNode} onChange={event=>setTarget(event.target.value)}><option value="">{t("连接到节点")}</option>{nodes.filter(node=>node.id!==selected).map(node=><option key={node.id} value={node.id}>{node.title}</option>)}</select><UI.Button className="secondary-button inline" disabled={disabled||!nodes.some(node=>node.id===target&&node.id!==selected)||!selectedNode||edges.length>=200} onClick={()=>{connect({source:selected,target});setTarget("");}}><Link2 size={15}/>{t("连接")}</UI.Button><UI.Button className="text-button" disabled={disabled||!edges.some(edge=>edge.id===selectedEdge)} onClick={removeEdge}><Trash2 size={15}/>{t("删除选中连线")}</UI.Button></div></details>
         <div className="linked-graph-history-tools" role="group" aria-label={t("结构历史")}><UI.Button className="secondary-button inline" disabled={disabled||!!drag.current||!arrange} title={shortcutTitle(t("自动布局"), "linked.arrange", shortcuts)} onClick={()=>applyStructure(nodes,edges,live.current,true)}><Network size={15}/>{t("自动布局")}</UI.Button><UI.Button className="icon-button" aria-label={t("撤销结构调整")} title={shortcutTitle(t("撤销结构调整"), "linked.undo", shortcuts)} disabled={disabled||!history.canUndo} onClick={undo}><Undo2 size={16}/></UI.Button><UI.Button className="icon-button" aria-label={t("重做结构调整")} title={shortcutTitle(t("重做结构调整"), "linked.redo", shortcuts)} disabled={disabled||!history.canRedo} onClick={redo}><Redo2 size={16}/></UI.Button><label><input type="checkbox" checked={autoConnect} disabled={disabled} onChange={event=>setAutoConnect(event.target.checked)}/>{t("拖动自动连接")}</label></div>
         {shortcutRoot && <UI.Button type="button" className="secondary-button inline" aria-haspopup="dialog" onClick={() => shortcutsDialog.current?.showModal()}><Keyboard size={16}/>{t("操作与快捷键")}</UI.Button>}
-      </div>
+      </div>}
       {(attachment || detachPreview) && <UI.Note as="div" className="linked-graph-diagram-help has-drag-preview" role="status">{dragTarget ? t("松开，连接到“{0}”", dragTarget.title) : t("松开，暂时断开上级连接")}</UI.Note>}
-      <div ref={diagramRef} className="linked-graph-diagram" data-testid="linked-graph-diagram"><ReactFlow<FlowNode> onInit={instance=>{flowInstance.current=instance;if (!initialViewport.current) fitForReading();rememberView();}} onMoveEnd={rememberView} defaultViewport={initialViewport.current} nodes={flowNodes} edges={[...flowEdges,...previewEdges]} nodeTypes={nodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={relationDefaults} defaultMarkerColor="var(--teal)" minZoom={0.12} maxZoom={2} nodeDragThreshold={0} nodesDraggable={!disabled} nodesConnectable={!disabled} deleteKeyCode={null} onNodeClick={(_,node)=>{onSelect(node.id);setSelectedEdge("");}} onEdgeClick={(_,edge)=>{if(edge.id!=="drag-attachment-preview")setSelectedEdge(edge.id);}}
+      <div ref={diagramRef} className="linked-graph-diagram" data-testid="linked-graph-diagram"><ReactFlow<FlowNode> onInit={instance=>{flowInstance.current=instance;if (!initialViewport.current) fitForReading();rememberView();}} onMoveEnd={rememberView} defaultViewport={initialViewport.current} nodes={flowNodes} edges={[...flowEdges,...previewEdges]} nodeTypes={nodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={relationDefaults} defaultMarkerColor="var(--teal)" minZoom={0.12} maxZoom={2} nodeDragThreshold={0} nodesDraggable={!disabled} nodesConnectable={!disabled} deleteKeyCode={null} onNodeClick={(_,node)=>{onSelect(node.id);setSelectedEdge("");if(reading)setDetailsOpen(true);}} onEdgeClick={(_,edge)=>{if(edge.id!=="drag-attachment-preview")setSelectedEdge(edge.id);}}
         onEdgeContextMenu={disabled ? undefined : (event, edge) => {
           if (drag.current) return;
           event.preventDefault(); event.stopPropagation(); setSelectedEdge(edge.id);
@@ -337,7 +338,12 @@ export function GraphEditor({ actions = linkedActions, nodes: storedNodes, edges
       </Controls></ReactFlow></div>
     </section>
     {detailsOpen && <aside id="linked-node-details" className="linked-graph-node-editor" aria-label={t("节点分类与详情")}><div className="linked-graph-details-heading"><UI.Heading>{t("节点详情")}</UI.Heading><UI.Button className="icon-button" aria-label={t("收起节点详情")} onClick={() => setDetailsOpen(false)}>×</UI.Button></div><select aria-label={t("选择联图节点")} value={selectedNode?.id||""} onChange={event=>{onSelect(event.target.value);setSelectedEdge("");}}>{nodes.map((node,index)=><option key={node.id} value={node.id}>{index+1}. {node.title}</option>)}</select>
-      {selectedNode&&<>{extraFields}<NodeFields node={selectedNode} disabled={disabled} updateNode={updateNode}/></>}
+      {selectedNode && (reading ? <article key={selectedNode.id}>
+        <h3>{selectedNode.title}</h3>
+        <MarkdownContent content={selectedNode.content||selectedNode.summary} media={selectedNode.media}/>
+        <CardMedia content={selectedNode.content||selectedNode.summary} media={selectedNode.media} previewImages/>
+        {extraFields}
+      </article> : <>{extraFields}<NodeFields node={selectedNode} disabled={disabled} updateNode={updateNode}/></>)}
     </aside>}
   </div>;
 }

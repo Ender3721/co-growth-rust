@@ -23,6 +23,8 @@ pub struct Device {
     #[serde(default)]
     pub online: bool,
     pub token: String,
+    #[serde(default)]
+    offline: bool,
 }
 impl Device {
     pub fn valid(&self) -> bool {
@@ -34,7 +36,7 @@ impl Device {
     }
     fn visible(&self) -> Value {
         json!({"id":self.id,"account":self.account,"name":self.name,"until":self.until,
-            "personal":self.personal, "online":self.online, "resumable":cfg!(windows)})
+            "personal":self.personal, "online":self.online, "manualOffline":self.offline, "resumable":cfg!(windows)})
     }
 }
 #[derive(Clone)]
@@ -43,6 +45,7 @@ pub struct Active {
     pub db: Arc<Mutex<Connection>>,
     pub device: Option<Device>,
     pub key: String,
+    offline: tokio::sync::watch::Sender<bool>,
 }
 impl Active {
     fn open(dir: &Path, device: Option<Device>) -> Result<Self> {
@@ -74,10 +77,27 @@ impl Active {
         crate::runtime::attach(&db, dir)?;
         Ok(Self {
             progress: Default::default(),
+            offline: tokio::sync::watch::channel(device.as_ref().is_some_and(|d| d.offline)).0,
             db: Arc::new(Mutex::new(db)),
             device,
             key: format!("{}{}", id(), id()),
         })
+    }
+    // This guard covers the whole operation, including an in-flight download.
+    // A staged upload remains replayable if the connection is interrupted.
+    pub(crate) async fn connected<T>(
+        &self,
+        work: impl std::future::Future<Output = Result<T>>,
+    ) -> Result<T> {
+        let mut state = self.offline.subscribe();
+        if *state.borrow() {
+            return Err(Error::Offline);
+        }
+        tokio::select! {
+            biased;
+            _ = state.changed() => Err(Error::Offline),
+            value = work => value,
+        }
     }
     pub fn audience(&self) -> crate::runtime::Audience {
         use crate::runtime::Audience;
@@ -152,6 +172,25 @@ impl Accounts {
             Err(Error::Forbidden)
         }
     }
+    fn set_offline(&self, previous: &Active, offline: bool) -> Result<Value> {
+        let mut active = self.active.write().map_err(|_| Error::Storage)?;
+        if active.key != previous.key {
+            return Err(Error::Forbidden);
+        }
+        let device = active
+            .device
+            .as_ref()
+            .filter(|d| d.valid())
+            .ok_or(Error::Revoked)?;
+        if device.offline != offline {
+            let mut next = device.clone();
+            next.offline = offline;
+            vault::save(&self.dir, &next)?;
+            active.device = Some(next);
+            active.offline.send_replace(offline);
+        }
+        Ok(active.identity())
+    }
     pub fn switch(&self, previous: &Active, device: Option<Device>) -> Result<Value> {
         let next = Active::open(&self.dir, device)?;
         let mut current = self.active.write().map_err(|_| Error::Storage)?;
@@ -185,6 +224,7 @@ mod tests {
             until: now() + 60000,
             personal: true,
             online: false,
+            offline: false,
             name: "离线".into(),
         };
         let result = owner.switch(&guest, Some(account)).unwrap();
@@ -204,4 +244,34 @@ mod tests {
         owner.switch(&active, None).unwrap();
         assert!(vault::restore(folder.path()).unwrap().is_none());
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn manual_offline_interrupts_waiting_cloud_operations_and_skips_new_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let active = Active::open(dir.path(), None).unwrap();
+    let change = active.offline.clone();
+    let blocked = active.connected(async {
+        std::future::pending::<()>().await;
+        Ok(())
+    });
+    let pause = async move {
+        tokio::task::yield_now().await;
+        change.send_replace(true);
+    };
+    let (out, _) = tokio::join!(blocked, pause);
+    assert!(matches!(out, Err(Error::Offline)));
+    assert!(matches!(
+        active
+            .connected(async {
+                panic!("offline work was polled");
+                #[allow(unreachable_code)]
+                Ok(())
+            })
+            .await,
+        Err(Error::Offline)
+    ));
+    active.offline.send_replace(false);
+    assert_eq!(active.connected(async { Ok(5) }).await.unwrap(), 5);
 }

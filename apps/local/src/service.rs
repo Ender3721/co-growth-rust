@@ -14,6 +14,10 @@ enum Command {
         title: String,
         content: String,
     },
+    IncludeProject {
+        object: Id,
+        version: u64,
+    },
     NewGraph {
         title: String,
         members: Vec<String>,
@@ -63,17 +67,29 @@ enum Command {
         version: u64,
     },
 }
+#[cfg(test)]
 pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Result<Value> {
+    execute_as(db, space, key, body, crate::runtime::Audience::Guest)
+}
+pub fn execute_as(
+    db: &mut Connection,
+    space: &str,
+    key: &str,
+    body: Value,
+    audience: crate::runtime::Audience,
+) -> Result<Value> {
     if !valid(key) {
         return Err(Error::Invalid);
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let s = Store::authorized(&tx, space)?;
+    let s = Store::authorized(&tx, space)?.for_session(audience);
     let op = body["action"].as_str();
+    let created = matches!(op, Some("newCard" | "newGraph"));
     s.require(match op {
         Some("save" | "newSpace" | "newCanvas" | "removeView") => "canvas.library",
         Some("pinProject" | "removeProject") => "projects.index",
         Some("newGraph") => "graph.structure",
+        Some("includeProject") => "device.sync",
         Some("newCard") => "card.content",
         Some("place") => "object.reuse",
         Some("restore") => "object.history",
@@ -90,6 +106,15 @@ pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Resu
     let result = match serde_json::from_value::<Command>(body)? {
         Command::NewGraph { title, members } => s.new_graph(&title, members)?,
         Command::NewCard { title, content } => s.new_card(&title, &content)?,
+        Command::IncludeProject { object, version } => {
+            s.require("object.operations")?;
+            let target = s.get(&object)?;
+            if target.version != version || !crate::sync::projects::offer(s, &target)? {
+                return Err(Error::Conflict);
+            }
+            crate::sync::projects::enroll(s, &object)?;
+            json!({"object":object,"version":version})
+        }
         Command::PinProject { object, pinned } => s.project_flag(&object, "project-pin", pinned)?,
         Command::RemoveProject { object, removed } => {
             s.project_flag(&object, "project-removed", removed)?
@@ -124,6 +149,9 @@ pub fn execute(db: &mut Connection, space: &str, key: &str, body: Value) -> Resu
         Command::RemoveView { view, version } => s.remove_view(&view, version)?,
         Command::Archive { object, version } => s.archive(&object, version)?,
     };
+    if created && space == "personal" && audience == crate::runtime::Audience::Personal {
+        crate::sync::projects::enroll(s, result["object"].as_str().ok_or(Error::Invalid)?)?;
+    }
     s.remember(key, &hash, &result)?;
     tx.commit()?;
     Ok(result)

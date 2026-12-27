@@ -1,9 +1,9 @@
 -- Build a page of identities first. Read the heavy body only for the visible previews.
-WITH projects AS (
+-- Materialize the narrow keys once. Pin the inner join to this view so
+-- SQLite never scans the space's entire history for every project.
+WITH projects AS MATERIALIZED (
   SELECT o.id, o.title, o.revision, o.created,
          p.id IS NOT NULL AS pinned, f.id IS NOT NULL AS favorite,
-         (SELECT count(*) FROM (SELECT 1 FROM refs r
-           WHERE r.space=o.space AND r.object=o.id GROUP BY r.view,r.placement)) AS locations,
          COALESCE((SELECT max(h.saved) FROM history h WHERE h.space=o.space AND h.id=o.id),o.created) AS saved,
          CASE WHEN o.kind='canvas' THEN
            (SELECT v.id FROM views v WHERE v.space=o.space AND v.object=o.id
@@ -19,14 +19,17 @@ WITH projects AS (
     AND (?3 NOT IN ('placed','unplaced') OR
          (?3='placed')=EXISTS(SELECT 1 FROM refs r WHERE r.space=o.space AND r.object=o.id))
 ), page AS (
-  SELECT id, title, revision, pinned, favorite, locations, view_id, created,
-    max(saved,coalesce((SELECT max(h.saved) FROM refs r
-      JOIN history h ON h.space=r.space AND h.id=r.object
-      WHERE r.space=?1 AND r.view=projects.view_id),0)) AS updated
+  SELECT id, title, revision, pinned, favorite, view_id, created,
+    CASE WHEN view_id IS NULL THEN saved ELSE
+      max(saved,coalesce((SELECT max(h.saved) FROM refs r
+        CROSS JOIN history h ON h.space=r.space AND h.id=r.object
+        WHERE r.space=?1 AND r.view=projects.view_id),0)) END AS updated
   FROM projects
   ORDER BY pinned DESC,updated DESC,created DESC,id LIMIT ?4 OFFSET ?5
 )
-SELECT p.id,p.title,p.revision,p.pinned,p.favorite,p.locations,p.view_id,p.updated,
+SELECT p.id,p.title,p.revision,p.pinned,p.favorite,
+       (SELECT count(*) FROM (SELECT 1 FROM refs r WHERE r.space=?1 AND r.object=p.id
+          GROUP BY r.view,r.placement)) AS locations,p.view_id,p.updated,
        CASE WHEN ?2='card' THEN substr(json_extract(o.snapshot,'$.body.content'),1,280)
             WHEN ?2='canvas' AND v.id IS NOT NULL THEN v.layout
             ELSE json_extract(o.snapshot,'$.body') END AS body,

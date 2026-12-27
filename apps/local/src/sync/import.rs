@@ -315,7 +315,16 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         }
     }
     let local = row.as_ref().map(|r| r.local.as_str());
-    let (key, version) = if e.kind == "card" {
+    // A newly received standalone graph belongs in the graph library. Earlier
+    // releases bound some graphs to real views. Keep those views and edits.
+    let (key, version) = if e.kind == "graph"
+        && local
+            .map(|k| projects::is_graph(db, k))
+            .transpose()?
+            .unwrap_or(true)
+    {
+        projects::receive(store, local, draft)?
+    } else if e.kind == "card" {
         let raw = draft.nodes.into_iter().next().ok_or(Error::Invalid)?;
         let (_, content) = parse_node(raw, None, now())?;
         let obj = put(
@@ -349,7 +358,11 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
     queue::clear(db, &e.kind, &key)?;
     Ok(backup.map_or(Imported::Applied, Imported::Copy))
 }
-pub fn favorites(db: &Connection, remote: &[String]) -> Result<Vec<(String, bool)>> {
+pub fn favorites(
+    db: &Connection,
+    remote: &[String],
+    direction: Direction,
+) -> Result<Vec<(String, bool)>> {
     let stars: std::collections::BTreeSet<_> = remote.iter().collect();
     let mut query = db.prepare(
         "SELECT b.remote,b.local,b.star,EXISTS(SELECT 1 FROM favorites f
@@ -371,7 +384,12 @@ pub fn favorites(db: &Connection, remote: &[String]) -> Result<Vec<(String, bool
     for (id, key, prior, here) in data {
         let there = stars.contains(&id);
         if here != there && here != prior.unwrap_or(false) {
-            push.push((id, here));
+            if direction != Direction::Download {
+                push.push((id, here));
+            }
+            continue;
+        }
+        if direction == Direction::Upload && here != there {
             continue;
         }
         if here != there {

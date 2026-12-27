@@ -1,0 +1,18 @@
+dialog.lc-reader {margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;color:var(--ink);background:var(--paper);overscroll-behavior:contain}
+dialog.lc-reader::backdrop {background:var(--surface)}
+.lc-reader .lc-include {margin-left:auto;max-width:100%;color:var(--muted);font-size:13px}
+.lc-reader .card-reader-toolbar {flex-wrap:wrap;background:var(--paper);border-bottom:1px solid var(--line)}
+.lc-reader .linked-graph-workspace-meta {min-width:0}
+.lc-reader .linked-graph-workspace-meta strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lc-reader .linked-graph-structure-heading {padding-bottom:8px}
+.lc-reader .linked-graph-node-editor article {overflow-wrap:anywhere;line-height:1.7}
+.lc-reader .linked-graph-node-editor h3 {margin:0 0 14px}
+.lc-reader-comment {white-space:pre-wrap;color:var(--muted)}
+.lc-reader .lc-reading-wait,.lc-reader>.form-error {margin:36px;text-align:center}
+@media(max-width:680px) {
+  .lc-reader .linked-graph-workspace>header {grid-template-columns:auto minmax(0,1fr) auto;gap:6px;padding:8px}
+  .lc-reader .linked-graph-workspace>header .secondary-button {font-size:13px;gap:2px;padding-inline:6px}
+  .lc-reader .linked-graph-workspace-meta small {display:none}
+  .lc-reader .linked-graph-editor.has-details {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,40%)}
+  .lc-reader .linked-graph-node-editor {grid-template-columns:minmax(0,1fr);padding:12px}
+}

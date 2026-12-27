@@ -36,7 +36,7 @@ async fn permit<'a>(a: &'a Active, module: &'static str) -> Result<&'a Device> {
 async fn access(State(app): State<App>, Extension(a): Extension<Active>) -> Reply {
     let d = permit(&a, "device.login").await?;
     app.accounts.unchanged(&a)?;
-    let result = cloud::current(&cloud::client()?, d).await;
+    let result = a.connected(cloud::current(&cloud::client()?, d)).await;
     app.accounts.unchanged(&a)?;
     Ok(Json(
         json!({"online":result?,"url":format!("{}/#connect-device/{}/online",cloud::site(),d.id)}),
@@ -97,7 +97,7 @@ async fn perform(
     let call = input.call()?;
     let d = permit(&a, call.module).await?;
     app.accounts.unchanged(&a)?;
-    let result = send(d, call).await;
+    let result = a.connected(send(d, call)).await;
     app.accounts.unchanged(&a)?;
     Ok(Json(result?))
 }

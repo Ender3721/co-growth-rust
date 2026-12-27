@@ -3,13 +3,13 @@ import {Plus,X} from "lucide-react";
 import {failure,type Repository} from "./repository";
 
 type Props={
-  kind:"card"|"graph";
+  kind:"card"|"graph"; personal:boolean;
   repo:Repository;
   close:()=>void;
   created:()=>void;
 };
 
-export function ProjectComposer({kind,repo,close,created}:Props){
+export function ProjectComposer({kind,repo,close,created,personal}:Props){
   const ref=useRef<HTMLDialogElement>(null);
   const [title,setTitle]=useState(""),[body,write]=useState(""),[error,report]=useState("");
   const [busy,setBusy]=useState(false);
@@ -44,7 +44,7 @@ export function ProjectComposer({kind,repo,close,created}:Props){
           placeholder={graph?"每行一个节点，按顺序连线":"写下想法或粘贴正文"} onChange={e=>write(e.target.value)}/>
       </label>
       {graph&&<p className="lc-muted">每行新建一张卡片，按顺序连接。可填 2 到 80 行，每行最多 240 个字。</p>}
-      <p className="lc-muted">先存到本机。放入已开启同步的画布后，内容随画布同步。</p>
+      <p className="lc-muted">{personal?"先保存在本机，个人空间在线同步时会上传这"+(graph?"张联图和节点内容。":"张卡片。"):"只保存在当前本机空间。"}</p>
       {error&&<p role="alert">{error}</p>}
       <div className="lc-buttons">
         <button type="button" disabled={busy} onClick={close}>取消</button>

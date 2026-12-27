@@ -4,6 +4,7 @@
 mod import;
 mod placements;
 mod progress;
+pub(crate) mod projects;
 pub(crate) use progress::{read as progress_snapshot, Progress};
 use progress::{Stage, Transfer};
 mod queue;
@@ -13,7 +14,10 @@ use crate::{
     http::App,
     model::*,
 };
-use axum::{extract::State, Extension, Json};
+use axum::{
+    extract::{Query, State},
+    Extension, Json,
+};
 use reqwest::{Client, Method};
 use rusqlite::{Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -32,9 +36,25 @@ struct Manifest {
     items: Vec<Entry>,
     favorites: Vec<String>,
 }
+#[derive(Default, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Direction {
+    #[default]
+    Both,
+    Upload,
+    Download,
+}
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Options {
+    #[serde(default)]
+    direction: Direction,
+}
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary {
+    direction: Direction,
+    issues: Vec<Value>,
     online: bool,
     uploaded: usize,
     downloaded: usize,
@@ -44,6 +64,35 @@ struct Summary {
     conflicts: Vec<String>,
     copies: Vec<Value>,
     last_sync: u64,
+}
+impl Summary {
+    fn skip(&mut self, direction: &str, kind: &str, id: &str, reason: &str) {
+        self.skip_named(direction, kind, id, reason, None);
+    }
+    fn skip_named(
+        &mut self,
+        direction: &str,
+        kind: &str,
+        id: &str,
+        reason: &str,
+        name: Option<&str>,
+    ) {
+        self.skipped += 1;
+        if self.issues.len() < 20 {
+            let key: String = id
+                .chars()
+                .rev()
+                .take(8)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            let title = name.map(|s| s.trim().chars().take(80).collect::<String>());
+            self.issues.push(
+                json!({"direction":direction,"kind":kind,"title":title,"key":key,"reason":reason}),
+            );
+        }
+    }
 }
 pub fn initialize(db: &Connection) -> Result<()> {
     db.execute_batch(include_str!("schema.sql"))?;
@@ -75,6 +124,7 @@ async fn transfer(
     d: &Device,
     client: &Client,
     updates: &Transfer<'_>,
+    direction: Direction,
 ) -> Result<Summary> {
     let audience = a.audience();
     let enabled = local(a, move |db| {
@@ -84,6 +134,7 @@ async fn transfer(
     })
     .await?;
     let mut result = Summary {
+        direction,
         online: cloud::current(client, d).await?,
         ..Default::default()
     };
@@ -95,14 +146,24 @@ async fn transfer(
         return Err(Error::Stopped);
     }
     let mut conflicts = BTreeSet::new();
-    let writes = local(a, queue::dirty).await?;
+    let writes = if direction == Direction::Download {
+        Vec::new()
+    } else {
+        local(a, queue::dirty).await?
+    };
     let total = writes.len();
     for (i, (kind, key)) in writes.into_iter().enumerate() {
         updates.publish(Stage::Upload, i, total, &result);
+        let (job, resource) = (kind.clone(), key.clone());
         let delivery = match local(a, move |db| queue::stage(db, kind, key)).await {
             Ok(v) => v,
             Err(Error::Missing | Error::Conflict) => {
-                result.skipped += 1;
+                result.skip(
+                    "upload",
+                    &job,
+                    &resource,
+                    "依赖的本机内容已变化，请检查后重试",
+                );
                 continue;
             }
             Err(e) => return Err(e),
@@ -155,7 +216,24 @@ async fn transfer(
                 .await?;
                 result.uploaded += 1;
             }
-            Err(Error::Conflict | Error::Missing | Error::Rule(_)) => {
+            Err(e @ (Error::Conflict | Error::Missing | Error::Rule(_))) => {
+                if direction == Direction::Upload
+                    || delivery.body["id"].is_null()
+                    || !matches!(e, Error::Conflict)
+                {
+                    let reason = match e {
+                        Error::Conflict => "云端已有其他版本，请用立即同步保留两个版本",
+                        Error::Rule(message) => message,
+                        _ => "云端项目不可访问，已保留本机改动",
+                    };
+                    result.skip_named(
+                        "upload",
+                        &job,
+                        &resource,
+                        reason,
+                        delivery.body["draft"]["title"].as_str(),
+                    );
+                }
                 if let Some(id) = delivery.body["id"].as_str() {
                     conflicts.insert((delivery.kind.clone(), id.to_owned()));
                 }
@@ -174,6 +252,9 @@ async fn transfer(
         serde_json::from_value(cloud::request(client, Some(d), Method::GET, "/sync", None).await?)?;
     let pull = local(a, move |db| {
         let mut need = Vec::new();
+        if direction == Direction::Upload {
+            return Ok(need);
+        }
         for item in index.items {
             if !matches!(item.kind.as_str(), "canvas" | "card" | "graph" | "stored")
                 || !valid(&item.id)
@@ -200,21 +281,40 @@ async fn transfer(
     // items count as processed, but never as material available locally.
     for (i, (item, conflict)) in prioritize(pulls).enumerate() {
         updates.publish(Stage::Download, i, total, &result);
+        let (kind, key) = (item.kind.clone(), item.id.clone());
         let body = json!({"kind":item.kind,"id":item.id});
         let data =
             match cloud::request(client, Some(d), Method::POST, "/sync/read", Some(&body)).await {
                 Ok(data) => data,
-                Err(Error::Missing | Error::Rule(_) | Error::Conflict) => {
-                    result.skipped += 1;
+                Err(e @ (Error::Missing | Error::Rule(_) | Error::Conflict)) => {
+                    result.skip(
+                        "download",
+                        &kind,
+                        &key,
+                        match e {
+                            Error::Rule(message) => message,
+                            Error::Conflict => "云端版本已变化，下次同步重试",
+                            _ => "云端没有可用版本，请检查是否已移除或锁定",
+                        },
+                    );
                     continue;
                 }
                 Err(e) => return Err(e),
             };
+        let name = data["draft"]["title"]
+            .as_str()
+            .or_else(|| data["title"].as_str())
+            .map(str::to_owned);
+        let skip = |summary: &mut Summary, reason: &str| {
+            summary.skip_named("download", &kind, &key, reason, name.as_deref())
+        };
         if item.kind == "stored" {
             match local(a, move |db| import::stored(db, item, data)).await {
                 Ok(true) => result.downloaded += 1,
                 Ok(false) => {}
-                Err(Error::Invalid | Error::Conflict | Error::Missing) => result.skipped += 1,
+                Err(Error::Missing) => skip(&mut result, "缺少关联卡片，请在网页端核对成员后重试"),
+                Err(Error::Conflict) => skip(&mut result, "本机与云端内容不同，已保留本机版本"),
+                Err(Error::Invalid) => skip(&mut result, "当前版本无法读取这项内容"),
                 Err(e) => return Err(e),
             }
             continue;
@@ -222,7 +322,7 @@ async fn transfer(
         let incoming: import::Incoming = match serde_json::from_value(data) {
             Ok(v) => v,
             Err(_) => {
-                result.skipped += 1;
+                skip(&mut result, "当前版本无法解析云端内容");
                 continue;
             }
         };
@@ -236,13 +336,20 @@ async fn transfer(
                 result.downloaded += 1;
             }
             Ok(import::Imported::Unchanged) => {}
-            Ok(import::Imported::Deferred)
-            | Err(Error::Missing | Error::Conflict | Error::Invalid) => result.skipped += 1,
+            Ok(import::Imported::Deferred) => {
+                skip(&mut result, "本机有待上传的修改，请使用立即同步")
+            }
+            Err(Error::Missing) => skip(&mut result, "缺少关联对象，请检查依赖后重试"),
+            Err(Error::Conflict) => skip(&mut result, "相关项目仍有本机改动，稍后再同步"),
+            Err(Error::Invalid) => skip(&mut result, "数据格式或连接无效"),
             Err(e) => return Err(e),
         }
     }
     updates.publish(Stage::Favorites, 0, 0, &result);
-    let changes = local(a, move |db| import::favorites(db, &index.favorites)).await?;
+    let changes = local(a, move |db| {
+        import::favorites(db, &index.favorites, direction)
+    })
+    .await?;
     let total = changes.len();
     for (i, (id, favorite)) in changes.into_iter().enumerate() {
         updates.publish(Stage::Favorites, i, total, &result);
@@ -260,7 +367,9 @@ async fn transfer(
                 local(a, move |db| import::ack(db, &id, favorite)).await?;
                 result.favorites += 1;
             }
-            Ok(_) | Err(Error::Missing | Error::Conflict | Error::Rule(_)) => result.skipped += 1,
+            Ok(_) | Err(Error::Missing | Error::Conflict | Error::Rule(_)) => {
+                result.skip("upload", "favorite", &id, "收藏对象已变化或不可访问")
+            }
             Err(e) => return Err(e),
         }
     }
@@ -273,13 +382,21 @@ async fn transfer(
 pub async fn synchronize(
     State(app): State<App>,
     Extension(a): Extension<Active>,
+    Query(options): Query<Options>,
 ) -> Result<Json<Value>> {
     let _lock = app.accounts.transfers.lock().await;
     app.accounts.unchanged(&a)?;
     let d = a.device.as_ref().ok_or(Error::Forbidden)?;
     let updates = a.progress.begin();
     match if d.valid() {
-        transfer(&a, d, &cloud::client()?, &updates).await
+        a.connected(transfer(
+            &a,
+            d,
+            &cloud::client()?,
+            &updates,
+            options.direction,
+        ))
+        .await
     } else {
         Err(Error::Revoked)
     } {

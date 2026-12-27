@@ -21,8 +21,8 @@ export function OnlineSection({panel,account,enabled,configure}:Props){
     </header>
     {!enabled?<p role="status">这项功能已停用，可以在构建空间恢复。</p>:<>
       {account.offline&&<div className="lc-net-status" role="status"><CloudOff size={17}/>
-        已离线，联网后可以继续。未发送的内容不会自动提交。
-        <button className="lc-text" onClick={()=>void account.sync()} disabled={account.syncing}><RefreshCw size={14}/>重新连接</button>
+        {account.manualOffline?"已设为离线，切回在线后可以继续。":"已离线，联网后可以继续。"}未发送的内容不会自动提交。
+        <button className="lc-text" onClick={()=>void account.setManualOffline(false)} disabled={account.syncing||account.changingMode}><RefreshCw size={14}/>{account.manualOffline?"切回在线":"重新连接"}</button>
       </div>}
       {!account.onlineAccess?<Consent account={account}/>:<Connection.Provider value={account}>
         <fieldset disabled={account.offline} className="lc-net-field"><Page/></fieldset>

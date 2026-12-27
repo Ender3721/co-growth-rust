@@ -2,12 +2,13 @@ import {useEffect,useRef,useState} from "react";
 import {api,post,session} from "../api";
 import {failure} from "./repository";
 
-export type Device={id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
+export type Direction="both"|"upload"|"download";
+export type Device={manualOffline?:boolean;id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
 type Identity={session?:string;device:Device|null;revoked?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
-type Report={online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
+type Report={direction?:Direction;issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
 type Page="opening"|"welcome"|"authorizing"|"initial"|"work"|"locked";
@@ -22,7 +23,10 @@ export function useAccount(){
   const [changed,mark]=useState(false);
   const [offline,setOffline]=useState(false);
   const disconnected=useRef(!navigator.onLine);
+  const manual=useRef(false);
+  const [changingMode,changeMode]=useState(false);
   function lost(){
+    if(manual.current)return;
     setOffline(true);
     tell("暂时连不上云端。内容保存在本机，联网后会重试。");
   }
@@ -46,7 +50,7 @@ export function useAccount(){
     const poll=async()=>{
       try{
         const value=await api<TransferProgress|null>("/session/sync/progress",{signal:controller.signal,cache:"no-store"});
-        if(controller.signal.aborted||!value)return;
+        if(controller.signal.aborted||manual.current||!value)return;
         observe(value);
         if(value.online!=null){
           if(syncGrant.current===grantVersion.current)allowOnline(value.online);
@@ -68,7 +72,8 @@ export function useAccount(){
     review("");checking(false);
     observe(undefined);refreshLibrary(0);allowOnline(!!value.device?.online);
     setDevice(value.device);
-    setOffline(Boolean(value.device)&&!navigator.onLine);
+    manual.current=!!value.device?.manualOffline;
+    setOffline(manual.current||Boolean(value.device)&&!navigator.onLine);
     disconnected.current=!navigator.onLine;
     repeat.current=false;paused.current=false;
     setPair(undefined);
@@ -81,8 +86,9 @@ export function useAccount(){
     show("locked");
     tell("此页面的本机访问已结束。请从本地版重新打开。");
   }
-  async function refresh(initial=false,manual=false){
-    if(!manual&&disconnected.current&&(!device||Date.now()<device.until)){
+  async function refresh(initial=false,requested=false,direction:Direction="both"){
+    if(manual.current&&device&&Date.now()<device.until)return false;
+    if(!requested&&disconnected.current&&(!device||Date.now()<device.until)){
       lost();if(initial)show("work");return false;
     }
     if(flight.current){repeat.current=true;return false;}
@@ -91,17 +97,18 @@ export function useAccount(){
     syncGrant.current=grantVersion.current;
     observe(undefined);setSyncing(true);tell("");
     try{
-      const value=await post<Report|Identity>("/session/sync");
+      const value=await post<Report|Identity>("/session/sync"+(direction==="both"?"":"?direction="+direction));
       if("device" in value){
         apply(value);show("welcome");
         tell("设备授权已到期或被撤销。账号内容仍保存在这台电脑上，重新登录可继续。");
         return false;
       }
-      if(manual)disconnected.current=false;
+      if(manual.current)return false;
+      if(requested)disconnected.current=false;
       if(disconnected.current){lost();return false;}
       setOffline(false);
       record(value);if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
-      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||manual)){
+      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||requested)){
         if(value.downloaded||value.conflicts.length)mark(true);
         refreshLibrary(n=>n+1);
       }
@@ -109,6 +116,11 @@ export function useAccount(){
     }catch(error){
       if(device?.personal&&(!initial||early.current))refreshLibrary(n=>n+1);
       const status=(error as {status?:number}).status;
+      if(status===423){
+        manual.current=true;setOffline(true);tell("");
+        setDevice(d=>d?{...d,manualOffline:true}:d);return false;
+      }
+      if(manual.current)return false;
       if(status===409)paused.current=true;
       if(status===403){locked();return false;}
       if(status===503||status===502||status===504||!status)lost();
@@ -123,6 +135,7 @@ export function useAccount(){
   async function enter(value:Identity){
     apply(value);
     if(!value.device){show("welcome");return;}
+    if(value.device.manualOffline){show("work");return;}
     show("initial");
     await refresh(true);
   }
@@ -183,13 +196,13 @@ export function useAccount(){
     if(!device||page!=="work")return;
     let timer=0;
     const queue=()=>{
-      if(disconnected.current||offline)return;
+      if(manual.current||disconnected.current||offline)return;
       clearTimeout(timer);
       timer=window.setTimeout(()=>{if(flight.current)repeat.current=true;else void refresh();},4000);
     };
-    const wake=()=>{if(!busy)void refresh();};
+    const wake=()=>{if(!busy&&(!manual.current||Date.now()>=device.until))void refresh();};
     const down=()=>{disconnected.current=true;clearTimeout(timer);lost();};
-    const up=()=>{disconnected.current=false;wake();};
+    const up=()=>{disconnected.current=false;if(!manual.current)wake();};
     const stale=()=>!document.hidden&&!paused.current&&Date.now()-(report?.lastSync||0)>120000;
     const visible=()=>{if(stale()&&!flight.current)wake();};
     // Online events only trigger a probe. A successful authenticated response clears the offline state.
@@ -210,7 +223,7 @@ export function useAccount(){
     };
   },[device,page,notice,report,syncing,offline,busy]);
   async function checkOnline(){
-    if(!device||disconnected.current||checkingOnline||busy)return;
+    if(!device||manual.current||disconnected.current||checkingOnline||busy)return;
     probe.current?.abort();
     const controller=new AbortController();
     probe.current=controller;
@@ -227,12 +240,36 @@ export function useAccount(){
     }finally{if(!controller.signal.aborted)checking(false);}
   }
   function onlineError(error:unknown){
+    if(manual.current)return;
     const status=(error as {status?:number}).status;
     if(status===412){grantVersion.current++;allowOnline(false);}
     else if(status===401)void refresh(false,true);
     else if(status===403)locked();
     else if(status===503||!status)lost();
     else tell(failure(error));
+  }
+  async function setManualOffline(offline:boolean){
+    if(!device||busy||changingMode)return;
+    if(offline===manual.current){
+      if(!offline)await refresh(false,true);
+      return;
+    }
+    changeMode(true);
+    probe.current?.abort();checking(false);
+    try{
+      const result=await post<Identity>("/session/network",{offline});
+      if(result.device?.id!==device.id||!!result.device.manualOffline!==offline)throw Error("账号状态已变化，请重新打开本地版。");
+      manual.current=offline;
+      setDevice(result.device);tell("");observe(undefined);repeat.current=false;
+      disconnected.current=!navigator.onLine;
+      setOffline(true);
+      if(!offline)await refresh(false,true);
+    }catch(e){
+      const status=(e as {status?:number}).status;
+      if(status===403)locked();
+      else if(status===401)await refresh(false,true);
+      else tell(failure(e));
+    }finally{changeMode(false);}
   }
   async function logout(){
     if(busy||flight.current)return;
@@ -244,10 +281,13 @@ export function useAccount(){
       tell(value.revoked?"已退出。账号数据保留在本机，免登录使用独立的本机库。":"已在本机退出。请在网页端的基础设置里撤销这台设备。");
     }finally{wait(false);}
   }
-  const summary=notice||(syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
-    [time(report.lastSync)+" 已同步","上传 "+report.uploaded,"下载 "+report.downloaded,
+  const manualOffline=!!device?.manualOffline;
+  const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?
+    [time(report.lastSync)+(report.skipped||report.pending?" 同步未完成":report.direction==="upload"?" 已检查上传":report.direction==="download"?" 已检查下载":" 已同步"),
+      report.direction==="download"?"":"上传 "+report.uploaded,report.direction==="upload"?"":"下载 "+report.downloaded,
       report.pending?"待上传 "+report.pending:"",report.skipped?"暂未同步 "+report.skipped:""].filter(Boolean).join(" · "):"");
   return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),
-    guest,login,cancel,logout,sync:()=>refresh(false,true),skip:()=>{early.current=true;show("work");}};
+    guest,login,cancel,logout,manualOffline,changingMode,setManualOffline,
+    sync:(direction:Direction="both")=>refresh(false,true,direction),skip:()=>{early.current=true;show("work");}};
 }
 export type AccountControls=ReturnType<typeof useAccount>;

@@ -58,6 +58,7 @@ impl IntoResponse for Error {
             Error::Stopped => (409, "此操作所需的功能已停用，可在基础设置中恢复。"),
             Error::Storage => (500, "保存未完成，请检查本地存储。"),
             Error::Revoked => (401, "设备授权已失效，请重新登录。"),
+            Error::Offline => (423, "已设为离线。切回在线后可继续。"),
             Error::OnlineConsent => (412, "请先在官网确认这台设备的在线功能。"),
             Error::Limited => (429, "请求频繁，请稍后重试。"),
             Error::Unavailable => (503, "服务暂时不可用，输入已保留。"),
@@ -150,6 +151,15 @@ async fn detail(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)
     })
     .await
 }
+async fn document(Extension(a): Extension<Active>, Path((space, id)): Path<(Id, Id)>) -> Reply {
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .for_session(audience)
+            .document(&id)
+    })
+    .await
+}
 async fn projects(
     Extension(a): Extension<Active>,
     Path(space): Path<Id>,
@@ -227,7 +237,8 @@ async fn mutate(
     Path((space, key)): Path<(Id, Id)>,
     Json(body): Json<Value>,
 ) -> Reply {
-    a.run(move |db| service::execute(db, &space, &key, body))
+    let audience = a.audience();
+    a.run(move |db| service::execute_as(db, &space, &key, body, audience))
         .await
 }
 async fn runtime(Extension(a): Extension<Active>) -> Reply {
@@ -303,6 +314,7 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/commands/{key}", post(mutate))
         .route("/api/spaces/{space}/objects", get(list))
         .route("/api/spaces/{space}/projects", get(projects))
+        .route("/api/spaces/{space}/projects/{id}", get(document))
         .route(
             "/api/spaces/{space}/objects/favorites/{view}",
             get(favorites),

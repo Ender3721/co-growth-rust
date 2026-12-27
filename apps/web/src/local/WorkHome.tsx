@@ -6,6 +6,8 @@ import {SidebarResizeHandle} from "../SidebarResizeHandle";
 import {onlineModules,onlinePanel,names,type OnlinePanel} from "./online/features";
 import {WorkbenchNavigation,OfflineLabel,type Availability} from "../workbench-ui";
 import {Brand} from "./Brand";
+import {NetworkMode} from "./NetworkMode";
+import type {AccountControls} from "./useAccount";
 import {PersonalActivityHeatmap} from "../PersonalActivityHeatmap";
 import {PersonalPlans} from "../PersonalPlans";
 import {QuickStart} from "./QuickStart";
@@ -22,7 +24,7 @@ type Props={
   repo:Repository; catalog:Catalog; current?:View; space:string; panel?:Panel; filter:Filter;
   transfer?:ReactNode; moduleState:(id:string)=>Availability;
   wide:boolean; collapsed:boolean; width:number; resize:(n:number)=>void; collapse:(v:boolean)=>void;
-  busy:boolean; enabled:(k:string)=>boolean; offline:boolean; explainVisible:boolean; account?:string; children?:ReactNode;
+  busy:boolean; enabled:(k:string)=>boolean; offline:boolean; explainVisible:boolean; connection:AccountControls; children?:ReactNode;
   detail?:CanvasDetail; connected:(slot:string)=>boolean;
   createCanvas:()=>void; selectSpace:(id:string)=>void; selectView:(id:string,feature?:"guide"|"engineering"|"card")=>void;
   page:(panel?:Panel,filter?:Filter,id?:string)=>void; build:()=>void;
@@ -107,7 +109,8 @@ function Overview({current,catalog,createCanvas,page,selectView,enabled,build,bu
 }
 
 export function WorkHome(props:Props){
-  const {wide,collapsed,width,resize,collapse,page,panel,filter,catalog,space,enabled,selectSpace,busy,children,account}=props;
+  const {wide,collapsed,width,resize,collapse,page,panel,filter,catalog,space,enabled,selectSpace,busy,children,connection}=props;
+  const account=connection.device?.name;
   const [mobile,menu]=useState(false);
   const canRead=enabled("object.operations"),canEdit=enabled("canvas.workspace");
   const tools=canEdit&&(props.explainVisible||enabled("graph.generate"));
@@ -159,7 +162,8 @@ export function WorkHome(props:Props){
       <header className="topbar">
         <button className="icon-button menu-button" aria-label="打开导航" onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
         <LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>
-        <button className="lc-device" data-offline={props.offline} title="账号设置" onClick={()=>page("settings")}><span>{account||"本地版"}</span>{props.offline?<OfflineLabel/>:account&&<small className="lc-online-tag">在线</small>}</button>
+        {connection.device?<NetworkMode account={connection} settings={()=>page("settings")}/>:
+          <button className="lc-device" title="账号设置" onClick={()=>page("settings")}><span>本地版</span></button>}
       </header>
       {props.transfer&&<div className="lc-background-transfer">{props.transfer}</div>}
       <div className="content-stage">

@@ -37,6 +37,8 @@ pub fn note(db: &Connection, e: &Entry, local: &str, revision: u64, refresh: boo
 pub fn revision(s: Store<'_>, kind: &str, key: &str) -> Result<u64> {
     if kind == "card" {
         Ok(s.get(key)?.version)
+    } else if kind == "graph" && projects::is_graph(s.db, key)? {
+        projects::revision(s.db, key)
     } else {
         Ok(s.view(key)?.version)
     }
@@ -49,6 +51,9 @@ pub fn draft(s: Store<'_>, kind: &str, local: &str) -> Result<Value> {
         node["x"] = json!(0);
         node["y"] = json!(0);
         return Ok(json!({"title":obj.title,"nodes":[node],"edges":[]}));
+    }
+    if kind == "graph" && projects::is_graph(s.db, local)? {
+        return s.project_draft(&s.get(local)?);
     }
     let mut data = s.detail(local)?;
     for n in data["nodes"].as_array_mut().ok_or(Error::Invalid)? {
@@ -92,9 +97,10 @@ pub fn dirty(db: &Connection) -> Result<Vec<(String, String)>> {
       LEFT JOIN objects o ON o.space=v.space AND o.id=v.object
       ORDER BY retry.local IS NULL,item.remote IS NULL,o.parent IS NOT NULL,jobs.kind,jobs.local",
     )?;
-    let rows = q
+    let mut rows = q
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
+    projects::collect(db, &mut rows)?;
     Ok(rows)
 }
 pub fn stage(db: &Connection, kind: String, local: String) -> Result<Delivery> {

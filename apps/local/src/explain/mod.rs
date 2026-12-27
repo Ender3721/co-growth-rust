@@ -92,7 +92,10 @@ pub async fn execute(a: &crate::account::Active, space: Id, request: Request) ->
     }
     match request.provider.as_str() {
         "ai.local" => local::run(request.input).await,
-        "ai.hosted" => cloud::run(a.device.as_ref(), request.input, &request.key).await,
+        "ai.hosted" => {
+            a.connected(cloud::run(a.device.as_ref(), request.input, &request.key))
+                .await
+        }
         _ => Err(Error::Invalid),
     }
 }

@@ -562,16 +562,16 @@
       "entry": "apps/web/src/local/ProjectLibrary.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/local/ProjectLibrary.tsx:97",
-        "apps/web/src/local/ProjectLibrary.tsx:106",
-        "apps/web/src/local/ProjectLibrary.tsx:109",
-        "apps/web/src/local/ProjectLibrary.tsx:112",
+        "apps/web/src/local/ProjectLibrary.tsx:99",
+        "apps/web/src/local/ProjectLibrary.tsx:108",
+        "apps/web/src/local/ProjectLibrary.tsx:111",
         "apps/web/src/local/ProjectLibrary.tsx:114",
-        "apps/web/src/local/ProjectLibrary.tsx:131",
-        "重新读取 · apps/web/src/local/ProjectLibrary.tsx:136",
-        "查看全部 · apps/web/src/local/ProjectLibrary.tsx:141",
-        "上一页 · apps/web/src/local/ProjectLibrary.tsx:144",
-        "下一页 · apps/web/src/local/ProjectLibrary.tsx:146"
+        "apps/web/src/local/ProjectLibrary.tsx:116",
+        "apps/web/src/local/ProjectLibrary.tsx:133",
+        "重新读取 · apps/web/src/local/ProjectLibrary.tsx:138",
+        "查看全部 · apps/web/src/local/ProjectLibrary.tsx:143",
+        "上一页 · apps/web/src/local/ProjectLibrary.tsx:146",
+        "下一页 · apps/web/src/local/ProjectLibrary.tsx:148"
       ],
       "role": "界面"
     },
@@ -719,28 +719,28 @@
       "from": "device.sync",
       "to": "card.content",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 10,
+      "line": 11,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "device.login",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 10,
+      "line": 11,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "identity",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 10,
+      "line": 11,
       "kind": "code"
     },
     {
       "from": "device.sync",
       "to": "space.access",
       "file": "apps/local/src/sync/mod.rs",
-      "line": 10,
+      "line": 11,
       "kind": "code"
     },
     {
@@ -1029,7 +1029,7 @@
       "kind": "composition",
       "label": "卡片组成联图",
       "file": "apps/local/src/model.rs",
-      "line": 106
+      "line": 107
     },
     {
       "from": "canvas.library",
@@ -1037,7 +1037,7 @@
       "kind": "composition",
       "label": "画布放置联图",
       "file": "apps/local/src/model.rs",
-      "line": 118
+      "line": 119
     },
     {
       "from": "canvas.library",
@@ -1045,7 +1045,7 @@
       "kind": "composition",
       "label": "画布可放独立卡片",
       "file": "apps/local/src/model.rs",
-      "line": 129
+      "line": 130
     },
     {
       "from": "space.access",

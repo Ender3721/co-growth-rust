@@ -4,6 +4,7 @@ mod activity;
 mod db;
 #[cfg(all(windows, feature = "desktop"))]
 mod desktop;
+mod documents;
 mod editor;
 mod explain;
 mod history;

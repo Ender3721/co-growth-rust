@@ -1,8 +1,11 @@
 import {api,post} from "../api";
 import {spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
-import type {CanvasDetail,CanvasDraft} from "../types";
+import type {CanvasDetail,CanvasDraft,CanvasMedia} from "../types";
 export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
 export type Catalog={activity:{day:string;count:number}[];counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string}[];views:View[]};
+export type DocumentNode={id:string;title:string;content:string;comment?:string;subtitle?:string;sourceTerm?:string;x:number;y:number;media?:CanvasMedia[]};
+export type ProjectDocument={canInclude:boolean;id:string;space:string;version:number;kind:"graph"|"card";title:string;
+  nodes:DocumentNode[];edges:import("@co-growth/contracts/graph").LinkedGraphEdge[]};
 export type Filter=ObjectKind|"favorites";
 export type LocalObject=SpaceObjectDetail&{parent?:string;reason?:string};
 export type Version={version:number;saved:number;title:string};
@@ -13,6 +16,7 @@ export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:nu
  |{action:"newCanvas"|"newSpace";title:string}
  |{action:"newCard";title:string;content:string}
  |{action:"newGraph";title:string;members:string[]}
+ |{action:"includeProject";object:string;version:number}
  |{action:"pinProject";object:string;pinned:boolean}
  |{action:"removeProject";object:string;removed:boolean}
  |{action:"place";view:string;version:number;object:string;independent:boolean}
@@ -29,6 +33,12 @@ export function localLibrary(space:string) {
       const params=new URLSearchParams({kind,category,offset:String(offset)});
       const data=projectPageSchema.parse(await api(root+"/projects?"+params,{signal}));
       if(data.space!==space||data.kind!==kind||data.offset!==offset)throw Error("项目列表已变化，请重新打开。");
+      return data;
+    },
+    document:async(id:string,signal:AbortSignal)=>{
+      const data=await api<ProjectDocument>(root+"/projects/"+encodeURIComponent(id),{signal});
+      if(data.id!==id||data.space!==space||!["graph","card"].includes(data.kind)||!data.nodes.length)
+        throw Error("找不到项目内容，请重新打开。");
       return data;
     },
     read:(view:string)=>api<CanvasDetail>(root+"/views/"+encodeURIComponent(view)),

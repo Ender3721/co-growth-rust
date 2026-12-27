@@ -10,7 +10,7 @@ export type GraphEditorProps = {
   arrange?: typeof linkedGraphTree | null;
   nodes: LinkedGraphNode[]; edges: LinkedGraphEdge[]; selected: string;
   onSelect: (id: string) => void; onChange: (nodes: LinkedGraphNode[], edges: LinkedGraphEdge[]) => void;
-  onError: (text: string) => void; disabled: boolean; extraFields?: React.ReactNode;
+  onError: (text: string) => void; disabled: boolean; reading?: boolean; extraFields?: React.ReactNode;
   initialView?: LinkedGraphViewState; onViewChange?: (view: LinkedGraphViewState) => void;
   shortcutRoot?: React.RefObject<HTMLElement | null>;
 };

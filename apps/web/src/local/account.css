@@ -32,3 +32,17 @@
 .lc-panel .lc-account button:disabled .lc-offline-tag{opacity:1}
 .lc-account .lc-copy{max-width:100%;margin:5px 0}
 .lc-alert.lc-remote{top:72px;bottom:auto}
+.lc-account button.lc-status-choice {margin:0;padding:2px 4px;min-height:24px;background:none;border:0;border-radius:4px}
+.lc-status-choice:hover {background:var(--wash)}
+dialog.lc-mode-menu {position:fixed;inset:auto;margin:0;padding:0;width:158px;max-width:calc(100vw - 16px);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #173f3426}
+dialog.lc-mode-menu::backdrop {background:transparent}
+.lc-mode-menu [role=menu] {display:grid;gap:2px;padding:5px}
+.lc-mode-menu [role=menu] button {display:flex;width:100%;align-items:center;gap:10px;min-height:36px;margin:0;padding:6px 10px;border:0;border-radius:5px;color:var(--ink);background:none;font-size:14px;font-weight:500;cursor:pointer}
+.lc-mode-menu [role=menu] button:is(:hover,:focus-visible) {background:var(--wash)}
+.lc-mode-menu [role=menu] button[aria-checked="true"] {color:var(--teal);background:var(--teal-soft)}
+.lc-mode-menu button svg+svg {margin-left:auto}
+.lc-account .lc-issues {font-size:13px;color:var(--muted);line-height:1.7}
+.lc-account .lc-issues summary {cursor:pointer;color:var(--teal)}
+.lc-account .lc-issues ul {padding-left:18px;margin:5px 0}
+.lc-account .lc-transfer-choice {display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+.lc-account .lc-transfer-choice button {padding-inline:0}

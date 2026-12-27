@@ -40,6 +40,8 @@
 .lc-projects .lc-project-details, .lc-projects .lc-project-star {
   right: 50px;
 }
+.lc-projects .lc-project-details.with-star { right: 91px; }
+.lc-projects .canvas-project-card:has(.with-star) .canvas-open-hint { margin-right: 130px; }
 .lc-projects .lc-project-star[aria-pressed=true] {
   color: #a06c12;
 }
