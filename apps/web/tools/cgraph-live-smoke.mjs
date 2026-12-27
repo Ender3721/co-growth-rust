@@ -75,7 +75,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
     assert.equal(await check.locator(".cg-flow-excluded .cg-flow-values").innerText(),"核对来源");
     await shot("live-conditions");
   });
-  await exercise(sample,"cgraphx",async({page,shot,save,runs})=>{
+  await exercise(sample,"cgraphx",async({page,shot,saveUnchanged,runs})=>{
     await page.locator(".cg-run").waitFor();
     const click=t=>page.getByRole("button",{name:t,exact:true}).first().click();
     const toggle=async mode=>{
@@ -98,7 +98,7 @@ export async function exerciseLiveGraph({exercise,input,raw}){
     await toggle("关闭本机实现");
     assert.equal(await page.locator(".cg-run").count(),0);
     assert.equal(runs.length,0);
-    assert(raw(await save()).includes("CoGrowth.Flow ="));
+    assert(raw(await saveUnchanged()).includes("CoGrowth.Flow ="));
     await toggle("启用本机实现");
     await run(page);
     assert.equal(runs.length,1);
@@ -376,12 +376,12 @@ export async function exerciseLiveGraph({exercise,input,raw}){
     assert.equal(plan(await save()).edges.length,2);
   });
   const future=rewrite(s=>s.replace('"version":1','"version":3'));
-  await exercise(future,"cgraphx",async({page,runs,save})=>{
+  await exercise(future,"cgraphx",async({page,runs,saveUnchanged})=>{
     await page.locator(".cg-run-setup").click();
     await panel(page).getByRole("alert").filter({hasText:"无法识别"}).waitFor();
     assert.equal(runs.length,0);
     await close(page);
-    assert.deepEqual(plan(await save()),plan(future));
+    assert.deepEqual(plan(await saveUnchanged()),plan(future));
   });
   await exercise(sample,"cgraphx",async({page,file,runs})=>{
     await page.locator(".cg-run-setup").click();

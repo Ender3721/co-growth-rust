@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {mkdir,mkdtemp,readFile,writeFile} from "node:fs/promises";
+import {mkdir,mkdtemp,readFile,stat,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
@@ -56,6 +56,20 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN",touch=false){
       await page.waitForFunction(()=>!document.title.startsWith("*"));
       return readFile(file);
     };
+    const saveUnchanged=async()=>{
+      const before=await readFile(file),time=(await stat(file,{bigint:true})).mtimeNs;
+      assert(!(await page.title()).startsWith("*"));
+      const [result]=await Promise.all([
+        page.waitForResponse(r=>["HEAD","PUT"].includes(r.request().method())&&r.url().includes("/cgraph/files/")),
+        page.keyboard.press("Control+s")
+      ]);
+      assert.equal(result.request().method(),"HEAD");
+      assert(result.ok()&&result.headers()["x-cgraph-revision"]);
+      assert.equal((await stat(file,{bigint:true})).mtimeNs,time);
+      const stored=await readFile(file);
+      assert.deepEqual(stored,before);
+      return stored;
+    };
     const copy=async(format,syntax)=>{
       let offered;
       const endpoint="**/api/session/cgraph/files/copy";
@@ -75,7 +89,7 @@ async function exercise(bytes,ext,run,app=exe,locale="zh-CN",touch=false){
       assert.match(raw(offered.bytes),new RegExp("^Co-Growth "+(format==="cgraph"?"CGraph/5":"CGraphX/1")+"-draft\\."+(syntax==="en"?2:1)));
       return offered.bytes;
     };
-    const result=await run({page,shot,file,labels,modal,save,copy,runs});
+    const result=await run({page,shot,file,labels,modal,save,saveUnchanged,copy,runs});
     assert.deepEqual(errors,[]);
     return result;
   }catch(error){
