@@ -1,6 +1,6 @@
 # CGraph 5 图文档格式
 
-[English](CGraph.md) · [英文语法样例](../examples/rain-garden.en.cgraph) · [中文语法样例](../examples/rain-garden.zh-CN.cgraph)
+[English](CGraph.md) · [英文语法样例](../examples/rain-garden.en.cgraph) · [中文语法样例](../examples/rain-garden.zh-CN.cgraph) · [导出到其他工具](Graph-export.md)
 
 `.cgraph` 是可以离线打开、编辑的 ZIP 文件。一份文档能放多张联图和独立卡片。打开文件无需账号，也不会自动导入空间。选择**复制**会新建一幅独立画布。选择**同步**后，保存文件时会单向更新关联画布。目标画布若已被改动，同步会暂停。
 

@@ -119,7 +119,7 @@ export function Workbench({account}:{account:AccountControls}){
   const [titleElement,titleRef]=useState<HTMLElement|null>(null);
   const [mobileTools,toggleTools]=useState(false);
   const [guideOpen,showGuide]=useState(0);
-  const [intent,launch]=useState<"guide"|"engineering"|"card">();
+  const [intent,launch]=useState<"guide"|"engineering"|"card"|"export">();
   const [name,rename]=useState("");
   const [addingSpace,chooseSpace]=useState(false);
   const action=useRef<CanvasAccess|null>(null);
@@ -379,6 +379,7 @@ export function Workbench({account}:{account:AccountControls}){
       close();screen(true);
       if(key==="guide.tasks"){launch("guide");return;}
       if(key==="canvas.engineering"){launch("engineering");return;}
+      if(key==="graph.export"){launch("export");return;}
       requestAnimationFrame(()=>{
         const control=document.querySelector<HTMLButtonElement>(key==="canvas.layout"?'[aria-label="紧凑布局"]':key==="canvas.drawing"?'.canvas-left-dock button[title*="画笔"]':'.lc-header button[aria-label="新建卡片"]');
         control?.focus();
@@ -389,6 +390,7 @@ export function Workbench({account}:{account:AccountControls}){
     if(!intent||!editor||!access||access.canvasId!==current?.id||busy)return;
     const frame=requestAnimationFrame(()=>{
       if(intent==="guide")showGuide(v=>v+1);
+      else if(intent==="export")access.openExport?.();
       else if(intent==="engineering"){toggleTools(true);access.openEngineering?.();}
       else access.create();
       launch(undefined);
@@ -528,7 +530,7 @@ export function Workbench({account}:{account:AccountControls}){
         open={view=>selectView(view)} createCanvas={createCanvas} created={()=>void perform(async()=>list(await repo.catalog()),false)}/>}
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
-      <Chrome files={enabled("file.cgraph")?<FileMenu access={access}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
+      <Chrome files={enabled("file.cgraph")?<FileMenu access={access} allowExport={enabled("graph.export")}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
         offline={account.offline} more={true}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
         <div ref={titleRef} className="canvas-title-slot"/>

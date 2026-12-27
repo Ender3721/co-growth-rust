@@ -4,7 +4,7 @@
     "device.login","device.sync","ai.hosted","online.gateway","friends.chat","knowledge.qa","trace.square","recycle.cloud",
     "object.operations","card.content","graph.structure","canvas.library",
     "favorites","object.reuse","object.history","linking","canvas.interaction","canvas.workspace","ui.custom",
-    "study.session","home.start","home.activity","plans.ui","projects.index","projects.ui","file.cgraph"
+    "study.session","home.start","home.activity","plans.ui","projects.index","projects.ui","file.cgraph","graph.export"
   ],
   "modules":[
     {"id":"identity","name":"设备身份","scope":"内核","layer":"core","entry":"apps/local/src/http.rs","task":"识别当前本机会话","owns":"启动凭据","fallback":"重新打开启动链接","start":true,"verify":"pnpm test && pnpm test:local","areas":["内核"],"offers":[{"capability":"Identity","version":1,"input":"Session","output":"User"}],"location":"local","outbound":[]},
@@ -34,6 +34,7 @@
     {"id":"guide.tasks","name":"引领模式","scope":"画布扩展","layer":"extension","entry":"apps/web/src/features/guide-tasks/index.tsx","task":"关联已有卡片并标记下一步","owns":"目标、任务与完成状态","fallback":"移除面板，保留进度和视野","start":true,"verify":"pnpm test && pnpm test:local","areas":["画布扩展"],"offers":[{"capability":"Guide","version":1,"input":"CanvasAccess","output":"Task"}],"location":"local","outbound":[]},
     {"id":"canvas.drawing","name":"标注与绘图","scope":"画布扩展","layer":"extension","entry":"apps/web/src/canvasObjects.ts","task":"创建图形、手绘与标注","owns":"笔刷和绘图手势","fallback":"已有图形继续显示","start":true,"verify":"pnpm test && pnpm test:local","areas":["画布扩展"],"offers":[{"capability":"Drawing","version":1,"input":"Stroke","output":"Annotation"}],"location":"local","outbound":[]},
     {"id":"file.cgraph","name":"图文档","scope":"画布扩展","layer":"extension","entry":"apps/web/src/local/cgraph/index.tsx","task":"打开设备上的 .cgraph，编辑并保存，或将独立副本置入当前画布","owns":"文件句柄、文档版本、附件、格式和保存目标","fallback":"保留原件和画布中已置入的副本","start":true,"verify":"pnpm test && pnpm test:local","areas":["画布扩展"],"offers":[],"location":"local","outbound":[]},
+    {"id":"graph.export","name":"图导出","scope":"画布扩展","layer":"extension","entry":"apps/web/src/features/graph-export/index.tsx","task":"将画布导出为 JSON Canvas、GraphML、DOT、Draw.io 或 CSV","owns":"导出范围、格式转换与文件预览","fallback":"保留 Co-Growth JSON 导出及画布导入","start":true,"verify":"pnpm test && pnpm test:local","areas":["画布扩展"],"offers":[],"location":"local","outbound":[]},
     {"id":"canvas.engineering","name":"工程文件","scope":"画布扩展","layer":"extension","entry":"apps/web/src/CanvasEngineeringPanel.tsx","task":"导入本机文件和目录","owns":"目录层级和文件选择","fallback":"已有文件卡片保留","start":true,"verify":"pnpm test && pnpm test:local","areas":["画布扩展"],"offers":[{"capability":"Engineering","version":1,"input":"File","output":"CardDraft"}],"location":"local","outbound":[]},
     {"id":"graph.generate","name":"联图生成","scope":"内容扩展","layer":"extension","entry":"apps/web/src/local/Generate.tsx","task":"分切文本，预览后生成联图","owns":"来源、分切和预览","fallback":"仍能手动组织节点","start":true,"verify":"pnpm test && pnpm test:local","areas":["内容扩展"],"offers":[{"capability":"Generation","version":1,"input":"Fragments","output":"GraphDraft"}],"location":"local","outbound":[]},
     {"id":"text.paragraph","name":"按段落分切","scope":"内容扩展","layer":"base","entry":"apps/web/src/local/segment.ts","task":"按空行提取段落","owns":"无持久状态","fallback":"可换用对话分切","start":true,"verify":"pnpm test && pnpm test:local","areas":["内容扩展"],"offers":[{"capability":"Segment","version":1,"input":"SourceText","output":"Fragments"}],"location":"local","outbound":[]},
@@ -112,6 +113,7 @@
     {"id":"projectStars","name":"项目收藏","consumer":"projects.ui","protocol":{"capability":"Favorite","version":1,"input":"Object","output":"Favorite"},"min":0,"max":1,"defaults":["favorites"]},
     {"id":"projectCards","name":"新建卡片","consumer":"projects.ui","protocol":{"capability":"Content","version":1,"input":"CardDraft","output":"Card"},"min":0,"max":1,"defaults":["card.content"]},
     {"id":"projectGraphs","name":"新建联图","consumer":"projects.ui","protocol":{"capability":"Structure","version":1,"input":"GraphDraft","output":"Graph"},"min":0,"max":1,"defaults":["graph.structure"]},
+    {"id":"exportCanvas","name":"导出画布数据","consumer":"graph.export","protocol":{"capability":"Editor","version":1,"input":"Canvas","output":"CanvasDraft"},"min":1,"max":1,"defaults":["canvas.workspace"]},
     {"id":"cgraphCanvas","name":"图文档编辑","consumer":"file.cgraph","protocol":{"capability":"Editor","version":1,"input":"Canvas","output":"CanvasDraft"},"min":1,"max":1,"defaults":["canvas.workspace"]},
     {"id":"projectCanvas","name":"全屏编辑","consumer":"projects.ui","protocol":{"capability":"Editor","version":1,"input":"Canvas","output":"CanvasDraft"},"min":0,"max":1,"defaults":["canvas.workspace"]},
     {"id":"startCanvas","name":"画布","consumer":"home.start","protocol":{"capability":"Organization","version":1,"input":"CanvasDraft","output":"Canvas"},"min":1,"max":1,"defaults":["canvas.library"]},

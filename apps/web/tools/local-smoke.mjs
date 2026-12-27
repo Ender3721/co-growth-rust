@@ -186,6 +186,16 @@ try{
   if(wasReading)await view.click();
   await frames.getByRole("button",{name:"全屏查看"}).first().waitFor();
   await shot("frames");
+  // Both entry points use the same editor snapshot, including a just-placed document.
+  const exportDialog=page.locator("dialog.cge-dialog[open]");
+  await page.locator(".canvas-toolbar-collapse[aria-expanded=true]").click();
+  await page.locator(".cg-file-menu summary").click();
+  await click("导出为其他格式");
+  await exportDialog.waitFor();
+  assert.equal(await exportDialog.locator(".cge-map g").count(),2);
+  assert.equal(await exportDialog.locator("[data-format]").count(),6);
+  await page.keyboard.press("Escape");
+  await exportDialog.waitFor({state:"hidden"});
   await view.click();
   await frames.locator("header").first().waitFor({state:"hidden"});
   assert.equal(await frames.locator(".node-content:visible").count(),2);
@@ -216,6 +226,17 @@ try{
     await click("确认应用");await page.locator(".run-review").waitFor({state:"hidden"});
   };
   const builder=async()=>{await click("设置");await click("进入构建空间");await page.locator(".run-app").waitFor();};
+  await builder();await module("graph.export");await click("关闭本机实现");await apply();await click("返回工作界面");
+  await page.locator(".graph-export-trigger").click();
+  await exportDialog.waitFor();
+  assert.equal(await exportDialog.locator("[data-format]").count(),1);
+  assert(await exportDialog.locator('[data-format="json"]').isVisible());
+  assert(await exportDialog.locator(".cge-import").isVisible());
+  await page.keyboard.press("Escape");await exportDialog.waitFor({state:"hidden"});
+  await builder();await module("graph.export");await click("启用本机实现");await apply();await click("回到对应功能");
+  await exportDialog.locator('[data-format="graphml"]').waitFor();
+  await page.keyboard.press("Escape");await exportDialog.waitFor({state:"hidden"});
+  console.log("PASS graph export via File menu, disabling, JSON fallback and builder launch");
   await more("联图生成");
   await page.locator('.lc-generate input[type=file]').setInputFiles({
     name:"叶片.md",mimeType:"text/markdown",buffer:Buffer.from("光合作用\n\n叶绿体\n\n有机物")

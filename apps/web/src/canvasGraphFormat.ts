@@ -46,13 +46,6 @@ export function normalizeCanvasGraph(value: unknown): CanvasDetail {
 export function canvasGraphJson(detail: CanvasDetail): string {
   return JSON.stringify({ format: "co-growth-graph", schema_version: 1, exported_at: new Date().toISOString(), graph: normalizeCanvasGraph(detail) }, null, 2);
 }
-const xml = (value: unknown) => text(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "�").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-export function canvasGraphMl(detail: CanvasDetail): string {
-  const graph = normalizeCanvasGraph(detail);
-  const ids = new Map(graph.nodes.map((node, index) => [node.id, `n${index}`]));
-  const keys: [string, string, string, string][] = [["g", "graph", "co_growth_canvas", "string"], ["n", "node", "co_growth_node", "string"], ["e", "edge", "co_growth_edge", "string"], ["title", "node", "title", "string"], ["body", "node", "content", "string"], ["x", "node", "x", "double"], ["y", "node", "y", "double"], ["label", "edge", "label", "string"]];
-  return ['<?xml version="1.0" encoding="UTF-8"?>', `<graphml xmlns="${NS}">`, ...keys.map(([id, scope, name, type]) => `  <key id="${id}" for="${scope}" attr.name="${name}" attr.type="${type}"/>`), '  <graph id="G" edgedefault="directed">', `    <data key="g">${xml(JSON.stringify(graph.canvas))}</data>`, ...graph.nodes.map(node => `    <node id="${ids.get(node.id)}"><data key="n">${xml(JSON.stringify(node))}</data><data key="title">${xml(node.title)}</data><data key="body">${xml(node.content)}</data><data key="x">${node.x}</data><data key="y">${node.y}</data></node>`), ...graph.edges.map((edge, index) => `    <edge id="e${index}" source="${ids.get(edge.source)}" target="${ids.get(edge.target)}" directed="${edge.directed === false ? "false" : "true"}"><data key="e">${xml(JSON.stringify(edge))}</data><data key="label">${xml(edge.label)}</data></edge>`), '  </graph>', '</graphml>'].join("\n");
-}
 const localName = (node: Element) => node.localName || node.nodeName.split(":").pop();
 const children = (node: Element, name: string) => Array.from(node.childNodes).filter((item): item is Element => item.nodeType === 1 && localName(item as Element) === name);
 export function parseCanvasGraph(input: string, parseXml = (value: string) => new DOMParser().parseFromString(value, "application/xml")): CanvasDetail {
@@ -82,15 +75,21 @@ export function parseCanvasGraph(input: string, parseXml = (value: string) => ne
     const meta = metadata(node, "co_growth_node"), xmlId = identifier(node.getAttribute("id"));
     if (originals.has(xmlId)) throw new Error(t("GraphML 包含重复节点 ID"));
     originals.set(xmlId, identifier(meta.id || xmlId));
-    return { ...meta, id: originals.get(xmlId), title: meta.title ?? (data(node, "title") || data(node, "label") || xmlId), content: meta.content ?? data(node, "content"), type: meta.type || "note", x: meta.x ?? (data(node, "x") || index % 4 * 380), y: meta.y ?? (data(node, "y") || Math.floor(index / 4) * 280) };
+    return {
+      ...meta, id: originals.get(xmlId), title: meta.title ?? (data(node, "title") || data(node, "label") || xmlId),
+      content: meta.content ?? data(node, "content"), type: meta.type || "note",
+      x: meta.x ?? (data(node, "x") || index % 4 * 380), y: meta.y ?? (data(node, "y") || Math.floor(index / 4) * 280),
+      width: meta.width ?? (data(node, "width") || undefined), height: meta.height ?? (data(node, "height") || undefined)
+    };
   });
-  const edges = children(graph, "edge").map((edge, index) => ({ ...metadata(edge, "co_growth_edge"), id: metadata(edge, "co_growth_edge").id || edge.getAttribute("id") || `e${index}`, source: originals.get(edge.getAttribute("source") || ""), target: originals.get(edge.getAttribute("target") || ""), label: data(edge, "label"), directed: edge.hasAttribute("directed") ? edge.getAttribute("directed") === "true" : graph.getAttribute("edgedefault") !== "undirected" }));
-  return normalizeCanvasGraph({ canvas: { id: graph.getAttribute("id") || "imported", title: t("导入的画布"), canvas_type: "knowledge_discovery", version: 1, ...metadata(graph, "co_growth_canvas") }, nodes, edges });
-}
-export function downloadCanvasGraph(detail: CanvasDetail, format: "json" | "graphml") {
-  const content = format === "json" ? canvasGraphJson(detail) : canvasGraphMl(detail);
-  const url = URL.createObjectURL(new Blob([content], { type: format === "json" ? "application/json;charset=utf-8" : "application/graphml+xml;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url; link.download = `${detail.canvas.title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").slice(0, 80) || "canvas"}.${format === "json" ? "cggraph.json" : "graphml"}`;
-  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  const edges = children(graph, "edge").map((edge, index) => {
+    const meta = metadata(edge, "co_growth_edge");
+    const value = data(edge, "originalDirected") || edge.getAttribute("directed");
+    return {
+      ...meta, id: meta.id || edge.getAttribute("id") || `e${index}`,
+      source: originals.get(edge.getAttribute("source") || ""), target: originals.get(edge.getAttribute("target") || ""),
+      label: data(edge, "label"), directed: value == null ? graph.getAttribute("edgedefault") !== "undirected" : value === "true" || value === "1"
+    };
+  });
+  return normalizeCanvasGraph({ canvas: { id: graph.getAttribute("id") || "imported", title: data(graph, "title") || t("导入的画布"), canvas_type: "knowledge_discovery", version: 1, ...metadata(graph, "co_growth_canvas") }, nodes, edges });
 }
