@@ -4,7 +4,7 @@
 
 ## 编辑设备上的图文档
 
-**试试可运行的 .cgraphx**　进入「画布 → 本地空间 → 新建活图示例」，选择[从标签提取主题](examples/topic-flow.zh-CN.cgraphx)或[推演文稿流程](examples/signal-flow.zh-CN.cgraphx)，保存后点「运行」。可逐轮检查每条线传出的消息、改卡片并重新运行。[中文说明](docs/CGraph.zh-CN.md#运行一张活图) · [English guide](docs/CGraph.md#run-a-live-graph)
+**在画布上看数据流动**　进入「画布 → 本地空间 → 新建活图示例」，选择[从标签提取主题](examples/topic-flow.zh-CN.cgraphx)或[推演文稿流程](examples/signal-flow.zh-CN.cgraphx)，保存后点「运行」。暂停看每条线的值，双击改输入看结果更新。点「详情」查看完整记录。[中文说明](docs/CGraph.zh-CN.md#运行一张活图) · [English guide](docs/CGraph.md#run-a-live-graph)
 
 「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph 和 .cgraphx（最大 32 MB）。进入「画布 → 本地空间 → 新建 .cgraphx」可从空白图开始。新建文件默认跟随界面语言。
 
@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.15/Co-Growth-Local-0.3.15-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.15)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.16/Co-Growth-Local-0.3.16-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.16)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 

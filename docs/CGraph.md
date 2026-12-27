@@ -6,7 +6,11 @@ A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold sev
 
 ## Run a live graph
 
-In the Windows app, open **Local files → New live graph example**, choose an example and save it. Select **Run** to see messages and results. Step through the recorded rounds or choose **Playback**. Edit a card on the canvas and run again to use the current draft. Each run starts from scratch. Opening a file or inspecting its settings does not start a run.
+In the Windows app, open **Local files → New live graph example**, choose an example and save it. Select **Run**. The local Rust engine processes the current draft. Values then travel along the original connections in recorded order. Dashed orange connections carry feedback for the next round. Opening a file or its settings never starts a run.
+
+Pause, step, scrub or adjust playback speed on the bottom bar. Pausing stops playback only. Choose the node name to frame the current step. **Details** shows the full messages and lets you copy results. Long lists on connections show just the first few items.
+
+While the bar is open, edits to input cards trigger a fresh run after you stop typing. Ctrl+S saves changes to the word picker. The **Feedback** switch only affects the current session. Close the bar with × to stop automatic updates. The document stores no run history.
 
 - [Topics from tags](../examples/topic-flow.en.cgraphx) sends names and counts from A to B on separate connections. B sends the selected word back so A skips it next round. Switch B to **Least frequent**. Ties follow first appearance. Separate words with spaces or punctuation.
 - [Simulate a review workflow](../examples/signal-flow.en.cgraphx) sends a draft message down two paths. Both replies must arrive before the next step can fire. Set the return connection from **Check sources** to **Relationship only** and inspect the missing condition. This example only processes text.

@@ -3,6 +3,8 @@ import type {FlowPlan} from "@co-growth/contracts/graph";
 import {currentPlan,readPlan,scope} from "./flow";
 import {flowExample,signalExample} from "./flowExample";
 import {FlowPanel} from "./FlowPanel";
+import {FlowCanvas} from "./FlowCanvas";
+import {useFlowRun,type Recording} from "./useFlowRun";
 import {runtimeRepo} from "../runtime";
 import {useAccount,type AccountControls} from "../useAccount";
 import {localLibrary,failure,type Catalog} from "../repository";
@@ -234,21 +236,40 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   const register=useCallback((next:CanvasAccess|null)=>{access.current=next;},[]);
   const [title,target]=useState<HTMLElement|null>(null),[name,rename]=useState(opened.ref.name);
   const [canvasChanged,dirty]=useState(false),[saving,writing]=useState(false),[notice,tell]=useState("");
-  const [flow,showFlow]=useState<{draft:CanvasDraft;settings:boolean}>();
+  const [flow,showFlow]=useState<{draft:CanvasDraft;recording?:Recording;round?:number}>();
+  const [modules,setModules]=useState<string[]>([]);
+  const runnable=doc.graph.format==="cgraphx"&&modules.includes("graph.run");
+  const runner=useFlowRun(opened.ref,runnable);
   const pendingPlan=useRef<FlowPlan|null>(null);
   const [planDraft,setPlanDraft]=useState<FlowPlan|null>(null);
   const modified=canvasChanged||!!planDraft;
-  function applyPlan(next:FlowPlan){
+  function applyPlan(next:FlowPlan,draft:CanvasDraft){
     const original=readPlan(doc.graph);
-    const changed=!original||!flow||JSON.stringify(currentPlan(original,flow.draft))!==JSON.stringify(next);
+    const changed=!original||JSON.stringify(currentPlan(original,draft))!==JSON.stringify(next);
+    runner.stop();
     pendingPlan.current=changed?next:null;
     opened.dirty=changed||canvasChanged;
     setPlanDraft(pendingPlan.current);
   }
-  function openFlow(settings:boolean){
+  function openFlow(settings:boolean,round?:number){
     const state=access.current?.document?.();
     if(!state||state.saving||writingFile.current)return;
-    tell("");showFlow({draft:scope(state.draft),settings});
+    const draft=scope(state.draft);
+    const plan=pendingPlan.current??readPlan(doc.graph);
+    tell("");
+    if(!settings&&plan&&currentPlan(plan,draft).nodes.length){
+      runner.start(draft,plan,runner.live?.attempt.feedback);
+    }else showFlow({draft,round,recording:round===undefined?undefined:runner.live?.recording});
+  }
+  function quickRun(choice?:{id:string;op:"highest"|"lowest"}){
+    const state=access.current?.document?.(),live=runner.live;
+    if(!live||!state||state.saving||writingFile.current)return;
+    const draft=scope(state.draft),plan=currentPlan(live.attempt.plan,draft);
+    if(choice){
+      plan.nodes=plan.nodes.map(n=>n.id===choice.id?choice:n);
+      applyPlan(plan,draft);
+    }
+    runner.start(draft,plan,choice?live.attempt.feedback:!live.attempt.feedback);
   }
   const [confirming,ask]=useState(false),[assets,inspect]=useState(false);
   const [entry,record]=useState(opened.entry);
@@ -297,13 +318,12 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   const asCopy=useRef<boolean|CopyOptions>(false),version=useRef(doc.detail.canvas.version);
   const writingFile=useRef(false),saveAgain=useRef(false);
   const status=useCallback((changed:boolean,active:boolean)=>{opened.dirty=changed||!!pendingPlan.current;dirty(changed);writing(active);},[opened]);
-  const [modules,setModules]=useState<string[]>([]);
   useEffect(()=>{
     let live=true;
     void runtimeRepo().read().then(r=>{if(live)setModules(r.enabled);}).catch(()=>{});
     return ()=>{live=false;};
   },[account.device?.id]);
-  const host:CanvasHost={file:{status,viewport:opened.viewport,relationKind:id=>doc.graph.edges.get(id)?.kind,exportOpen:setExporting},
+  const host:CanvasHost={file:{status,onDraft:runner.onDraft,viewport:opened.viewport,relationKind:id=>doc.graph.edges.get(id)?.kind,exportOpen:setExporting},
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={modules.includes("ai.local")} guide={modules.includes("guide.tasks")}/>,
     enabled:key=>["canvas.workspace","canvas.interaction"].includes(key)||
       ["canvas.drawing","canvas.layout","canvas.engineering","graph.export"].includes(key)&&modules.includes(key),
@@ -319,7 +339,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
       const encoded=await encodeDocument(doc,draft,!!copy,options?.syntax,options?.format,plan??undefined);
       const saved=await saveFile(encoded.bytes,encoded.graph.format,copy?undefined:previous);
       if(!saved)return;
-      if(copy)await closeFile(previous);
+      if(copy){runner.stop();await closeFile(previous);}
       opened.ref=saved;rename(saved.name);
       doc.graph=encoded.graph;doc.layout=encoded.editorLayout;doc.envelopes=encoded.envelopes;doc.files=encoded.files;doc.attachments=encoded.attachments;
       if(pendingPlan.current===plan){pendingPlan.current=null;setPlanDraft(null);}
@@ -399,8 +419,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         </div>
         <div className="canvas-title-slot" ref={target}/>
         <div className="lc-right">
-          {doc.graph.format==="cgraphx"&&modules.includes("graph.run")&&<div className="cg-run-tools">
-            <button className="cg-run" disabled={saving} onClick={()=>openFlow(false)} aria-haspopup="dialog"><Play size={15}/>{t("运行")}</button>
+          {runnable&&<div className="cg-run-tools">
+            <button className="cg-run" disabled={saving} onClick={()=>openFlow(false)}><Play size={15}/>{runner.live?t("重跑"):t("运行")}</button>
             <button className="cg-run-setup" disabled={saving} aria-label={t("节点与连线")} title={t("节点与连线")} onClick={()=>openFlow(true)} aria-haspopup="dialog"><Settings2 size={16}/></button>
           </div>}
           <button disabled={saving||!entry} onClick={()=>{report("");showTransfer(true);}} aria-label={t("复制或同步")} title={t("复制或同步到其他空间")}><ArrowLeftRight size={16}/><span>{t("复制或同步")}</span></button>
@@ -422,13 +442,20 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         })}
       </nav>}
       <div className="canvas-fullscreen-stage">
-        <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}
-          requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)}/>
+        <FlowCanvas live={runner.live} blocked={!!(flow||assets||confirming||transfer||preferences||exporting)}
+          saving={saving} close={runner.stop} inspect={round=>openFlow(true,round)} settings={()=>openFlow(true)}
+          choose={(id,op)=>quickRun({id,op})} toggle={()=>quickRun()} locate={ids=>access.current?.frame?.(ids)}>
+          <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}
+            requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)}/>
+        </FlowCanvas>
         {notice&&<div className="cg-file-error" role="alert">{notice}<button onClick={()=>tell("")} aria-label={t("关闭提示")}><X/></button></div>}
       </div>
     </section>
-    {flow&&<FlowPanel file={opened.ref} draft={flow.draft} settings={flow.settings} initial={planDraft??readPlan(doc.graph)}
-      apply={applyPlan} close={()=>showFlow(undefined)} save={()=>persist()} modified={modified} saving={saving}/>}
+    {flow&&<FlowPanel draft={flow.draft} initial={planDraft??readPlan(doc.graph)} issue={runner.live}
+      recording={flow.recording} round={flow.round}
+      apply={plan=>applyPlan(plan,flow.draft)} close={()=>showFlow(undefined)}
+      run={plan=>{showFlow(undefined);runner.start(flow.draft,plan);}}
+      save={()=>persist()} modified={modified} saving={saving}/>}
     {transfer&&<Prompt title={t("复制或同步")} cancel={()=>{if(!working)showTransfer(false);}}>
       <strong>{name}</strong><p>{t("原文件保留在本地。目标空间的修改不会写回原文件。")}</p>
       {!!readPlan(doc.graph)?.nodes.length&&<p>{t("只传递画布内容，运行设置和结果留在本机。")}</p>}

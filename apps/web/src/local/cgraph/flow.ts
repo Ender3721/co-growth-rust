@@ -43,7 +43,9 @@ function flowText(source:string){
   });
 }
 
-export function flowInput(draft:CanvasDraft,plan:FlowPlan):FlowRequest{
+// Comparing just these fields lets the player ignore dragging, styling and
+// edits to ordinary cards, without parsing Markdown on every canvas change.
+export function flowSource(draft:CanvasDraft,plan:FlowPlan){
   const cards=new Map(draft.nodes.map(n=>[n.id,n]));
   const lines=new Map(draft.edges.map(e=>[e.id,e]));
   const edges=plan.edges.map(({id,port})=>{
@@ -60,6 +62,11 @@ export function flowInput(draft:CanvasDraft,plan:FlowPlan):FlowRequest{
     return op==="input"||op==="filter"||(op==="frequency"||op==="inbox")&&!incoming.has(id)
       ?{id,op,text:card.content}:{id,op};
   });
+  return {nodes,edges};
+}
+
+export function flowInput(draft:CanvasDraft,plan:FlowPlan):FlowRequest{
+  const {nodes,edges}=flowSource(draft,plan);
   if(!nodes.length)throw Error(t("请至少选择一个节点操作。"));
   const parsed=flowRequestSchema.safeParse({version:1,nodes,edges});
   if(!parsed.success||new TextEncoder().encode(nodes.map(n=>(n.text??"")+(n.signal??"")).join("")).length>65536)

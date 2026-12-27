@@ -14,6 +14,8 @@
 
 「活图运行」（graph.run）通过 runDocument 接收图文档草稿。关闭它仍能编辑文件。停用图文档或断开读取草稿的连线会暂停运行。启用之后，需要手动点「运行」。
 
+运行期间，[草稿观察](../apps/web/src/local/cgraph/useFlowRun.ts)只比较计算涉及的字段。移动卡片不重算。每次输入变更都撤销上次请求的显示资格。[播放顺序](../apps/web/src/local/cgraph/timeline.ts)由 Rust 记录决定，反馈在本轮普通传递完成后显示。[画布](../apps/web/src/local/cgraph/FlowCanvas.tsx)使用只读卡片和路径接口，播放、定位和临时关闭反馈均不改文件。
+
 [字段和样例](CGraph.zh-CN.md#运行一张活图) · [消息定义](../packages/contracts/src/graph/flow.ts) · [本机入口](../apps/local/src/cgraph.rs) · [Rust 执行器](../crates/information-core/src/flow.rs) · [逐轮验收](../apps/web/tools/cgraph-live-smoke.mjs)
 
 新增操作时同时更新操作枚举、接线校验、求值和中英文名称。把状态留在一次运行里。用 pnpm test 验证重复消息、不同轮次的条件和格式转换。用便携版运行 apps/web/tools/cgraphx-smoke.mjs 验证打开、改线、运行、保存和重开。

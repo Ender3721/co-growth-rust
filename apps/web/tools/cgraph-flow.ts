@@ -6,6 +6,7 @@ import {flowKey,flowInput,readPlan,scope} from "../src/local/cgraph/flow";
 import {readDocument,encodeDocument,insertion} from "../src/local/cgraph/document";
 import {text,unpack} from "../src/local/cgraph/archive";
 import {setUiLanguage} from "../src/i18n";
+import {timeline,frameAt} from "../src/local/cgraph/timeline";
 
 const raw=(data:Uint8Array)=>text(unpack(data).get("graph.txt")!);
 const normalized=(data:Uint8Array)=>raw(data).replace(/^(?:文档|Document|Created|Modified|创建时间|修改时间) = .+$/gm,"");
@@ -69,4 +70,37 @@ for(const syntax of ["zh","en"] as const){
   assert.deepEqual(protectedCopy.graph.header[flowKey],future);
   assert.equal(readPlan((await readDocument(protectedCopy.bytes)).graph),undefined);
 }
-console.log("PASS live graph examples, scoped input, dormant CGraph round-trip, deletion, validation and future plan preservation");
+// Arbitrary identities, forked output and delayed feedback. The empty edge
+// remains a relationship on the graph but has no packet in this round.
+const ids=["one","two","three","four","five","six"];
+const events=timeline({
+  request:{version:1,nodes:[{id:"start",op:"inbox"},{id:"gate",op:"when"},{id:"done",op:"collect"}],edges:[
+    {id:"a",source:"start",target:"gate",port:"data",directed:true},
+    {id:"b",source:"gate",target:"start",port:"feedback",directed:true},
+    {id:"c",source:"start",target:"done",port:"data",directed:true}
+  ]},
+  result:{rounds:[
+    {nodes:[{id:"start",values:ids},{id:"gate",values:["go"]},{id:"done",values:ids}],edges:[
+      {id:"a",values:ids},{id:"b",values:["go"]},{id:"c",values:ids}
+    ]},
+    {nodes:[{id:"start",values:["go"]},{id:"gate",values:[],waiting:["hold"]},{id:"done",values:["go"]}],edges:[
+      {id:"a",values:["go"]},{id:"b",values:[]},{id:"c",values:["go"]}
+    ]}
+  ],outputs:[{id:"done",values:[...ids,"go"]}],stop:"complete"}
+});
+assert.equal(events.steps.length,10);
+assert.equal(events.steps[0].packets.size,2);
+assert.equal(frameAt(events,0,false).cards.get("gate")?.incoming,undefined);
+assert.equal(frameAt(events,0,true).cards.get("gate")?.incoming?.[0].text,"one");
+assert.equal(frameAt(events,1,false).cards.get("gate")?.incoming?.[0].text,"one");
+assert.equal(frameAt(events,1,true).cards.get("gate")?.incoming?.[0].text,"two");
+assert.equal(frameAt(events,6,false).cards.get("start")?.incoming,undefined);
+assert.equal(frameAt(events,6,true).cards.get("start")?.incoming?.[0].text,"go");
+assert.deepEqual(events.steps[3].packets.get("a"),{text:"four",remaining:2});
+assert.equal(frameAt(events,1).cards.get("done")?.values,undefined);
+assert.equal(events.steps[6].packets.get("b")?.text,"go");
+assert.deepEqual(frameAt(events,6).cards.get("done")?.values,ids);
+assert.deepEqual(frameAt(events,9).cards.get("done")?.values,[...ids,"go"]);
+assert.deepEqual(frameAt(events,9).cards.get("gate")?.waiting,["hold"]);
+assert.deepEqual(frameAt(events,0).cards.get("start")?.values,ids);
+console.log("PASS live graph examples, scoped input, dormant CGraph round-trip, deletion, validation, future plans and timeline boundaries");

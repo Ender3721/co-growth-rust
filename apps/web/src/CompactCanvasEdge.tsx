@@ -5,6 +5,7 @@ import { CANVAS_RELATION_LABEL_LIMIT } from "@co-growth/contracts/graph";
 import { RelationLabel, type RelationLabelActions } from "./RelationControls";
 import { canvasEdgePorts, canvasTextEdgePorts } from "./canvasEdgePorts";
 import { t } from "./i18n";
+import { WireLayer } from "./features/canvas-workspace";
 
 function cardBounds(node: InternalNode | undefined) {
   if (!node || node.type !== "canvasNode") return null;
@@ -83,6 +84,7 @@ export function CompactCanvasEdge(props: EdgeProps) {
     vectorEffect="non-scaling-stroke" pointerEvents="stroke" data-cut-edge={props.id}>
       <title>{t("单击剪断此连线，按住拖动可连续剪线")}</title>
     </path>}
+    <WireLayer id={props.id} path={path} source={props.source} target={props.target}/>
     <RelationLabel id={props.id} x={labelX} y={labelY} label={String(props.label ?? "")} labelStyle={props.labelStyle}
       limit={CANVAS_RELATION_LABEL_LIMIT} actions={props.data?.relation as RelationLabelActions | undefined}
       maxWidth={group?(ports?.source.side==="top"||ports?.source.side==="bottom"?110:Math.min(165,Math.max(38,Math.abs(endpoints.targetX-endpoints.sourceX)-12))):undefined}/>

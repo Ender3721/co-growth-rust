@@ -13,8 +13,8 @@ function Values({values}:{values:string[]}){
   return <details><summary>{t("{0} 条，展开查看",values.length)}</summary><pre>{values.join("\n")}</pre></details>;
 }
 
-export function FlowTrace({draft,request,report}:{draft:CanvasDraft;request:FlowRequest;report:FlowReport}){
-  const [index,select]=useState(0),[playing,play]=useState(false);
+export function FlowTrace({draft,request,report,initialRound=0}:{draft:CanvasDraft;request:FlowRequest;report:FlowReport;initialRound?:number}){
+  const [index,select]=useState(initialRound),[playing,play]=useState(false);
   const [copied,note]=useState("");
   const last=report.rounds.length-1;
   const round=report.rounds[index];

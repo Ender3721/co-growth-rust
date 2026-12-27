@@ -8,6 +8,8 @@ export type CanvasAccess = {
   selection():readonly string[];
   viewport():{x:number;y:number;zoom:number}|undefined;
   locate(ids:readonly string[]):void;
+  /** Fit visible cards without changing the selection, folding or document. */
+  frame?(ids:readonly string[]):void;
   select(ids:readonly string[]):void;
   create():void;
   openEngineering?():void;
@@ -23,7 +25,11 @@ export type CanvasHost = {
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
-  file?:{relationKind?:(id:string)=>string|undefined;exportOpen?:(open:boolean)=>void;viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void};
+  file?:{
+    relationKind?:(id:string)=>string|undefined;exportOpen?:(open:boolean)=>void;
+    viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void;
+    onDraft?:(draft:CanvasDraft)=>void;
+  };
   compact?:boolean;
   explanation?:"available"|"offline"|"hidden";
   explain?:(nodeId:string,term:string)=>void;

@@ -48,7 +48,7 @@ import { useChildToParentArrows } from "./graphArrowPreference";
 import { CanvasReadingDialog, CanvasToolbarSearch, CanvasViewTools } from "./CanvasReading";
 import { Map as MapIcon } from "lucide-react";
 import { canvasConnectedGroups, readFoldedCanvasGroups, readCanvasGroupTitles, type CanvasConnectedGroup } from "./canvasConnectedGroups";
-import { CanvasStructure, type CanvasHost, type CanvasAccess } from "./features/canvas-workspace";
+import { CanvasStructure, CardLayer, type CanvasHost, type CanvasAccess } from "./features/canvas-workspace";
 import { collectionId } from "./features/graph-structure";
 import { CanvasFormattedTitle } from "./CanvasFormattedTitle";
 import { freeCardPosition } from "./canvasExplanationLayout";
@@ -515,6 +515,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     isComposing: isCanvasComposing, save: saveCanvas } = persistence;
   const fileStatus=host?.file?.status;
   useEffect(()=>{fileStatus?.(dirty,saving);},[fileStatus,dirty,saving]);
+  const onFileDraft=host?.file?.onDraft;
+  useEffect(()=>{onFileDraft?.({title:canvasTitle,nodes:canvasNodes,edges:canvasEdges});},[onFileDraft,canvasTitle,canvasNodes,canvasEdges]);
   const generateNodeHtml = useLatestCanvasCallback(async (nodeId: string, rawInstruction: string) => {
     const key = `html:${nodeId}`, instruction = rawInstruction.trim();
     if (guest) { guest.requireAccount(); return false; }
@@ -2347,6 +2349,11 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     },
     selection:()=>[...canvasSelection.ids],
     viewport:()=>flowInstanceRef.current?.getViewport(),
+    frame:ids=>{
+      const nodes=ids.filter(id=>visibleNodeIds.has(id)).map(id=>({id}));
+      if(nodes.length)void flowInstanceRef.current?.fitView({nodes,padding:.21,maxZoom:1.25,
+        duration:window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:200});
+    },
     locate:ids=>locateNode(ids.filter(k=>canvasNodesById.has(k))),
     select:ids=>canvasSelection.replace(ids.filter(k=>canvasNodesById.has(k))),
     create:()=>{if(canEdit && !growth.active) createAtViewportCenter(false);},
@@ -2371,6 +2378,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       insertDocument:draft=>{if(!active)throw Error("画布已切换。");access().insertDocument!(draft);},
       selection:()=>active?access().selection():[],viewport:()=>active?access().viewport():undefined,
       select:ids=>{if(active)access().select(ids);},locate:ids=>{if(active)access().locate(ids);},
+      frame:ids=>{if(active)access().frame?.(ids);},
       openExport:()=>{if(active)access().openExport?.();},
       create:()=>{if(active)access().create();},openEngineering:()=>{if(active)access().openEngineering?.();},cards:()=>active?access().cards():[]
     });
@@ -3518,6 +3526,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         onResizeEnd={finishResize}
       />
       {handles}
+      <CardLayer id={node.id}/>
       {!node.collapsed && highlightAnchors.map((anchor) => {
         const offset = anchorOffsets[anchor.id];
         return <Handle

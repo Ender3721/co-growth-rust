@@ -10,11 +10,11 @@ export async function flowExample(syntax:Syntax){
   const doc=emptyDocument(syntax,"cgraphx");
   const texts=en?[
     ["A · Count words","cards links cards feedback cards notes links notes links cards"],
-    ["B · Pick a topic","Choose the most frequent word. Send it back to A to skip next round."],
+    ["B · Pick a topic","Pick the most or least frequent word. Send it to A to skip next round."],
     ["C · Topic list","Collect one result per round."],
   ]:[
     ["A · 统计词频","节点 关系 节点 反馈 节点 说明 关系 说明 关系 节点"],
-    ["B · 选出主题","取出现次数最多的词，传回 A，下一轮跳过它。"],
+    ["B · 选出主题","选出最高频或最低频的词，传回 A，下一轮跳过它。"],
     ["C · 主题清单","每轮收下一条结果，按收到的顺序排列。"],
   ];
   const draft:CanvasDraft={
