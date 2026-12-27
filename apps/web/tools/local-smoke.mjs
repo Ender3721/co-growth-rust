@@ -290,6 +290,8 @@ try{
   await reviewDocuments({page,click,more,shot,read,modelCalls});
   const {resumeMaterial}=await import("./resume-drafts-smoke.mjs");
   await resumeMaterial({page,click,more,shot,read,modelCalls});
+  const {reviewRange}=await import("./range-review-smoke.mjs");
+  await reviewRange({page,click,more,shot,read,modelCalls});
   await click("任务引领");
   await page.getByLabel("新任务",{exact:true}).fill("阅读光合作用");
   await click("添加任务");

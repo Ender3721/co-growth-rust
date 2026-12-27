@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.24/Co-Growth-Local-0.3.24-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.24)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.25/Co-Growth-Local-0.3.25-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.25)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -128,6 +128,7 @@ pnpm local
 - 点「任务引领」添加目标和任务。可以关联当前画布上的卡片，稍后回到同一位置。
 - 点「更多 → 联图生成」粘贴文章或对话，也可直接读取 PDF、DOCX（不超过 20 MB）、TXT 和 Markdown（不超过 1 MB）。有原文时可追加或替换。预览中点小图的编号可定位卡片，取消勾选可跳过某段。点「编辑」能修改标题、正文和上级卡片。确认后只把选中的卡片和预览中的连线放入画布。
 - 在本机提取文档文字，扫描件需先识别。PDF 最多 500 页、40 万字符。DOCX 提取正文和表格里的文字。不会把文件、图片或版式放进卡片。确认放入画布后，所选内容按空间的同步设置保存。
+- 超过 200 张时先选一段。编号按分段或对话顺序计算，和页码无关。每次最多选连续 200 张，单张正文最多 2 万字。可以选择放入画布后从下一段继续。各段单独成图，继续位置只留在当前工作台。
 - 上级可从前面选中的卡片中挑选。取消上级时，依照当前方式重新连线，重新勾选可恢复原选择。修改草稿不会改写原文，换用分切或连线方式后请重新预览。
 - 点「更多 → 交互学习」回想、对照、记录结果。关闭自动加练后仍可以作答。
 

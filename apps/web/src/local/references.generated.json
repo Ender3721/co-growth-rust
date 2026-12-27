@@ -141,7 +141,7 @@
     "from": "graph.generate",
     "to": "source.manual",
     "file": "apps/web/src/local/Generate.tsx",
-    "line": 12
+    "line": 13
   },
   {
     "from": "graph.generate",

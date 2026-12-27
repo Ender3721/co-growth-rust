@@ -5,7 +5,7 @@ import type {Conversation} from "./useConversation";
 import type {Snippet} from "./Explain";
 import "./panelDrafts.css";
 
-export type Material={text:string;preview?:{key:string;rows:Row[]};material:boolean};
+export type Material={text:string;batch?:import("./batches").Batch;preview?:{key:string;first:number;rows:Row[]};material:boolean};
 export type Questions={selection:Snippet;conversation:Conversation;join:boolean};
 type Panels={generate:Material;explain:Questions};
 export type DraftSlot<T>={read:()=>T|undefined;write:(next?:T)=>void};

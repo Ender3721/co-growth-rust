@@ -1,0 +1,8 @@
+.lc-batch { scroll-margin-bottom:68px; display:grid; gap:6px; padding:12px; margin:12px 0; border-radius:10px; background:var(--teal-soft); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.lc-batch strong { color:var(--teal); }
+.lc-batch small { font-size:12px; }
+.lc-batch>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.lc-batch>div label { display:grid; gap:3px; }
+.lc-batch>div input { width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--line); border-radius:7px; padding:7px 9px; font:inherit; font-size:16px; color:inherit; background:var(--paper,white); }
+.lc-batch>label { display:flex; align-items:flex-start; gap:6px; cursor:pointer; }
+.lc-batch input[type=checkbox] { flex:none; width:16px; height:16px; margin:2px 0; accent-color:var(--teal); }

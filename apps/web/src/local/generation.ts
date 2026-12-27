@@ -30,8 +30,8 @@ export function generationPlan(runtime: Runtime, methods: GeneratorMethods) {
     hint: parser.hint,
     file: single("document") === "source.file",
     organize: organizeItems,
-    preview(text: string): Proposal {
-      const items = parser.run(text);
+    split: parser.run,
+    preview(items: Piece[]): Proposal {
       if (!items.length || items.length > 200 || items.some(n => n.content.length > 20000)) {
         throw Error("每次可预览 1 至 200 张卡片，单张正文最多 2 万字。");
       }

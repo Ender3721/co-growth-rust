@@ -457,9 +457,9 @@
       "entry": "apps/web/src/local/Generate.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/Generate.tsx:38",
-        "apps/web/src/local/Generate.tsx:45",
-        "apps/web/src/local/Generate.tsx:55"
+        "apps/web/src/local/Generate.tsx:40",
+        "apps/web/src/local/Generate.tsx:75",
+        "apps/web/src/local/Generate.tsx:86"
       ],
       "role": "界面"
     },
@@ -911,7 +911,7 @@
       "from": "graph.generate",
       "to": "source.manual",
       "file": "apps/web/src/local/Generate.tsx",
-      "line": 12,
+      "line": 13,
       "kind": "code"
     },
     {

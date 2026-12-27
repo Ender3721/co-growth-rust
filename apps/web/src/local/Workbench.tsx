@@ -22,7 +22,7 @@ import {ProjectLibrary,projectNames,firstPage,type ProjectPosition} from "./Proj
 import {GuideTasks} from "../features/guide-tasks";
 import {runtimeRepo,tasks,type Runtime} from "./runtime";
 import {Builder} from "./Builder";
-import {usePanelDrafts} from "./panelDrafts";
+import {usePanelDrafts,type Material} from "./panelDrafts";
 import {Generate} from "./Generate";
 import {Study} from "./Study";
 import {Explain,type Snippet} from "./Explain";
@@ -324,7 +324,7 @@ export function Workbench({account}:{account:AccountControls}){
       setPanel("explain");
     });
   }
-  function insert(proposal:Proposal){
+  function insert(proposal:Proposal,next?:Material){
     void perform(async()=>{
       const value=live.current;
       if(!value||!enabled("canvas.workspace"))throw Error("当前画布不可用，请先恢复画布编辑。");
@@ -332,7 +332,8 @@ export function Workbench({account}:{account:AccountControls}){
       const stored=await save(draft);
       if(stored){
         // Clear only the tool that committed, and only on confirmed save.
-        if(panel==="generate"||panel==="explain")drafts[panel].write(undefined);
+        if(panel==="generate")drafts.generate.write(next);
+        if(panel==="explain")drafts.explain.write(undefined);
         mount(n=>n+1);locate(focus);close();screen(true);
       }
     });
