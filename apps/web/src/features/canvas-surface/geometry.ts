@@ -29,3 +29,43 @@ export function resizeFromCorner<T extends Shape>(origin:readonly T[],corner:Cor
   const width=b.width*Math.min(maxX,Math.max(minX,sx)),height=b.height*Math.min(maxY,Math.max(minY,sy));
   return resizeObjectGroup(origin,{x:west?b.x+b.width-width:b.x,y:north?b.y+b.height-height:b.y,width,height});
 }
+
+type Point = [number, number];
+
+function corners(left: number, top: number, right: number, bottom: number): Point[] {
+  return [[left, top], [right, top], [right, bottom], [left, bottom]];
+}
+
+// A taut outline around the outer card corners. Interior and collinear corners
+// drop out, including when cards overlap or sit entirely inside another card.
+function convexHull(points: Point[]) {
+  points.sort(([x, y], [otherX, otherY]) => x - otherX || y - otherY);
+  function half(sorted: Point[]) {
+    const chain: Point[] = [];
+    for (const p of sorted) {
+      while (chain.length >= 2) {
+        const a = chain[chain.length - 2], b = chain[chain.length - 1];
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        chain.pop();
+      }
+      chain.push(p);
+    }
+    chain.pop(); // The other half supplies the endpoint.
+    return chain;
+  }
+  const lower = half(points);
+  return lower.concat(half(points.reverse()));
+}
+
+// The stored card binding and the module map both derive their outline from
+// live member boxes. Only the allowance for a title and nested groups differs.
+export function envelopeGeometry(bounds:readonly {x:number;y:number;width:number;height:number}[],
+  shape:"rectangle"|"contour",padding={x:18,top:18,bottom:18}){
+  const left=Math.min(...bounds.map(r=>r.x))-padding.x, top=Math.min(...bounds.map(r=>r.y))-padding.top;
+  const right=Math.max(...bounds.map(r=>r.x+r.width))+padding.x, bottom=Math.max(...bounds.map(r=>r.y+r.height))+padding.bottom;
+  const outline = shape === "rectangle"
+    ? corners(left, top, right, bottom)
+    : convexHull(bounds.flatMap(r => corners(r.x-padding.x,r.y-padding.top,r.x+r.width+padding.x,r.y+r.height+padding.bottom)));
+  const points = outline.map(([x, y]): Point => [x - left, y - top]);
+  return {left,top,width:right-left,height:bottom-top,points};
+}

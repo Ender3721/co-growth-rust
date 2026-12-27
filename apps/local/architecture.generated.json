@@ -251,10 +251,9 @@
       "entry": "apps/web/src/features/canvas-surface/index.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/features/canvas-surface/index.tsx:108",
-        "apps/web/src/features/canvas-surface/index.tsx:121",
-        "apps/web/src/features/canvas-surface/index.tsx:126",
-        "apps/web/src/features/canvas-surface/index.tsx:129"
+        "apps/web/src/features/canvas-surface/index.tsx:133",
+        "apps/web/src/features/canvas-surface/index.tsx:138",
+        "apps/web/src/features/canvas-surface/index.tsx:141"
       ],
       "role": "交互"
     },

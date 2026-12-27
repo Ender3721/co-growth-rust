@@ -26,6 +26,8 @@ export async function checkMap(page,objects){
  assert.equal(await board.locator(".mm-band").count(),0);
  const sections=board.locator(".cg-envelope.mm-section");
  assert.equal(await sections.count(),5);
+ assert.equal(await sections.locator(".cg-outline polygon:first-child").count(),5);
+ const outline=g=>g.locator(".cg-outline polygon:first-child").evaluate(p=>Array.from(p.points,v=>[v.x,v.y]));
  assert.equal(await sections.locator(".cg-grip small").evaluateAll(ns=>ns.reduce((s,n)=>s+Number(n.textContent),0)),total);
  assert.equal(await page.getByRole("button",{name:/^(运行接线|代码引用|构建依赖)$/}).count(),0);
  for(const layer of ["core","base","extension"]){
@@ -77,12 +79,21 @@ export async function checkMap(page,objects){
  // then redraws both the custom envelope and its enclosing tier.
  await all.click();await settle();
  const left=(await frame.boundingBox()).x;
+ const flat=await outline(frame);
+ assert.equal(flat.length,4);
  const member=before[0],x=member.x+member.width*.4,y=member.y+member.height*.2;
  const dx=before.at(-1).x-member.x+member.width+18;
  await watch();
  await page.mouse.move(x,y);await page.mouse.down();
  await page.mouse.move(x+2,y);
- await page.mouse.move(x+dx,y-8,{steps:12});await page.mouse.up();await settle();
+ await page.mouse.move(x+dx,y-16,{steps:12});await settle();
+ const angled=await outline(frame);
+ assert(angled.length>4&&angled.some(([x,y],i)=>x!==angled[(i+1)%angled.length][0]&&y!==angled[(i+1)%angled.length][1]),
+   "an offset member must create sloping sides during the drag");
+ const header=await frame.locator(".cg-envelope-bar").boundingBox();
+ assert(header.x>(await frame.boundingBox()).x+5,"the name follows the top edge of the hull");
+ await page.mouse.up();await settle();
+ assert.deepEqual(await outline(frame),angled);
  await verify();
  assert((await frame.boundingBox()).x>left+5);
  const newMember=(await read())[0],outer=await tier.boundingBox();
@@ -91,6 +102,7 @@ export async function checkMap(page,objects){
  assert(newMember.x+newMember.width<outer.x+outer.width);
  await btn("撤回排版").click();await settle();
  assert(Math.abs((await frame.boundingBox()).x-left)<2);
+ assert.deepEqual(await outline(frame),flat);
  await watch();
  const origin=await tier.boundingBox();
  await drag(tier.locator(".cg-grip"),-44,13);

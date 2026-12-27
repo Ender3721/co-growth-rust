@@ -64,7 +64,7 @@
 .mm-board .cg-envelope .cg-fold{min-height:24px}
 .mm-board .cg-envelope .cg-fold,.mm-board .cg-envelope .cg-rename{width:30px;padding:0;background:color-mix(in srgb,white 80%,transparent)}
 .mm-board .cg-envelope :is(.cg-fold,.cg-rename):hover{background:var(--wash,#e5f4ee)}
-.mm-board .cg-envelope.mm-section{color:var(--tone);border:2px solid var(--ring);background:color-mix(in srgb,var(--wash) 27%,transparent)}
+.mm-board .cg-envelope.mm-section{color:var(--tone);--envelope-line:var(--ring);--envelope-fill:color-mix(in srgb,var(--wash) 27%,transparent);border-color:var(--ring)}
 .mm-board .mm-section .cg-grip{color:var(--tone);font-size:17px;font-weight:650;background:var(--wash);border-radius:6px}
 .mm-board .cg-envelope .cg-grip small{font-size:.78em;font-weight:500;opacity:.8}
 .mm-board .cg-envelope[data-folded=true]{background:white}
@@ -74,9 +74,9 @@
 .mm-board[data-compact=true] .cg-envelope button svg{width:22px;height:22px;flex:none}
 .mm-board .react-flow__viewport-portal:has(.cg-rename-input){z-index:4}
 .mm-board .cg-envelope:has(.cg-rename-input){z-index:6}
-.mm-board .cg-envelope .cg-frame-side{background:none;min-height:0;border:none;padding:0;box-shadow:none}
+.mm-board .mm-section .cg-outline polygon{stroke-dasharray:none}
 .mm-board .cg-envelope .canvas-group-resize{width:11px;height:11px;min-width:0;min-height:0;padding:0;background:#5187dc;border:1px solid #fff;box-shadow:none}
-.mm-board .cg-envelope[data-active=true]{border:1px solid #5187dc}
+.mm-board .cg-envelope[data-contour=true]{border:0;background:transparent}
 .mm-controls,.mm-edge{position:absolute;z-index:8;bottom:12px;left:12px;background:#fff;border:1px solid var(--mm-line);border-radius:10px;padding:4px;gap:1px;box-shadow:0 3px 14px #263c3210;max-width:calc(100% - 24px);overflow:auto}
 .mm-controls button{padding:4px 7px;font-size:12px}
 .mm-controls svg,.mm-edge svg,.mm-footer svg{width:15px;height:15px;flex:none}

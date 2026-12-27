@@ -1,3 +1,4 @@
+import { envelopeGeometry } from "./features/canvas-surface/geometry";
 import type { Node, Rect } from "@xyflow/react";
 import { createObject, defaultObjectStyle, envelopeBinding, objectMedia, objectOf, type CardEnvelopeBinding } from "./canvasObjects";
 import { deleteCanvasNodes } from "./canvasDeletion";
@@ -7,43 +8,10 @@ import { t } from "./i18n";
 
 export type CardEnvelopeShape = CardEnvelopeBinding["shape"];
 type EnvelopeMember = { id: string; bounds: Rect };
-type Point = [number, number];
-const padding = 18;
-
-function corners(left: number, top: number, right: number, bottom: number): Point[] {
-  return [[left, top], [right, top], [right, bottom], [left, bottom]];
-}
-
-// A taut outline around the outer card corners. Interior and collinear corners
-// drop out, including when cards overlap or sit entirely inside another card.
-function convexHull(points: Point[]) {
-  points.sort(([x, y], [otherX, otherY]) => x - otherX || y - otherY);
-  function half(sorted: Point[]) {
-    const chain: Point[] = [];
-    for (const p of sorted) {
-      while (chain.length >= 2) {
-        const a = chain[chain.length - 2], b = chain[chain.length - 1];
-        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
-        chain.pop();
-      }
-      chain.push(p);
-    }
-    chain.pop(); // The other half supplies the endpoint.
-    return chain;
-  }
-  const lower = half(points);
-  return lower.concat(half(points.reverse()));
-}
 
 function fitEnvelope(node: CanvasNode, shape: CardEnvelopeShape, bounds: Rect[]): CanvasNode {
   const object = objectOf(node)!;
-  const left = Math.min(...bounds.map(r => r.x)) - padding, top = Math.min(...bounds.map(r => r.y)) - padding;
-  const right = Math.max(...bounds.map(r => r.x + r.width)) + padding, bottom = Math.max(...bounds.map(r => r.y + r.height)) + padding;
-  const outline = shape === "rectangle"
-    ? corners(left, top, right, bottom)
-    : convexHull(bounds.flatMap(r => corners(r.x - padding, r.y - padding, r.x + r.width + padding, r.y + r.height + padding)));
-  const points = outline.map(([x, y]): Point => [x - left, y - top]);
-  const width = right - left, height = bottom - top;
+  const { left, top, width, height, points } = envelopeGeometry(bounds, shape);
   if (node.x === left && node.y === top && node.width === width && node.height === height
     && object.viewWidth === width && object.viewHeight === height && points.length === object.points.length
     && points.every(([x, y], i) => object.points[i][0] === x && object.points[i][1] === y)) return node;

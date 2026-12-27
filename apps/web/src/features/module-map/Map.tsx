@@ -214,7 +214,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
           const members=g.members.filter(filter).map(id=>layout.boxes.get(id)!).filter(Boolean);
           if(!members.length||collapsed.some(parent=>parent!==g&&members.every(m=>parent.members.includes(m.id))
             &&(!g.folded||parent.members.length>g.members.length)))return null;
-          return <CanvasEnvelope key={g.id} title={g.name} range={range} outer={!!tier}
+          return <CanvasEnvelope key={g.id} title={g.name} range={range} outer={!!tier} contour
             className={tier?"mm-section mm-"+tier:""} onRename={name=>layout.rename(g.id,name)}
             members={members} active={activeGroup?.id===g.id} folded={g.folded}
             onSelect={ids=>selection.selectGroup(ids)} onPreview={layout.draw} onCancel={()=>layout.draw(undefined)}

@@ -17,7 +17,7 @@ export function useGroupGesture(key:string) {
   const flow=useReactFlow();
   const cancel=useRef<(()=>void)|null>(null);
   useEffect(()=>()=>cancel.current?.(),[key]);
-  return function start<T extends Shape>(event:Gesture<HTMLButtonElement>,op:Op,options:Options<T>){
+  return function start<T extends Shape>(event:Gesture<Element>,op:Op,options:Options<T>){
     if(event.button!==0 || !options.nodes.length)return;
     event.preventDefault();event.stopPropagation();cancel.current?.();
     const owner=event.currentTarget,{pointerId,clientX,clientY}=event;
@@ -59,7 +59,7 @@ export function useGroupGesture(key:string) {
       if(e.pointerId!==pointerId||done)return;
       const next=read(e);finish(false);if(next)options.commit(next);
     }
-    function lost(e:PointerEvent){if(e.pointerId===pointerId)abort();}
+    function lost(e:Event){if(e instanceof PointerEvent&&e.pointerId===pointerId)abort();}
     function abort(){finish(true);}
     function keyDown(e:KeyboardEvent){
       if(e.key==="Escape"){e.preventDefault();e.stopPropagation();abort();}
@@ -74,11 +74,12 @@ export function useGroupGesture(key:string) {
     if(owner.isConnected)owner.setPointerCapture(pointerId);
   };
 }
-export function GroupResizeHandles({start,label}:{
+export function GroupResizeHandles({start,label,anchors}:{
   start:(e:Gesture<HTMLButtonElement>,corner:Corner)=>void;label:(corner:Corner)=>string;
+  anchors?:Record<Corner,{left:number;top:number}>;
 }){
   const {zoom}=useViewport();
   return <>{(["nw","ne","sw","se"] as const).map(corner=>
     <button key={corner} type="button" className={`canvas-group-resize ${corner} nodrag nopan`} aria-label={label(corner)}
-      title={label(corner)} style={{transform:`translate(-50%,-50%) scale(${1/zoom})`}} onPointerDown={e=>start(e,corner)}/>)}</>;
+      title={label(corner)} style={{...anchors?.[corner],transform:`translate(-50%,-50%) scale(${1/zoom})`}} onPointerDown={e=>start(e,corner)}/>)}</>;
 }

@@ -17,11 +17,9 @@
 .cg-envelope[data-active=true] {border:1px solid #5187dc;}
 .cg-envelope .canvas-group-resize {visibility:hidden;pointer-events:none;border-radius:2px;}
 .cg-envelope:is([data-active=true],:focus-within,:hover) .canvas-group-resize {visibility:visible;pointer-events:auto;}
-.cg-frame-side {position:absolute;border:none;background:none;pointer-events:auto;touch-action:none;cursor:grab;padding:0;}
-.cg-frame-side:active {cursor:grabbing;}
-.cg-frame-side.n,.cg-frame-side.s {left:6px;right:6px;width:calc(100% - 12px);height:10px;}
-.cg-frame-side.n {top:-5px;}
-.cg-frame-side.s {bottom:-5px;}
-.cg-frame-side.w,.cg-frame-side.e {top:6px;bottom:6px;height:calc(100% - 12px);width:10px;}
-.cg-frame-side.e {right:-5px;}
-.cg-frame-side.w {left:-5px;}
+.cg-envelope-bar {position:absolute;inset:0;pointer-events:none;}
+.cg-outline {display:block;overflow:visible;pointer-events:none;}
+.cg-outline polygon {fill:var(--envelope-fill,#36766306);stroke:var(--envelope-line,#82bca8);stroke-linejoin:round;stroke-dasharray:8 6;}
+.cg-envelope[data-active=true] .cg-outline polygon:first-child {stroke:#5187dc;}
+.cg-outline polygon.cg-outline-hit {fill:none;stroke:transparent;stroke-dasharray:none;pointer-events:stroke;touch-action:none;cursor:grab;}
+.cg-outline .cg-outline-hit:active {cursor:grabbing;}

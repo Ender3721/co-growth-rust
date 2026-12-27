@@ -3,7 +3,7 @@ import {Background,ReactFlow,SelectionMode,ViewportPortal,useViewport,
   type ReactFlowProps,type Node,type Edge,type XYPosition,type Viewport} from "@xyflow/react";
 import {ChevronDown,ChevronRight,GripHorizontal,Pencil} from "lucide-react";
 import {GroupResizeHandles,useGroupGesture} from "./GroupTransform";
-import {objectBounds,type SizeRange,type Corner} from "./geometry";
+import {envelopeGeometry,type SizeRange,type Corner} from "./geometry";
 import "./surface.css";
 export {GroupResizeHandles,useGroupGesture};
 export {useCanvasSelection,createCanvasSelectionBindings} from "../canvas-selection";
@@ -45,10 +45,17 @@ export function CanvasSurface<N extends Node=Node,E extends Edge=Edge>({
   </ReactFlow>;
 }
 
-export function bounds(boxes:readonly Box[],outer=false){
-  const box=objectBounds(boxes);
-  const x=outer?36:18,top=outer?80:42,bottom=outer?28:16;
-  return {left:box.x-x,top:box.y-top,width:box.width+x*2,height:box.height+top+bottom};
+function envelopeLayout(boxes:readonly Box[],outer:boolean,contour:boolean){
+  const {points,...rect}=envelopeGeometry(boxes,contour?"contour":"rectangle",
+    outer?{x:36,top:76,bottom:24}:{x:18,top:42,bottom:16});
+  // Anchor controls on real horizontal segments, even if a corner of the
+  // bounding rectangle is a long way outside the outline.
+  const span=(y:number)=>{
+    const xs=points.filter(p=>p[1]===y).map(p=>p[0]);
+    return [{left:Math.min(...xs),top:y},{left:Math.max(...xs),top:y}];
+  };
+  const [nw,ne]=span(0),[sw,se]=span(rect.height);
+  return {points,rect,anchors:{nw,ne,sw,se}};
 }
 export function mergePositions(old:Positions,changes:Positions):Positions{
   const next={...old};
@@ -66,7 +73,7 @@ export function translated(boxes:readonly Box[],dx:number,dy:number):Positions{
 }
 export type EnvelopeProps={
   title:string;members:readonly Box[];folded?:boolean;className?:string;
-  range?:SizeRange;active?:boolean;onCancel?:()=>void;outer?:boolean;
+  range?:SizeRange;active?:boolean;onCancel?:()=>void;outer?:boolean;contour?:boolean;
   onRename?:(title:string)=>void;
   onSelect?:(ids:string[])=>void;
   onPreview?:(positions:Positions)=>void;
@@ -77,18 +84,20 @@ export type EnvelopeProps={
 /** Envelopes project the host's membership. They never create structural
  * edges or persist results. Movement is measured from one immutable baseline. */
 export function CanvasEnvelope({title,members,folded,className="",onSelect,onPreview,onMove,onFold,onRename,
-  range,active,onCancel,outer}:EnvelopeProps) {
+  range,active,onCancel,outer=false,contour=false}:EnvelopeProps) {
   const start=useGroupGesture(JSON.stringify([title,folded,members.map(m=>m.id)]));
   const [editing,edit]=useState(false);
   // Resize handles stay screen-sized while zooming. Keep both controls
   // outside their hit area even when fitting a large scene on a tiny screen.
   const {zoom}=useViewport();
-  const inset=range&&!folded?Math.max(10,14/zoom):10;
-  const scale=onRename&&outer?Math.max(1,Math.min(2,.48/zoom)):1;
-  const actions=(onRename?72:36)*scale;
   if(!members.length)return null;
-  const rect=bounds(members,outer);
-  function begin(event:Gesture<HTMLButtonElement>,op:"move"|Corner="move"){
+  const {points,rect,anchors}=envelopeLayout(members,outer,contour);
+  const bar=folded?undefined:{left:anchors.nw.left,width:anchors.ne.left-anchors.nw.left};
+  const inset=range&&bar?Math.min(bar.width*.1,Math.max(10,11/zoom)):10;
+  const preferred=onRename&&outer?Math.max(1,Math.min(2,.48/zoom)):1;
+  const scale=bar&&onRename?Math.min(preferred,Math.max(.72,(bar.width-2*inset)/(outer?258:234))):preferred;
+  const actions=(onRename?72:36)*scale;
+  function begin(event:Gesture<HTMLButtonElement|SVGPolygonElement>,op:"move"|Corner="move"){
     if(event.button!==0)return;
     onSelect?.(members.map(m=>m.id));
     if(!onMove)return;
@@ -103,12 +112,15 @@ export function CanvasEnvelope({title,members,folded,className="",onSelect,onPre
   }
   return <ViewportPortal>
     <div className={"cg-envelope "+className} data-group={title} data-active={!!active&&!folded}
-      data-folded={!!folded} style={{...rect,...(folded?{width:270*scale,height:43*scale}:{})}}>
-      {range&&!folded&&<>
-        {["n","s","e","w"].map(edge=><button type="button" tabIndex={-1} aria-label={"移动整组 · "+title}
-          key={edge} className={"cg-frame-side nodrag nopan "+edge} onPointerDown={e=>begin(e)}/>)}
-        <GroupResizeHandles start={begin} label={corner=>"缩放整个组 · "+title+" "+corner}/>
-      </>}
+      data-contour={contour&&!folded} data-folded={!!folded}
+      style={folded?{left:rect.left+anchors.nw.left,top:rect.top,width:270*scale,height:43*scale}:rect}>
+      {contour&&!folded&&<svg className="cg-outline" width={rect.width} height={rect.height}>
+        <polygon points={points.join(" ")} style={{strokeWidth:Math.max(1,(active?1.6:outer?1.15:1)/zoom)}}/>
+        <polygon className="cg-outline-hit nodrag nopan" points={points.join(" ")} style={{strokeWidth:Math.min(22,7/zoom)}}
+          aria-label={"移动整组 · "+title} onPointerDown={e=>begin(e)}/>
+      </svg>}
+      {range&&!folded&&<GroupResizeHandles start={begin} anchors={anchors} label={corner=>"缩放整个组 · "+title+" "+corner}/>}
+      <div className="cg-envelope-bar" style={bar}>
       {editing&&onRename?<input className="cg-rename-input nodrag nopan nokey" aria-label="包络名称"
         autoFocus maxLength={70} defaultValue={title} style={{left:inset,transform:`scale(${Math.max(1,1/zoom)})`}}
         onFocus={e=>e.currentTarget.select()} onBlur={e=>{edit(false);onRename(e.currentTarget.value);}}
@@ -129,6 +141,7 @@ export function CanvasEnvelope({title,members,folded,className="",onSelect,onPre
       {onFold&&<button type="button" className="cg-fold nodrag nopan"
         style={{right:inset,transformOrigin:"top right",transform:`scale(${scale})`}} title={(folded?"展开":"折叠")+"包络 · "+title}
         aria-expanded={!folded} onClick={()=>onFold(!folded)}>{folded?<ChevronRight size={16}/>:<ChevronDown size={16}/>}</button>}
+      </div>
     </div>
   </ViewportPortal>;
 }
