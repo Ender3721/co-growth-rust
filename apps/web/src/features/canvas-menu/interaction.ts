@@ -6,23 +6,40 @@ import { captureBodyCaret, placeBodyCaret } from "./bodyCaret";
 
 export function createMenuBindings(owner: ReturnType<typeof createCanvasMenu>, ports: CanvasMenuPorts) {
   let origin: { id: string; body: HTMLElement | null; x: number; y: number; time: number } | null = null;
-  let caretFrame = 0;
+  let pendingCaret: AbortController | undefined;
   const stop = (event: MenuEvent) => { event.preventDefault(); event.stopPropagation(); };
   function editAt(event: MenuEvent, id: string, body: HTMLElement) {
     stop(event);
     const caret = captureBodyCaret(body, event.clientX, event.clientY);
     const card = body.closest(".react-flow__node");
     ports.editBody(id);
-    cancelAnimationFrame(caretFrame);
+    pendingCaret?.abort();
     if (!caret || !card) return;
-    let attempts = 0;
+    // The editor mounts on the next frame. A later user action owns the
+    // selection, even if the browser has not painted the double-click yet.
+    const pending = new AbortController();
+    pendingCaret = pending;
+    let attempts = 0, frame = 0;
+    const cancel = () => pending.abort();
+    pending.signal.addEventListener("abort", () => {
+      cancelAnimationFrame(frame);
+      if (pendingCaret === pending) pendingCaret = undefined;
+    }, { once: true });
+    for (const event of ["keydown", "pointerdown", "beforeinput", "compositionstart", "paste", "cut", "drop"])
+      document.addEventListener(event, cancel, { capture: true, signal: pending.signal });
     const place = () => {
-      if (!owner.active || !card.isConnected) return;
+      if (pending.signal.aborted || !owner.active || !card.isConnected) return cancel();
       const editor = card.querySelector<HTMLElement>(".node-content-editor");
-      if (editor) { editor.focus({ preventScroll: true }); placeBodyCaret(editor, caret); }
-      else if (++attempts < 12) caretFrame = requestAnimationFrame(place);
+      if (!editor && ++attempts < 12) { frame = requestAnimationFrame(place); return; }
+      cancel();
+      if (!editor) return;
+      const range = window.getSelection();
+      if (editor instanceof HTMLTextAreaElement ? editor.selectionStart !== editor.selectionEnd :
+          range && !range.isCollapsed && editor.contains(range.anchorNode)) return;
+      editor.focus({ preventScroll: true });
+      placeBodyCaret(editor, caret);
     };
-    caretFrame = requestAnimationFrame(place);
+    frame = requestAnimationFrame(place);
   }
   const doubleClick = (event: MenuEvent, node: MenuNode) => {
     if (!owner.active) return;
@@ -36,7 +53,7 @@ export function createMenuBindings(owner: ReturnType<typeof createCanvasMenu>, p
     owner.replace({ clientX: event.clientX + 12, clientY: event.clientY + 12, flowX: node.position.x, flowY: node.position.y, groupId: group.representative.id, groupOnly: true });
   };
   return {
-    reset() { origin = null; if (caretFrame) cancelAnimationFrame(caretFrame); },
+    reset() { origin = null; pendingCaret?.abort(); },
     pointer(event: Pick<MouseEvent, "button" | "target" | "clientX" | "clientY">) {
       if (!owner.active) return;
       const now = performance.now();

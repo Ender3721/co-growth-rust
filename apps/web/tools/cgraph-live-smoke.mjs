@@ -277,9 +277,8 @@ export async function exerciseLiveGraph({exercise,input,raw}){
     assert(!raw(bytes).includes("节点 × 4"));
     await close(page);
     const body=page.locator('[data-id="A"] .node-main-content');
-    await body.dblclick();
-    const text=body.locator('[contenteditable="true"]');
-    await text.focus();await page.keyboard.press("Control+a");await page.keyboard.insertText("cat cat bird cat");
+    const text=await selectBeforePaint(page,body);
+    await page.keyboard.insertText("cat cat bird cat");
     await run(page);
     assert.equal(await output(page).innerText(),"bird × 1\ncat × 3");
     await close(page);
@@ -402,4 +401,34 @@ export async function exerciseLiveGraph({exercise,input,raw}){
   });
   console.log("PASS Live graph: no auto-run, native Rust rounds, typed parallel wires, feedback, replay, current draft, settings-only save and conflict, reversible conversion, custom pipeline, English mobile and future metadata");
   if(process.env.CG_PREVIOUS_CLIENT&&process.env.CG_PREVIOUS_X_CLIENT)console.log("PASS Earlier .cgraph and .cgraphx editors resaved the plan before a fresh bilingual run");
+}
+
+// Reproduce the race without relying on machine speed or an arbitrary delay.
+async function selectBeforePaint(page, body) {
+  await page.evaluate(() => {
+    const next = window.requestAnimationFrame.bind(window), cancel = window.cancelAnimationFrame.bind(window);
+    const frames = new Map();
+    let handle = -1;
+    window.addEventListener("dblclick", () => {
+      window.requestAnimationFrame = cb => { frames.set(--handle, cb); return handle; };
+      window.cancelAnimationFrame = id => { if (!frames.delete(id)) cancel(id); };
+    }, { capture: true, once: true });
+    window.flushEditFrames = async () => {
+      window.requestAnimationFrame = next;
+      window.cancelAnimationFrame = cancel;
+      for (const cb of frames.values()) next(cb);
+      await new Promise(done => next(() => next(done)));
+      return handle < -1;
+    };
+  });
+  await body.dblclick();
+  const editor = body.locator('[contenteditable="true"]');
+  await editor.focus();
+  await page.keyboard.press("Control+a");
+  const read = () => editor.evaluate(el => el === document.activeElement && window.getSelection()?.toString());
+  const selected = await read();
+  assert.ok(selected);
+  assert.ok(await page.evaluate(() => window.flushEditFrames()));
+  assert.equal(await read(), selected, "a late double-click must leave the newer selection intact");
+  return editor;
 }
