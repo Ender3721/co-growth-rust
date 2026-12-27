@@ -41,6 +41,9 @@ export function useAccount(){
   const [offline,setOffline]=useState(false);
   const disconnected=useRef(!navigator.onLine);
   const manual=useRef(false);
+  // A slow cloud request must never hold the local mode selector. Ignore
+  // late reports from a cancelled transfer after switching online again.
+  const modeRevision=useRef(0),reconnectQueued=useRef(false);
   const [changingMode,changeMode]=useState(false);
   function lost(){
     if(manual.current)return;
@@ -89,6 +92,7 @@ export function useAccount(){
     review("");checking(false);
     observe(undefined);refreshLibrary(0);allowOnline(!!value.device?.online);
     setDevice(value.device);
+    reconnectQueued.current=false;
     manual.current=!!value.device?.manualOffline;
     setOffline(manual.current||Boolean(value.device)&&!navigator.onLine);
     disconnected.current=!navigator.onLine;
@@ -109,6 +113,7 @@ export function useAccount(){
       lost();if(initial)show("work");return false;
     }
     if(flight.current){repeat.current=true;return false;}
+    const revision=modeRevision.current;
     flight.current=true;paused.current=false;
     repeat.current=false;
     syncGrant.current=grantVersion.current;
@@ -120,7 +125,7 @@ export function useAccount(){
         tell("设备授权已到期或被撤销。账号内容仍保存在这台电脑上，重新登录可继续。");
         return false;
       }
-      if(manual.current)return false;
+      if(manual.current||revision!==modeRevision.current)return false;
       if(requested)disconnected.current=false;
       if(disconnected.current){lost();return false;}
       setOffline(false);
@@ -132,6 +137,7 @@ export function useAccount(){
       return true;
     }catch(error){
       if(device?.personal&&(!initial||early.current))refreshLibrary(n=>n+1);
+      if(revision!==modeRevision.current)return false;
       const status=(error as {status?:number}).status;
       if(status===423){
         manual.current=true;setOffline(true);tell("");
@@ -147,6 +153,10 @@ export function useAccount(){
       flight.current=false;
       setSyncing(false);observe(undefined);
       if(initial)show(page=>page==="initial"?"work":page);
+      if(reconnectQueued.current){
+        reconnectQueued.current=false;
+        if(!manual.current)void refresh(false,true);
+      }
     }
   }
   async function enter(value:Identity){
@@ -276,11 +286,15 @@ export function useAccount(){
     try{
       const result=await post<Identity>("/session/network",{offline});
       if(result.device?.id!==device.id||!!result.device.manualOffline!==offline)throw Error("账号状态已变化，请重新打开本地版。");
+      modeRevision.current++;
       manual.current=offline;
+      reconnectQueued.current=!offline&&flight.current;
       setDevice(result.device);tell("");observe(undefined);repeat.current=false;
       disconnected.current=!navigator.onLine;
       setOffline(true);
-      if(!offline)await refresh(false,true);
+      // Only the local switch is serialized. The network transfer remains
+      // interruptible from settings or from the workbench's device menu.
+      if(!offline&&!reconnectQueued.current)void refresh(false,true);
     }catch(e){
       const status=(e as {status?:number}).status;
       if(status===403)locked();

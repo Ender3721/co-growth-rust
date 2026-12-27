@@ -1,4 +1,6 @@
 {
+  "切回离线": "Go offline",
+  "正在连接…": "Connecting…",
   "上次打开 {0}": "Last opened {0}",
   "从空间更新文件": "Update file from workspace",
   "原文件保留在本地。只有选择“从空间更新文件”才会写回。": "The original file stays on this device. Choose Update file from workspace to write back changes.",

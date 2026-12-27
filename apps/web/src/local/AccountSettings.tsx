@@ -86,7 +86,9 @@ export function AccountSettings({account:a,busy,perform,reload,available,configu
         confirm={()=>{choose(undefined);void a.sync(choice);}}/>}
     </div>}
     <div className="lc-account-actions">
-      {a.offline&&(!missing||a.manualOffline)&&<button disabled={disabled} onClick={()=>void a.setManualOffline(false)}><RefreshCw size={14}/>{a.manualOffline?"切回在线":"重新连接"}</button>}
+      {a.syncing&&!a.manualOffline?<button disabled={a.busy||a.changingMode} onClick={()=>void a.setManualOffline(true)}>
+        <CloudOff size={14}/>{t("切回离线")}</button>:a.offline&&(!missing||a.manualOffline)&&
+        <button disabled={disabled} onClick={()=>void a.setManualOffline(false)}><RefreshCw size={14}/>{a.manualOffline?"切回在线":"重新连接"}</button>}
       <button disabled={disabled} onClick={()=>{
         if(confirm("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。"))void perform(a.logout);
       }}><LogOut size={14}/> 退出登录</button>

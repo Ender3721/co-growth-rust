@@ -1,5 +1,6 @@
 import {useRef,type MouseEvent} from "react";
 import {Check,Cloud,CloudOff} from "lucide-react";
+import {t} from "../i18n";
 import type {AccountControls} from "./useAccount";
 import {OfflineLabel} from "../workbench-ui";
 
@@ -22,7 +23,7 @@ export function NetworkMode({account:a,settings}:Props){
     ref.current?.close();
     void a.setManualOffline(offline);
   }
-  const status=a.offline?<OfflineLabel/>:<small className="lc-online-tag">在线</small>;
+  const status=a.offline&&a.syncing&&!a.manualOffline?<small>{t("正在连接…")}</small>:a.offline?<OfflineLabel/>:<small className="lc-online-tag">在线</small>;
   return <>
     {settings?<button className="lc-device" data-offline={a.offline} title="账号设置 · 右键切换在线状态"
       onClick={settings} onContextMenu={show}><span>{a.device?.name}</span>{status}</button>:

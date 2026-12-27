@@ -362,6 +362,34 @@ async function onlineExamples(page,shot){
   assert.match(await status.innerText(),/17\/17 项.*上传 0.*下载 0/);
   assert.doesNotMatch(await settings.innerText(),/同步未完成|暂未同步|查看未同步原因|受保护/);
   assert.equal(await settings.locator(".lc-protected").isVisible(),false);
+  // Return the cancelled transfer's 423 only after the user has already
+  // requested a new connection. It must not lock the new session offline.
+  const mode=settings.locator(".lc-status-choice");
+  await page.route("**/api/session/network",r=>r.fulfill({json:{device:{id:"example-39",account:"test",
+    name:"小林",personal:true,resumable:true,online:true,manualOffline:r.request().postDataJSON().offline,until:Date.now()+86400000}}}));
+  const selectMode=async label=>{
+    await mode.click();
+    await page.getByRole("menuitemradio",{name:label,exact:true}).click();
+  };
+  await selectMode("离线");
+  await status.filter({hasText:"已设为离线"}).waitFor();
+  const held=Promise.withResolvers();
+  const next=actions.length;
+  await page.route("**/api/session/sync",r=>held.resolve(r),{times:1});
+  await button("切回在线").click();
+  await mode.getByText("正在连接…",{exact:true}).waitFor();
+  const slow=await held.promise;
+  assert.equal(slow.request().method(),"POST");
+  await shot("reconnecting");
+  await settings.getByRole("button",{name:"切回离线",exact:true}).click();
+  await mode.locator(".lc-offline-tag").waitFor();
+  await selectMode("在线");
+  await mode.getByText("正在连接…",{exact:true}).waitFor();
+  await slow.fulfill({status:423,json:{error:"manual_offline"}});
+  await status.filter({hasText:"同步成功"}).waitFor();
+  await mode.locator(".lc-online-tag").waitFor();
+  assert.deepEqual(actions.slice(next),["both"]);
+  console.log("PASS late manual-offline response cannot override the latest reconnect");
   const modal=page.locator("dialog.lc-transfer-confirm");
   for(const [label,direction,confirm] of [["上传到云端","upload","确认上传"],["下载到本机","download","确认下载"]]){
     const n=actions.length;
