@@ -481,18 +481,36 @@ fn reopen_unstarred_and_retry_once() {
     drop(db);
     let db = db::open(&path).unwrap();
     let d = read(&db, &v);
-    assert_eq!(graph(&d, "a"), src);
+    assert_ne!(graph(&d, "a"), src);
+    assert_ne!(graph(&d, "c"), src);
+    assert_ne!(graph(&d, "a"), graph(&d, "c"));
+    let old = store(&db).object_detail(&src).unwrap();
+    assert_eq!(old["favorite"], true);
+    assert_eq!(old["locations"], 0);
+    assert_eq!(old["successors"].as_array().unwrap().len(), 2);
+    assert_eq!(store(&db).favorites(&v).unwrap()["ids"], json!([]));
+    for key in ["a", "c"] {
+        let target = graph(&d, key);
+        let detail = store(&db).object_detail(target).unwrap();
+        assert_eq!(detail["favorite"], false);
+        assert_eq!(detail["origins"], json!([{"id":src,"version":1}]));
+        assert!(old["successors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["id"] == target && g["sourceVersion"] == 1 && g["version"] == 1));
+    }
     let branch = store(&db).object_detail(graph(&d, "c")).unwrap();
     assert_eq!(branch["origins"][0]["id"], src);
     assert_eq!(branch["favorite"], false);
-    assert!(branch["title"].as_str().unwrap().ends_with("分支 1"));
+    assert!(branch["title"].as_str().unwrap().contains(" · 分支 "));
     assert!(get(&d, "d")["identity"]["graph"].is_null());
     assert_eq!(
         store(&db).list(Default::default()).unwrap()["items"]
             .as_array()
             .unwrap()
             .len(),
-        7
+        8
     );
 }
 
@@ -533,7 +551,8 @@ fn two_canvases_split_keep_position_variant_and_intergraph_wire() {
     assert_eq!(get(&d2, "c")["x"], x);
     assert_eq!(graph(&d2, "c"), graph(&d, "c"));
     assert_ne!(graph(&d, "c"), g);
-    assert_eq!(graph(&d2, "a"), g);
+    assert_eq!(graph(&d2, "a"), graph(&d, "a"));
+    assert_ne!(graph(&d2, "a"), g);
     assert!(d2["edges"]
         .as_array()
         .unwrap()
@@ -581,9 +600,23 @@ fn merge_favorites_scope_history_and_removed_objects() {
         .unwrap()
         .push(json!({"id":"bc","source":"b","target":"c","mergeTarget":c,"role":"structure"}));
     let mut d = save(&mut db, &v, &d);
-    assert_eq!(graph(&d, "a"), c);
-    assert_eq!(store(&db).resolve(&a).unwrap().id, c);
-    assert_eq!(store(&db).favorites(&v).unwrap()["ids"], json!([c]));
+    let merged = graph(&d, "a").to_owned();
+    assert_eq!(graph(&d, "c"), merged);
+    assert_ne!(merged, a);
+    assert_ne!(merged, c);
+    assert_eq!(store(&db).favorites(&v).unwrap()["ids"], json!([]));
+    let result = store(&db).object_detail(&merged).unwrap();
+    assert_eq!(result["origins"].as_array().unwrap().len(), 2);
+    for key in [&a, &c] {
+        let source = store(&db).object_detail(key).unwrap();
+        assert_eq!(source["id"], key.as_str());
+        assert_eq!(source["favorite"], true);
+        assert_eq!(source["successors"][0]["id"], merged);
+        assert!(result["origins"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"id":key,"version":1})));
+    }
     let card = card(&d, "d").to_owned();
     d["nodes"]
         .as_array_mut()
@@ -606,6 +639,76 @@ fn merge_favorites_scope_history_and_removed_objects() {
     assert!(matches!(scope.resolve(&a), Err(Error::Missing)));
     assert!(matches!(scope.favorite(&card, true), Err(Error::Missing)));
     assert!(matches!(scope.detail(&v), Err(Error::Missing)));
+}
+
+#[test]
+fn split_rejoin_keeps_shared_placements_and_an_independent_copy() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let a = new(&mut db, "甲");
+    let b = new(&mut db, "乙");
+    let c = new(&mut db, "丙");
+    let mut d = initial(&mut db, &a);
+    let source = graph(&d, "a").to_owned();
+    place(&mut db, &b, &source);
+    let version = read(&db, &c)["canvas"]["version"].clone();
+    execute(
+        &mut db,
+        "personal",
+        &id(),
+        json!({"action":"place","object":source,
+        "view":c,"version":version,"independent":true}),
+    )
+    .unwrap();
+    let independent = read(&db, &c);
+    assert_ne!(graph(&independent, "a"), source);
+    assert!(store(&db)
+        .object_detail(&source)
+        .unwrap()
+        .get("successors")
+        .is_none());
+    let linked = read(&db, &b);
+    // Undo a cut before saving. No transient split or new history is emitted.
+    let bc = d["edges"].as_array_mut().unwrap().pop().unwrap();
+    d["edges"].as_array_mut().unwrap().push(bc);
+    let mut d = save(&mut db, &a, &d);
+    assert_eq!(graph(&d, "a"), source);
+    d["edges"] = json!([edge("ab", "a", "b")]);
+    let mut split = save(&mut db, &a, &d);
+    let left = graph(&split, "a").to_owned();
+    let right = graph(&split, "c").to_owned();
+    assert_ne!(left, right);
+    let mirrored = read(&db, &b);
+    for node in ["a", "b", "c"] {
+        assert_ne!(graph(&split, node), source);
+        assert_eq!(graph(&split, node), graph(&mirrored, node));
+        assert_eq!(card(&split, node), card(&d, node));
+        assert_eq!(get(&mirrored, node)["id"], get(&linked, node)["id"]);
+        assert_eq!(get(&mirrored, node)["x"], get(&linked, node)["x"]);
+    }
+    assert_eq!(read(&db, &c), independent);
+    split["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"bc","source":"b",
+        "target":"c","role":"structure","mergeTarget":right}));
+    let joined = save(&mut db, &a, &split);
+    let result = graph(&joined, "a");
+    assert!(![source.as_str(), left.as_str(), right.as_str()].contains(&result));
+    assert_eq!(graph(&read(&db, &b), "c"), result);
+    assert_eq!(read(&db, &c), independent);
+    assert_eq!(
+        store(&db).object_detail(&source).unwrap()["successors"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    for prior in [left, right] {
+        assert_eq!(
+            store(&db).object_detail(&prior).unwrap()["successors"][0]["id"],
+            result
+        );
+    }
 }
 
 #[test]
@@ -635,6 +738,154 @@ fn canvas_and_graph_links_can_be_changed_separately() {
     assert_eq!(get(&read(&db, &second), "d")["x"], 1500.);
     link(&mut db, json!({"object":v,"mode":"link"}));
     assert_eq!(read(&db, &second)["canvas"]["objectId"], v);
+}
+
+#[test]
+fn rejoin_is_limited_to_one_placement_and_keeps_copies_and_source() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "甲");
+    let d = initial(&mut db, &v);
+    let key = card(&d, "a");
+    let gid = graph(&d, "a");
+    place(&mut db, &v, gid);
+    place(&mut db, &v, gid);
+    let board = read(&db, &v);
+    let ids: Vec<_> = board["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["title"] == "a")
+        .map(|n| n["id"].clone())
+        .collect();
+    assert_eq!(ids.len(), 3);
+    for pos in &ids[1..] {
+        link(
+            &mut db,
+            json!({"object":key,"mode":"one","view":v,"placement":pos}),
+        );
+    }
+    let by_id = |board: &Value, i: usize| {
+        board["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == ids[i])
+            .unwrap()
+            .clone()
+    };
+    let mut board = read(&db, &v);
+    let copy = by_id(&board, 1)["identity"]["card"]["id"].clone();
+    let sibling = by_id(&board, 2)["identity"]["card"]["id"].clone();
+    assert_ne!(copy, sibling);
+    for n in board["nodes"].as_array_mut().unwrap() {
+        if n["id"] == ids[1] {
+            n["content"] = json!("只留在副本的正文");
+        }
+    }
+    save(&mut db, &v, &board);
+    let request = json!({"object":copy,"view":v,"placement":ids[1],"mode":"rejoin"});
+    let stale = preview(&mut db, &request);
+    assert_eq!(stale["base"], key);
+    assert_eq!(stale["choices"][0]["changes"], json!(["正文不同"]));
+    assert_eq!(stale["count"], 1);
+    assert_eq!(stale["choices"][1]["selected"], false);
+    for wrong in [
+        json!({"object":copy,"mode":"rejoin","view":v,"placement":ids[0]}),
+        json!({"object":copy,"mode":"rejoin","view":v,"placement":ids[1],"base":sibling}),
+        json!({"object":key,"mode":"rejoin","view":v,"placement":ids[0]}),
+    ] {
+        assert!(execute(
+            &mut db,
+            "personal",
+            &id(),
+            json!({"action":"preview","request":wrong})
+        )
+        .is_err());
+    }
+    let mut board = read(&db, &v);
+    for n in board["nodes"].as_array_mut().unwrap() {
+        if n["id"] == ids[0] {
+            n["content"] = json!("同步的新正文");
+        }
+    }
+    save(&mut db, &v, &board);
+    let rev = store(&db).get(key).unwrap().version;
+    assert!(matches!(
+        execute(
+            &mut db,
+            "personal",
+            &id(),
+            json!({"action":"link","request":request,"token":stale["token"]})
+        ),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(by_id(&read(&db, &v), 1)["content"], "只留在副本的正文");
+    assert_eq!(link(&mut db, request)["count"], 1);
+    let after = read(&db, &v);
+    assert_eq!(by_id(&after, 1)["identity"]["card"]["id"], key);
+    assert_eq!(by_id(&after, 1)["content"], "同步的新正文");
+    assert_eq!(by_id(&after, 2)["identity"]["card"]["id"], sibling);
+    assert_eq!(by_id(&after, 2)["content"], "正文 a");
+    assert_eq!(store(&db).get(key).unwrap().version, rev);
+    assert_eq!(
+        store(&db).get(copy.as_str().unwrap()).unwrap().content(),
+        "只留在副本的正文"
+    );
+    for i in 0..3 {
+        assert_eq!(by_id(&after, i)["identity"]["graph"]["id"], gid);
+    }
+    link(&mut db, json!({"mode":"all","object":key}));
+    assert!(execute(
+        &mut db,
+        "personal",
+        &id(),
+        json!({"action":"preview",
+        "request":{"object":sibling,"view":v,"placement":ids[2],"mode":"rejoin"}})
+    )
+    .is_err());
+}
+
+#[test]
+fn rejoin_graph_and_canvas_leave_the_independent_card_alone() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let v = new(&mut db, "原画布");
+    let d = initial(&mut db, &v);
+    let second = place(&mut db, &v, &v)["view"].as_str().unwrap().to_owned();
+    let other = read(&db, &second);
+    let slot = get(&other, "a")["identity"]["graph"]["placement"].clone();
+    link(
+        &mut db,
+        json!({"object":card(&d,"a"),"mode":"one","view":second,"placement":get(&other,"a")["id"]}),
+    );
+    link(
+        &mut db,
+        json!({"object":graph(&d,"a"),"mode":"one","view":second,"placement":slot}),
+    );
+    link(
+        &mut db,
+        json!({"object":v,"mode":"one","view":second,"placement":second}),
+    );
+    let other = read(&db, &second);
+    let private_card = card(&other, "a");
+    assert_ne!(private_card, card(&d, "a"));
+    assert_ne!(graph(&other, "a"), graph(&d, "a"));
+    assert_ne!(other["canvas"]["objectId"], v);
+    link(
+        &mut db,
+        json!({"object":graph(&other,"a"),"mode":"rejoin","view":second,"placement":slot}),
+    );
+    let next = read(&db, &second);
+    assert_eq!(card(&next, "a"), private_card);
+    assert_eq!(graph(&next, "a"), graph(&d, "a"));
+    assert_eq!(next["canvas"]["objectId"], other["canvas"]["objectId"]);
+    link(
+        &mut db,
+        json!({"object":other["canvas"]["objectId"],"mode":"rejoin","view":second,"placement":second}),
+    );
+    let next = read(&db, &second);
+    assert_eq!(next["canvas"]["objectId"], v);
+    assert_eq!(graph(&next, "a"), graph(&d, "a"));
+    assert_eq!(card(&next, "a"), private_card);
 }
 
 #[test]

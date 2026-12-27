@@ -2450,12 +2450,14 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const [preparingTrace,setPreparingTrace] = useState(false);
   const tracePreparingRef = useRef(false);
   useEffect(()=>{setTraceSource(null);},[detail.canvas.id,session.token,canPublishTrace,readOnly]);
-  async function prepareObjectChange() {
+  async function prepareObjectChange(previewOnly=false) {
     const canvas=detail.canvas.id,token=session.token;
     if(!canEdit||!token||guest||sharePermission||backgroundPending||isCanvasComposing()) throw Error(t("请完成当前编辑后重试。"));
     flushPendingEditors();commitPendingHistory();
     const snapshot=persistence.getSnapshot();
     if(snapshot.saving||snapshot.dirty) {
+      // A scope preview must not silently publish edits to all linked copies.
+      if(previewOnly)throw Error(t("画布仍有未保存修改，请保存成功后重试。"));
       if(!await prepareSavedCopy())throw Error(t("画布仍有未保存修改，请保存成功后重试。"));
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
     }
@@ -2733,7 +2735,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
             <CanvasStructure key={detail.canvas.id} canStar={enabled("favorites")} structure={connectedGroups.structure} collected={collectionCardIds}
               copyRelations={fileCanvas&&canvasEdges.length?container=>copyPlainText(relationDescriptions(canvasNodes,canvasEdges),container):undefined}
               editable={canEdit && !guest && !sharePermission} registered={!!detail.canvas.objectId||detail.nodes.some(n=>n.identity)}
-              prepareObjects={(!host||host.spaceObjects)&&!guest&&!sharePermission&&canEdit?prepareObjectChange:undefined}
+              placementAccess={fileCanvas?undefined:host?.placementAccess}
+              prepareObjects={!fileCanvas&&(!host||host.spaceObjects||host.placementAccess)&&!guest&&!sharePermission&&canEdit?prepareObjectChange:undefined}
               localFile={fileCanvas} libraryAccess={host?.spaceObjects} enabled={host?.enabled}
               merge={(id,target)=>{
                 if (!canEdit || guest || sharePermission) return;
@@ -2741,7 +2744,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
                 setCanvasEdges(items=>items.map(edge=>edge.id===id ? {...edge,role:"structure",mergeTarget:target} : edge));
                 markEditingActivity();setDirty(true);
               }}
-              canvasId={detail.canvas.id} objectId={detail.canvas.objectId} teamId={collectionWorkspaceId} privateView={!!collectionWorkspaceId && !guest && !sharePermission}
+              canvasId={detail.canvas.id} objectId={detail.canvas.objectId} objectLinked={detail.canvas.objectLinked} teamId={collectionWorkspaceId} privateView={!!collectionWorkspaceId && !guest && !sharePermission}
               title={canvasTitle} groupTitle={groupTitle} locate={ids => {
                 locateNode(ids);
                 canvasSurfaceRef.current?.focus({preventScroll:true});

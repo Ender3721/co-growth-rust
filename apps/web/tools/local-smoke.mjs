@@ -500,6 +500,118 @@ try{
   server=await run();
   await enter();
   await page.locator(".react-flow__node",{hasText:"第一张本地卡片"}).first().waitFor();
+  // Exercise an old link in the real object library, including its original
+  // favorite and the reverse link from each newly created graph.
+  const localApi=async(path,body,method=body?"POST":"GET")=>{
+    const res=await fetch(server.url.origin+"/api/spaces/personal/"+path,{
+      method,headers:{Authorization:"Bearer "+server.url.hash.slice(8),"Content-Type":"application/json"},
+      body:body?JSON.stringify(body):undefined
+    });
+    assert(res.ok,path+" returned "+res.status);
+    return res.json();
+  };
+  const command=body=>localApi("commands/"+crypto.randomUUID(),body);
+  const sample=await command({action:"newCanvas",title:"水循环"});
+  const fixture=()=>localApi("views/"+sample.view);
+  const nodes=["海水","蒸发","云层","降雨"].map((title,i)=>({
+    id:"water"+i,title,type:"note",content:title,x:320*i,y:90
+  }));
+  const wires=[0,1,2].map(i=>({id:"wire"+i,source:nodes[i].id,target:nodes[i+1].id,label:"",directed:true}));
+  const saveGraph=async edges=>command({action:"save",view:sample.view,version:(await fixture()).canvas.version,
+    draft:{title:"水循环",nodes,edges}});
+  await saveGraph(wires);
+  const old=(await fixture()).nodes[0].identity.graph.id;
+  await localApi("objects/"+old+"/favorite",{favorite:true},"PUT");
+  await saveGraph([wires[0],wires[2]]);
+  const results=(await localApi("objects/"+old)).successors;
+  assert.equal(results.length,2);
+  assert.equal(new Set([old,...results.map(o=>o.id)]).size,3);
+  const siblingView=await command({action:"newCanvas",title:"海洋笔记"});
+  const seaGraph=(await fixture()).nodes.find(n=>n.title==="海水").identity.graph.id;
+  const peerView=()=>localApi("views/"+siblingView.view);
+  await command({action:"place",object:seaGraph,view:siblingView.view,version:(await peerView()).canvas.version,independent:false});
+  await page.evaluate(id=>window.dispatchEvent(new CustomEvent("cg-memory-link",{
+    detail:{id,kind:"graph",teamId:"personal",library:true}
+  })),old);
+  const library=page.locator(".lc-library");
+  await library.getByRole("heading",{name:"联图去向"}).waitFor();
+  await library.locator('.lc-star[aria-pressed="true"]').waitFor();
+  assert(await library.locator(".lc-buttons .lc-primary").first().evaluate(button=>{
+    const style=getComputedStyle(button);
+    return style.color!==style.backgroundColor;
+  }),"linked placement must stay legible");
+  await shot("graph-successors");
+  await library.locator(".lc-main").filter({hasText:results[0].title}).click();
+  await library.getByRole("heading",{name:results[0].title,exact:true}).waitFor();
+  await library.locator('.lc-star[aria-pressed="false"]').waitFor();
+  await library.getByRole("button",{name:"来源 · v1",exact:true}).click();
+  await library.getByRole("heading",{name:"联图去向"}).waitFor();
+  assert.equal(await library.locator(".lc-main").count(),2);
+  await page.keyboard.press("Escape");
+  await library.waitFor({state:"hidden"});
+  console.log("PASS source favorite, two fresh graphs and old link navigation in both directions");
+  await page.evaluate(id=>window.dispatchEvent(new CustomEvent("cg-memory-link",{
+    detail:{id,kind:"canvas",teamId:"personal"}
+  })),sample.view);
+  await page.locator(".react-flow__node",{hasText:"海水"}).first().waitFor();
+  const outline=page.locator("dialog.canvas-outline");
+  const scopeDialog=page.locator("dialog.placement-sharing");
+  const sharing=async(linked=true)=>{
+    await page.locator(".canvas-outline-open").click();
+    await outline.locator("details").filter({hasText:"海水"}).first().locator("summary").click();
+    const toggle=outline.getByRole("button",{name:"同步 / 副本 · 卡片「海水」",exact:true});
+    await toggle.waitFor();
+    assert.equal(await toggle.textContent(),linked?"同步":"副本");
+    if(!linked)await shot("placement-states");
+    await toggle.click();
+  };
+  const atSea=d=>d.nodes.find(n=>n.title==="海水").identity;
+  const original=atSea(await fixture());
+  assert.equal(atSea(await peerView()).card.id,original.card.id);
+  await sharing();
+  await scopeDialog.getByRole("button",{name:"仅此处改为副本"}).waitFor();
+  await page.keyboard.press("Escape");
+  await scopeDialog.waitFor({state:"hidden"});
+  assert(await outline.isVisible());
+  assert.equal(atSea(await fixture()).card.id,original.card.id);
+  await outline.getByRole("button",{name:"同步 / 副本 · 卡片「海水」",exact:true}).click();
+  await scopeDialog.getByRole("button",{name:"仅此处改为副本"}).click();
+  await outline.waitFor({state:"hidden"});
+  const own=atSea(await fixture());
+  assert.notEqual(own.card.id,original.card.id);
+  assert.equal(own.graph.id,original.graph.id);
+  assert.equal(atSea(await peerView()).card.id,original.card.id);
+  await sharing(false);
+  await scopeDialog.getByRole("button",{name:"仅此处恢复同步"}).waitFor();
+  assert.equal(await scopeDialog.locator(".sharing-compare article").count(),2);
+  await scopeDialog.getByText("海洋笔记",{exact:true}).waitFor();
+  await shot("placement-sharing");
+  await scopeDialog.getByRole("button",{name:"仅此处恢复同步"}).click();
+  await outline.waitFor({state:"hidden"});
+  assert.equal(atSea(await fixture()).card.id,original.card.id);
+  assert.equal((await localApi("objects/"+own.card.id)).locations,0);
+  for(const layer of ["联图","画布"]){
+    const currentId=d=>layer==="联图"?atSea(d).graph.id:d.canvas.objectId;
+    const initialId=currentId(await fixture());
+    for(const copy of [true,false]){
+      await page.locator(".canvas-outline-open").click();
+      if(layer==="联图")await outline.locator("details").filter({hasText:"海水"}).first().locator("summary").click();
+      const toggle=outline.getByRole("button",{name:"同步 / 副本 · "+layer}).first();
+      assert.equal(await toggle.textContent(),copy?"同步":"副本");
+      await toggle.click();
+      await scopeDialog.getByRole("button",{name:copy?"仅此处改为副本":"仅此处恢复同步"}).click();
+      await outline.waitFor({state:"hidden"});
+      const doc=await fixture();
+      assert.equal(currentId(doc)===initialId,!copy,layer+" placement changed");
+      assert.equal(atSea(doc).card.id,original.card.id);
+      assert.equal(atSea(await peerView()).graph.id,original.graph.id);
+    }
+  }
+  const duplicated=await peerView();
+  assert(duplicated.nodes.some(n=>n.id===atSea(duplicated).graph.anchor));
+  assert.notEqual(atSea(duplicated).graph.anchor,original.graph.anchor);
+  console.log("PASS cancel, detach and rejoin just this placement for card, graph and canvas");
+
   await page.setViewportSize({width:390,height:840});
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
   await shot("mobile");

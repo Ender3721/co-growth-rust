@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.18/Co-Growth-Local-0.3.18-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.18)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.19/Co-Growth-Local-0.3.19-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.19)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -81,6 +81,10 @@ Windows 用当前系统用户的 DPAPI 保存设备登录信息，离线授权�
 同步不会把内容发给第三方模型。云端解词和知我问答需逐次确认。加锁卡片不会自动附带，主动选择或粘贴的内容在确认后才会发送。断网时先保存到本机，联网后按原版本提交。两端同时修改会保留本机冲突副本。
 
 在两幅画布上联动放入同一张卡片，换电脑登录后仍会一起更新。选择独立放入的副本会保留来源，后续编辑互不影响。
+
+打开「画布结构」，点卡片、联图或画布旁的「同步」或「副本」。想在一处单独编辑时，查看范围后点「仅此处改为副本」。要跟随原来的内容，先对比两个版本，再点「仅此处恢复同步」。同一位置的卡片内容、联图结构和画布布局可以分别选择。
+
+保存时，分开或合并的联图会生成新的联图。原链接和收藏保留在原联图上，打开详情可查看「联图去向」。移动或改名仍沿用原联图。
 
 ## 网页和本机的区别
 

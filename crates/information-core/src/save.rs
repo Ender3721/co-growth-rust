@@ -60,10 +60,12 @@ pub enum Problem {
 #[derive(Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Group {
+    /// Only a one-to-one continuation keeps the source identity.
     pub retained: Option<String>,
     pub anchor: String,
     pub nodes: Vec<String>,
     pub edges: Vec<String>,
+    /// All inputs of an explicit merge, including the layout target.
     pub merged: Vec<String>,
     /// Prior graphs contributing nodes. Their versions come from the locked snapshot.
     pub sources: Vec<String>,
@@ -142,7 +144,7 @@ pub fn plan(mut input: Save) -> Result<Plan, Problem> {
     let mut owners = vec![None; nodes.len()];
     let mut old_ids = HashSet::new();
     let mut old_nodes = HashSet::new();
-    let mut anchors = Vec::new();
+    let mut anchors = vec![None; previous.len()];
     for (i, g) in previous.iter().enumerate() {
         if g.id.is_empty() || !old_ids.insert(&g.id) || !g.nodes.contains(&g.anchor) {
             return Err(Problem::InvalidHistory);
@@ -158,7 +160,7 @@ pub fn plan(mut input: Save) -> Result<Plan, Problem> {
             }
         }
         if let Some(index) = indices.get(g.anchor.as_str()).copied().or(earliest) {
-            anchors.push((i, index));
+            anchors[i] = Some(index);
         } else {
             result.emptied.push(g.id.clone());
         }
@@ -206,7 +208,11 @@ pub fn plan(mut input: Save) -> Result<Plan, Problem> {
     }
     let mut groups = HashMap::new();
     let mut roots = Vec::new();
-    let mut origins: HashMap<usize, HashSet<usize>> = HashMap::new();
+    // Store a representative surviving member for each (result, source).
+    // Count destinations only after all edits are resolved, including a cut
+    // and a merge made before the same save.
+    let mut origins: HashMap<usize, HashMap<usize, usize>> = HashMap::new();
+    let mut destinations = vec![0usize; previous.len()];
     for (i, node) in nodes.iter().enumerate() {
         let root = sets.root(i);
         if sets.size[root] == 1 && owners[i].is_none() {
@@ -228,7 +234,14 @@ pub fn plan(mut input: Save) -> Result<Plan, Problem> {
         });
         result.graphs[group].nodes.push(node.id.clone());
         if let Some(owner) = owners[i] {
-            origins.entry(root).or_default().insert(owner);
+            origins
+                .entry(root)
+                .or_default()
+                .entry(owner)
+                .or_insert_with(|| {
+                    destinations[owner] += 1;
+                    i
+                });
         }
     }
     for (s, e) in joined {
@@ -236,41 +249,41 @@ pub fn plan(mut input: Save) -> Result<Plan, Problem> {
             .edges
             .push(e.id.clone());
     }
-    let mut heirs: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
-    for (g, anchor) in anchors {
-        heirs
-            .entry(sets.root(anchor))
-            .or_default()
-            .push((g, anchor));
-    }
     let mut requested: HashSet<_> = targets.iter().collect();
-    let mut branches = HashMap::new();
+    let mut branches = vec![0; previous.len()];
     for (root, group) in roots.into_iter().zip(&mut result.graphs) {
-        if let Some(set) = origins.remove(&root) {
-            let mut sources: Vec<_> = set.into_iter().collect();
-            sources.sort_unstable();
-            group.sources = sources.iter().map(|&i| previous[i].id.clone()).collect();
-        }
-        if let Some(candidates) = heirs.get(&root) {
-            let selected = candidates
+        let Some(members) = origins.remove(&root) else {
+            continue;
+        };
+        let mut sources: Vec<_> = members.keys().copied().collect();
+        sources.sort_unstable();
+        group.sources = sources.iter().map(|&i| previous[i].id.clone()).collect();
+        let mut origin = sources[0];
+        if sources.len() > 1 {
+            let mut selected = sources
                 .iter()
-                .find(|(i, _)| requested.contains(&previous[*i].id));
-            let &(keep, anchor) = selected.unwrap_or(&candidates[0]);
-            if group.sources.len() > 1 {
-                requested.remove(&previous[keep].id);
+                .copied()
+                .filter(|&i| requested.contains(&previous[i].id));
+            if let Some(target) = selected.next() {
+                if selected.next().is_some() {
+                    return Err(Problem::InvalidMergeTarget);
+                }
+                requested.remove(&previous[target].id);
+                origin = target;
             }
-            group.retained = Some(previous[keep].id.clone());
-            group.anchor = nodes[anchor].id.clone();
-            group.merged = candidates
-                .iter()
-                .filter(|(i, _)| *i != keep)
-                .map(|(i, _)| previous[*i].id.clone())
-                .collect();
-        } else if let Some(origin) = group.sources.first() {
-            let next = branches.entry(origin.clone()).or_insert(0);
-            *next += 1;
-            group.branch = Some(*next);
+            group.merged.clone_from(&group.sources);
+        } else if destinations[origin] > 1 {
+            branches[origin] += 1;
+            group.branch = Some(branches[origin]);
+        } else {
+            group.retained = Some(previous[origin].id.clone());
         }
+        // An anchor chooses the coordinate origin, never the identity of a
+        // split or merge. It may itself have moved into a different result.
+        let anchor = anchors[origin]
+            .filter(|&i| sets.root(i) == root)
+            .unwrap_or(members[&origin]);
+        group.anchor = nodes[anchor].id.clone();
     }
     if !requested.is_empty() {
         return Err(Problem::InvalidMergeTarget);

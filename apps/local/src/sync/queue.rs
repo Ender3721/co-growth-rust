@@ -34,6 +34,9 @@ pub fn note(db: &Connection, e: &Entry, local: &str, revision: u64, refresh: boo
     if db.changes() != 1 {
         return Err(Error::Conflict);
     }
+    if e.kind == "canvas" {
+        super::scopes::acknowledged(db, local, revision)?;
+    }
     Ok(())
 }
 pub fn revision(s: Store<'_>, kind: &str, key: &str) -> Result<u64> {
@@ -85,6 +88,8 @@ pub struct Delivery {
 pub fn dirty(db: &Connection) -> Result<Vec<(String, String)>> {
     // An anonymous library never opens this schema. Only personal account
     // views participate. Other local spaces and conflict copies are excluded.
+    // A rejoin and a subsequent edit also dirty all linked siblings. Send the
+    // switch first, before those same edits advance the previewed parent.
     let mut q = db.prepare(
         "SELECT jobs.kind,jobs.local FROM (SELECT kind,local FROM sync_writes UNION
       SELECT COALESCE(i.kind,'canvas'),v.id FROM views v
@@ -97,7 +102,9 @@ pub fn dirty(db: &Connection) -> Result<Vec<(String, String)>> {
       LEFT JOIN sync_items item ON item.kind=jobs.kind AND item.local=jobs.local
       LEFT JOIN views v ON v.space='personal' AND v.id=jobs.local
       LEFT JOIN objects o ON o.space=v.space AND o.id=v.object
-      ORDER BY retry.local IS NULL,item.remote IS NULL,o.parent IS NOT NULL,jobs.kind,jobs.local",
+      ORDER BY retry.local IS NULL,item.remote IS NULL,
+        NOT EXISTS(SELECT 1 FROM sync_scope_changes x WHERE x.view=jobs.local AND x.mode='rejoin'),
+        o.parent IS NOT NULL,jobs.kind,jobs.local",
     )?;
     let mut rows = q
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -134,7 +141,21 @@ pub fn stage(db: &Connection, kind: String, local: String) -> Result<Delivery> {
                     body["source"] = source;
                 }
             }
-            if let Some(stamp) = body["base"].as_str().map(str::to_owned) {
+            if current.is_some() {
+                let switches = super::scopes::pending(db, &local)?;
+                if !switches.is_empty() {
+                    body["scopeChanges"] = Value::Array(switches);
+                }
+            }
+            // A rejoin can replace a node before media reuse is resolved.
+            let rejoining = body["scopeChanges"]
+                .as_array()
+                .is_some_and(|xs| xs.iter().any(|op| op["mode"] == "rejoin"));
+            if let Some(stamp) = body["base"]
+                .as_str()
+                .filter(|_| !rejoining)
+                .map(str::to_owned)
+            {
                 super::media::reuse(db, &local, &stamp, &mut body)?;
             }
             if let Some(mut parts) = s.document_parts(&local, true)? {

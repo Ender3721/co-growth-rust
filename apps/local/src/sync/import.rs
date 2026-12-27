@@ -13,25 +13,58 @@ struct Placement {
     graphs: Vec<PlacedGraph>,
     #[serde(default)]
     settings: BTreeMap<String, Sharing>,
+    #[serde(default)]
+    revisions: BTreeMap<String, u64>,
 }
 #[derive(Deserialize)]
 struct Sharing {
     linked: bool,
     parent: Option<String>,
     reason: Option<String>,
+    // Absent on older servers. Never erase provenance just because a
+    // previous version of the protocol did not return it.
+    origins: Option<Vec<Reference>>,
 }
 impl Sharing {
-    fn apply(&self, db: &Connection, o: &mut Object) -> Result<()> {
+    fn apply(&self, db: &Connection, o: &mut Object) -> Result<bool> {
+        let mut changed = o.linked != self.linked;
         o.linked = self.linked;
+        if let Some(refs) = &self.origins {
+            let mut mapped = Vec::with_capacity(refs.len());
+            for source in refs {
+                if !valid(&source.id) || source.version == 0 {
+                    return Err(Error::Invalid);
+                }
+                let local = queue::local_for(db, &source.id, None)?;
+                if local == o.id {
+                    return Err(Error::Invalid);
+                }
+                mapped.push(Reference {
+                    id: local,
+                    version: source.version,
+                });
+            }
+            changed |= o.origins != mapped;
+            o.origins = mapped;
+        }
         if let Some(parent) = &self.parent {
+            if !valid(parent) {
+                return Err(Error::Invalid);
+            }
             let origin = queue::local_for(db, parent, None)?;
             if origin == o.id {
                 return Err(Error::Invalid);
             }
+            let reason = self.reason.as_deref().unwrap_or("variant");
+            changed |= o.split_from.as_ref() != Some(&origin) || o.reason != reason;
             o.split_from = Some(origin);
-            o.reason = self.reason.clone().unwrap_or_else(|| "variant".into());
+            o.reason = reason.into();
+        } else if self.origins.is_some() {
+            changed |= o.split_from.is_some() || !o.reason.is_empty();
+            o.split_from = None;
+            o.reason.clear();
         }
-        Ok(())
+        Ok(changed)
     }
 }
 #[derive(Deserialize)]
@@ -43,6 +76,31 @@ pub struct Incoming {
     placement: Option<Placement>,
     document: Option<crate::graph_document::Archive>,
 }
+/// Bind only the placements from this exact acknowledgement. An edit
+/// made since staging must remain dirty even if this is a replay.
+pub(super) fn acknowledge_copies(
+    db: &Connection,
+    sent: &queue::Delivery,
+    ack: &Entry,
+    received: &Incoming,
+) -> Result<bool> {
+    if received.entry.stamp != ack.stamp || received.entry.id != ack.id {
+        return Ok(false);
+    }
+    let (Some(object), Some(p)) = (&received.object, &received.placement) else {
+        return Ok(false);
+    };
+    let parents = p
+        .settings
+        .iter()
+        .filter_map(|(id, s)| s.parent.as_deref().map(|parent| (id.as_str(), parent)))
+        .collect();
+    super::scopes::bind_copies(db, sent, object, &p.sheet, &parents)?;
+    super::scopes::remember_all(db, &p.revisions)?;
+    let s = Store::authorized(db, "personal")?;
+    Ok(queue::revision(s, &sent.kind, &sent.local)? != sent.revision)
+}
+
 fn put(
     s: Store<'_>,
     key: &str,
@@ -64,12 +122,12 @@ fn put(
         }
         _ => return Err(Error::Conflict),
     };
-    let prior = (obj.linked, obj.split_from.clone());
-    if let Some(option) = settings {
-        option.apply(s.db, &mut obj)?;
-    }
+    let settings_changed = settings
+        .map(|option| option.apply(s.db, &mut obj))
+        .transpose()?
+        .unwrap_or(false);
     let changed = s.update(&mut obj, body, title)?;
-    if !changed && prior != (obj.linked, obj.split_from.clone()) {
+    if !changed && settings_changed {
         obj.version += 1;
         s.put(&obj)?;
     }
@@ -93,6 +151,23 @@ fn canvas(
     mut p: Placement,
     draft: Draft,
 ) -> Result<View> {
+    super::scopes::remember_all(s.db, &p.revisions)?;
+    // New manifests include a revision for every registered object. A
+    // missing settings entry there means the ordinary linked default. Old
+    // servers omit revisions, so never infer a reset from them.
+    for id in p.revisions.keys() {
+        if !p.settings.contains_key(id) {
+            p.settings.insert(
+                id.clone(),
+                Sharing {
+                    linked: true,
+                    parent: None,
+                    reason: None,
+                    origins: Some(Vec::new()),
+                },
+            );
+        }
+    }
     let canvas = queue::local_for(s.db, object, old.as_ref().map(|v| v.object.as_str()))?;
     let view = old
         .as_ref()
@@ -209,12 +284,15 @@ pub fn stored(db: &Connection, entry: Entry, data: Value) -> Result<bool> {
         }
         _ => return Err(Error::Invalid),
     };
+    let metadata = Sharing::deserialize(&data)?;
+    super::scopes::remember(db, &entry.id, entry.version)?;
     let before = match s.get(&local) {
-        Ok(obj) => {
+        Ok(mut obj) => {
             if obj.kind != kind {
                 return Err(Error::Conflict);
             }
-            if same_body(kind, &obj.body, &body) && obj.title == name {
+            let settings_changed = metadata.apply(db, &mut obj)?;
+            if same_body(kind, &obj.body, &body) && obj.title == name && !settings_changed {
                 queue::note(db, &entry, &local, obj.version, false)?;
                 return Ok(false);
             }
@@ -229,13 +307,14 @@ pub fn stored(db: &Connection, entry: Entry, data: Value) -> Result<bool> {
         Err(e) => return Err(e),
     };
     let mut obj = before.unwrap_or_else(|| Object::new(kind, name, Value::Null));
+    obj.id = local;
     if !obj.body.is_null() {
         obj.version += 1;
+    } else {
+        metadata.apply(db, &mut obj)?;
     }
-    obj.id = local;
     obj.body = body;
     obj.title = name.to_string();
-    obj.linked = data["linked"] == true;
     s.put(&obj)?;
     queue::note(db, &entry, &obj.id, obj.version, false)?;
     Ok(true)
@@ -278,11 +357,25 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
                 queue::local_for(db, object, Some(&current.object))?;
             }
             if let Some(p) = &placement {
+                super::scopes::remember_all(db, &p.revisions)?;
                 for (id, pin) in &p.sheet.pins {
                     let local = current.sheet.pins.get(id).ok_or(Error::Conflict)?;
                     queue::local_for(db, &pin.card, Some(&local.card))?;
                     if let (Some(group), Some(g)) = (&pin.group, &local.group) {
                         queue::local_for(db, &group.graph, Some(&g.graph))?;
+                    }
+                }
+                // An upgrade can fetch previously unavailable provenance with
+                // exactly the same document stamp. Keep the editor's revision.
+                for (remote, metadata) in &p.settings {
+                    if metadata.origins.is_none() || !p.revisions.contains_key(remote) {
+                        continue;
+                    }
+                    let key = queue::local_for(db, remote, None)?;
+                    let mut object = store.get(&key)?;
+                    if metadata.apply(db, &mut object)? {
+                        object.version += 1;
+                        store.put(&object)?;
                     }
                 }
             }
@@ -292,13 +385,22 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         if changed {
             // A save that raced the download has priority. Only a confirmed
             // server conflict is allowed to split it into a separate copy.
-            if !conflict || old.stamp == e.stamp {
+            let stale_scope = conflict
+                && e.kind == "canvas"
+                && old.refresh
+                && db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sync_scope_changes WHERE view=?)",
+                    [&old.local],
+                    |r| r.get::<_, bool>(0),
+                )?;
+            if !conflict || old.stamp == e.stamp && !stale_scope {
                 return Ok(Imported::Deferred);
             }
             if let ("canvas", Some(remote), Some(p)) =
                 (e.kind.as_str(), object.as_deref(), placement.as_ref())
             {
-                if store.document_matches(&old.local, document.as_ref())?
+                if !stale_scope
+                    && store.document_matches(&old.local, document.as_ref())?
                     && placements::reflected(store, &old.local, remote, &p.sheet, &draft)?
                 {
                     let version = queue::revision(store, &e.kind, &old.local)?;

@@ -304,7 +304,7 @@ pub fn update(
             nodes,
             edges,
         };
-        if retained.is_some() && o.graph == snapshot && group.merged.is_empty() {
+        if retained.is_some() && o.graph == snapshot {
             continue;
         }
         let mut sources = Keys::new();
@@ -321,11 +321,6 @@ pub fn update(
         }
         o.graph = snapshot;
         changes.revisions.push(o.clone());
-        for key in group.merged {
-            changes
-                .aliases
-                .push((history[&key].id.clone(), o.id.clone()));
-        }
         changes.groups.push(Change {
             graph: o.id,
             anchor: group.anchor,

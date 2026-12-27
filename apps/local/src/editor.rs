@@ -89,7 +89,6 @@ impl Store<'_> {
         if !content_changed
             && old.sheet == next
             && changes.source.is_empty()
-            && changes.aliases.is_empty()
             && objects[&old.object].title == title(&draft.title, "未命名画布")
         {
             return Ok(json!({"view":view,"version":version,"removed":0}));
@@ -167,9 +166,6 @@ impl Store<'_> {
         current.version += 1;
         current.sheet = next;
         self.put_view(&current)?;
-        for (from, to) in &changes.aliases {
-            self.alias(from, to)?;
-        }
         Ok(json!({"view":target,"version":current.version,"removed":removed}))
     }
     pub fn bump(&self, id: &str) -> Result<()> {

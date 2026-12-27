@@ -25,6 +25,7 @@ export type CanvasHost = {
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
+  placementAccess?:import("../space-objects").PlacementAccess;
   file?:{
     relationKind?:(id:string)=>string|undefined;exportOpen?:(open:boolean)=>void;
     viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void;

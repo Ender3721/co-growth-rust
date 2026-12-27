@@ -5,8 +5,8 @@ const revision = z.number().int().nonnegative();
 export const objectKindSchema = z.enum(["card","graph","canvas"]);
 export const objectVersionSchema = z.object({id,version:revision});
 export const canvasObjectIdentitySchema = z.object({
-  card:objectVersionSchema,
-  graph:objectVersionSchema.extend({title:z.string(),anchor:id,placement:id}).optional()
+  card:objectVersionSchema.extend({linked:z.boolean().optional()}),
+  graph:objectVersionSchema.extend({title:z.string(),anchor:id,placement:id,linked:z.boolean().optional()}).optional()
 });
 export const canvasConnectionSchema = z.object({
   role:z.enum(["structure","relation"]).optional(),
@@ -49,6 +49,7 @@ export const objectLocationSchema = z.object({
 export const spaceObjectDetailSchema = spaceObjectSchema.extend({
   positions:z.array(objectLocationSchema),parent:id.nullish().transform(value=>value??undefined),reason:z.string().optional(),
   members:z.array(z.object({id,card:id,title:z.string()})).optional(),
+  successors:z.array(objectVersionSchema.extend({title:z.string(),sourceVersion:revision})).optional(),
   content:z.string().optional()
 });
 export const favoriteRequestSchema = z.object({favorite:z.boolean()}).strict();
@@ -62,11 +63,11 @@ export type ObjectLocation = z.infer<typeof objectLocationSchema>;
 export type SpaceObjectDetail = z.infer<typeof spaceObjectDetailSchema>;
 
 export const linkRequestSchema=z.object({
-  object:id,mode:z.enum(["one","all","link"]),view:id.optional(),placement:id.optional(),
+  object:id,mode:z.enum(["one","all","link","rejoin"]),view:id.optional(),placement:id.optional(),
   base:id.optional(),include:z.array(id).max(10000).optional()
 }).strict().superRefine((r,ctx)=>{
-  if(r.mode==="one"&&(!r.view||!r.placement))ctx.addIssue({code:"custom",message:"missing_placement"});
-  if(r.mode!=="link"&&(r.base||r.include?.length))ctx.addIssue({code:"custom",message:"invalid_base"});
+  if((r.mode==="one"||r.mode==="rejoin")&&(!r.view||!r.placement))ctx.addIssue({code:"custom",message:"missing_placement"});
+  if(r.mode!=="link"&&(r.base||r.include!==undefined))ctx.addIssue({code:"custom",message:"invalid_base"});
 });
 export const linkPreviewSchema=z.object({
   token:z.string().regex(/^[0-9a-f]{64}$/),base:id,count:revision,

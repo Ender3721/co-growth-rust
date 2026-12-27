@@ -1,4 +1,4 @@
-Co-Growth 本地版 0.3.18 · Windows 10 / 11 x64
+Co-Growth 本地版 0.3.19 · Windows 10 / 11 x64
 
 1. 先保存并关闭旧版。解压后双击 Co-Growth.exe，默认打开 Tauri 独立窗口。再次双击会回到原窗口。
    在工作台关闭窗口即可退出，程序会先保存编辑中的画布。升级前请备份整个数据目录。
@@ -18,6 +18,8 @@ Co-Growth 本地版 0.3.18 · Windows 10 / 11 x64
    Click a line to inspect its description and delivered values. In Study view, click a line to cut it or a label to edit it.
    Edit an active input to rerun that structure. Details shows the full output. Select × to stop.
    The runner uses built-in Rust operations on this device. Opening a document never starts a run.
+   在「画布结构」点卡片、联图或画布旁的「同步」或「副本」，查看范围后可只切换这一处。恢复同步前可对比当前副本与来源。
+   分开或合并联图，保存后会生成新联图。在原联图的详情里查看「联图去向」。原链接和收藏继续保留。
    「画布结构 → 复制关系描述」可复制文字。点「另存为」选择副本格式和语法。给 0.3.7 和 0.3.8 用户选 .cgraph 和中文。
    Open .cgraph or .cgraphx files offline. Click a relationship name to edit its description. Choose Save as to convert a copy. Ctrl+S keeps the current format and language.
    关闭最后一份文件后回到「画布 → 本地空间」。登录前后都能打开本机文件，移除记录不会删掉文件。

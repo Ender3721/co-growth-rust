@@ -75,6 +75,7 @@ export function useSpaceFavorites(team:string|undefined,canvas:string,enabled:bo
 import {linkPreviewSchema,objectReceiptSchema,objectHistorySchema,type ObjectCommand,type LinkRequest} from "@co-growth/contracts/graph";
 
 const messages:Record<string,string>={
+  link_parent_unavailable:"来源已关闭同步或不可用。当前副本会保留。",
   link_preview_expired:"预览后内容有变化，请返回详情重新核对。",
   canvas_version_conflict:"画布已有更新，请重新打开后再操作。",
   personal_card_requires_copy:"这里含个人库卡片，请先在原画布另存为普通卡片。",

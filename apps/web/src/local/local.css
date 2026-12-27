@@ -46,7 +46,7 @@
 .lc-switch button[aria-pressed=true] { color:var(--teal); background:var(--paper); border-color:var(--line); font-weight:600; }
 .lc-panel .lc-buttons {flex-wrap:wrap; padding:6px 0 12px;}
 .lc-panel .lc-buttons button,.lc-panel .lc-members button,.lc-start,.lc-alert button {border-color:var(--line);background:var(--paper);}
-.lc-panel .lc-primary,.lc-panel .lc-primary:not(:disabled):hover {background:var(--teal);color:#fff;border-color:var(--teal);}
+.lc-panel button.lc-primary,.lc-panel .lc-primary:not(:disabled):hover {background:var(--teal);color:#fff;border-color:var(--teal);}
 .lc-panel button:disabled {opacity:.48;cursor:default;}
 .lc-heading,.lc-preview article header {justify-content:space-between;}
 .lc-heading {margin:14px 0;}

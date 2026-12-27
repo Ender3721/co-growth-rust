@@ -95,6 +95,26 @@ impl Store<'_> {
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             detail["members"] = json!(members);
+            // Only a structural result has origins without a copy parent.
+            // Resolve it in this space at read time, never by a global ID.
+            let mut query = self.db.prepare(
+                "SELECT g.id,g.title,g.revision,json_extract(src.value,'$.version')
+                 FROM current_objects g, json_each(g.snapshot,'$.origins') src
+                 WHERE g.space=?1 AND g.kind='graph' AND g.parent IS NULL
+                 AND g.archived=0 AND g.redirect IS NULL AND json_extract(src.value,'$.id')=?2
+                 ORDER BY g.created,g.title,g.id",
+            )?;
+            let successors = query
+                .query_map([self.space, &o.id], |r| {
+                    Ok(
+                        json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
+                        "version":r.get::<_,u64>(2)?,"sourceVersion":r.get::<_,u64>(3)?}),
+                    )
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            if !successors.is_empty() {
+                detail["successors"] = json!(successors);
+            }
         } else if o.kind == "card" {
             detail["content"] = json!(o.content());
         }

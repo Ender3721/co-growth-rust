@@ -92,23 +92,6 @@ impl<'a> Store<'a> {
         self.put(obj)?;
         Ok(true)
     }
-    pub fn alias(&self, from: &str, to: &str) -> Result<()> {
-        let a = self.get(from)?;
-        let b = self.get(to)?;
-        if from == to || a.kind != "graph" || b.kind != "graph" {
-            return Err(Error::Invalid);
-        }
-        self.db.execute(
-            "UPDATE objects SET redirect=?3 WHERE space=?1 AND (id=?2 OR redirect=?2)",
-            [self.space, from, to],
-        )?;
-        self.db.execute("INSERT OR IGNORE INTO favorites(space,id) SELECT space,?3 FROM favorites WHERE space=?1 AND id=?2",[self.space,from,to])?;
-        self.db.execute(
-            "DELETE FROM favorites WHERE space=?1 AND id=?2",
-            [self.space, from],
-        )?;
-        Ok(())
-    }
     pub fn favorite(&self, id: &str, add: bool) -> Result<Value> {
         let o = self.resolve(id)?;
         self.db.execute(

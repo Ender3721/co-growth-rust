@@ -11,6 +11,7 @@ mod placements;
 pub(crate) mod privacy;
 mod progress;
 pub(crate) mod projects;
+pub(crate) mod scopes;
 pub(crate) use progress::{read as progress_snapshot, Progress};
 use progress::{Stage, Transfer};
 mod queue;
@@ -112,7 +113,19 @@ impl Summary {
     }
 }
 pub fn initialize(db: &Connection) -> Result<()> {
-    db.execute_batch(include_str!("schema.sql"))?;
+    let upgrade:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_items')
+        AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_object_versions')", [], |r|r.get(0))?;
+    let migration = db.unchecked_transaction()?;
+    migration.execute_batch(include_str!("schema.sql"))?;
+    if upgrade {
+        // Fetch metadata only for projects containing copies or their sources.
+        // Existing drafts and their acknowledgement counters stay untouched.
+        migration.execute("UPDATE sync_items SET refresh=1 WHERE (kind='stored' OR kind='canvas' AND EXISTS(
+            SELECT 1 FROM refs r JOIN objects o ON o.space=r.space AND o.id=r.object
+            WHERE r.space='personal' AND r.view=sync_items.local AND
+            (o.parent IS NOT NULL OR EXISTS(SELECT 1 FROM objects b WHERE b.space=o.space AND b.parent=o.id))))",[])?;
+    }
+    migration.commit()?;
     Ok(())
 }
 
@@ -221,8 +234,13 @@ async fn transfer(
             Ok(data) => {
                 let ack: Entry = serde_json::from_value(data)?;
                 let key = delivery.local.clone();
+                let revision = delivery.revision;
                 let shared = ack.kind == "canvas"
-                    && local(a, move |db| placements::shared(db, &key)).await?;
+                    && local(a, move |db| {
+                        Ok(placements::shared(db, &key)?
+                            || scopes::needs_assignment(db, &key, revision)?)
+                    })
+                    .await?;
                 let assignments = if shared {
                     // Keep the receipt replayable if the network drops before
                     // the object assignment response reaches this computer.
@@ -243,6 +261,22 @@ async fn transfer(
                     None
                 };
                 local(a, move |db| {
+                    if let Some(ref incoming) = assignments {
+                        if scopes::needs_assignment(db, &delivery.local, delivery.revision)?
+                            && import::acknowledge_copies(db, &delivery, &ack, incoming)?
+                        {
+                            // Record the assigned ids and receipt. A newer local
+                            // choice will be sent using its own operation id.
+                            queue::complete(db, &delivery, &ack)?;
+                            return queue::note(
+                                db,
+                                &ack,
+                                &delivery.local,
+                                delivery.revision,
+                                false,
+                            );
+                        }
+                    }
                     queue::complete(db, &delivery, &ack)?;
                     if let Some(incoming) = assignments {
                         if matches!(
@@ -280,7 +314,17 @@ async fn transfer(
                 }
                 // A definitive rejection is safe to restage after another edit.
                 // The local revision remains dirty until success or a preserved fork.
+                let stale_scope =
+                    matches!(e, Error::Conflict) && delivery.body.get("scopeChanges").is_some();
                 local(a, move |db| {
+                    if stale_scope {
+                        // A parent edit can reject the rejoin without changing
+                        // this view's own stamp. Pull it for conflict handling.
+                        db.execute(
+                            "UPDATE sync_items SET refresh=1 WHERE kind='canvas' AND local=?",
+                            [&delivery.local],
+                        )?;
+                    }
                     queue::clear(db, &delivery.kind, &delivery.local)
                 })
                 .await?;

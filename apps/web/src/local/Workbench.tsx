@@ -420,6 +420,18 @@ export function Workbench({account}:{account:AccountControls}){
   const host:CanvasHost={
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={enabled("ai.local")} guide={enabled("guide.tasks")} tasks={()=>showGuide(v=>v+1)}/>,
     enabled,explanation,explain:explanation==="available"?explain:undefined,
+    placementAccess:canRead&&enabled("linking")?{
+      object:repo.object,preview:repo.preview,
+      commit:async(cmd,view,node)=>{
+        if(busy||live.current?.canvas.id!==view)throw Error(t("画布或账号已切换。"));
+        const origin=serial.current;
+        wait(true);
+        try {
+          await repo.send(cmd);
+          if(serial.current===origin)await load(space,view,node);
+        } finally { wait(false); }
+      }
+    }:undefined,
     register,compact:true,favorites:favorites.ids,collect:(kind,nodeId)=>void perform(async()=>{
       const target=live.current?.nodes.find(n=>n.id===nodeId)?.identity?.[kind];
       if(!target)throw Error("请先保存这个对象。");

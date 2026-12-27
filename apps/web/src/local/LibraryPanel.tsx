@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react";
 import {ArrowLeft,ArrowUpRight,ChevronLeft,ChevronRight,Clock3,Copy,Link2,MapPin,Plus,Star,Unlink} from "lucide-react";
+import {t} from "../i18n";
 import {CopyReference} from "../features/object-relations";
 import {setObjectFavorite} from "../features/space-objects";
 import type {SpaceObject} from "@co-growth/contracts/graph";
@@ -57,6 +58,14 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
       <div className="lc-detail-title"><h3>{item.title}</h3>{favoriteButton(item)}<CopyReference compact
         owner={{kind:item.kind,id:item.id,teamId:space,library:true}} title={item.title}/></div>
       <p className="lc-muted">{names[item.kind]} · v{item.version} · {spaceName}</p>
+      {!!item.successors?.length&&<>
+        <h4>{t("联图去向")}</h4>
+        {item.successors.map(next=><div className="lc-row" key={next.id}>
+          <button className="lc-main" onClick={()=>select(next.id)}>
+            <span>{next.title}<small>{t("由 v{0} 生成",next.sourceVersion)}</small></span><ChevronRight size={15}/>
+          </button>
+        </div>)}
+      </>}
       {item.content&&<p className="lc-copy">{item.content}</p>}
       {item.members&&<div className="lc-members">{item.members.map(m=><button key={m.id} onClick={()=>select(m.card)}>{m.title}</button>)}</div>}
       <div className="lc-buttons">
@@ -76,7 +85,7 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
         <button className="lc-main" onClick={()=>locate(p.canvasId,p.nodeIds[0])}><MapPin size={15}/><span>{p.title} · 位置 {i+1}</span><ArrowUpRight size={14}/></button>
         {linking&&<button disabled={busy} onClick={()=>preview({mode:"one",object:item.id,view:p.canvasId,placement:p.placement})}>仅此处独立</button>}
       </div>)}
-      {!item.locations&&<p>当前没有放置位置。取消收藏不会删除内容。</p>}
+      {!item.locations&&!item.successors?.length&&<p>当前没有放置位置。取消收藏不会删除内容。</p>}
       {(versions||item.origins.length>0)&&<h4>{versions?"来源与历史":"来源"}</h4>}
       <div className="lc-buttons">{item.origins.map(o=><button key={o.id} onClick={()=>select(o.id)}>来源 · v{o.version}</button>)}
         {versions&&<button onClick={()=>history?showHistory(undefined):void repo.history(item.id).then(showHistory).catch(e=>setError(failure(e)))}><Clock3 size={14}/>版本记录</button>}

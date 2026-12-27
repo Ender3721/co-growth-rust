@@ -16,16 +16,29 @@ assert.deepEqual(base.standalone,["f","g"]);
 assert.equal(base.graphs[0].anchor,"b");
 const split=save([de]);
 assert.deepEqual(split.graphs.map(g=>[g.retained,g.anchor,g.branch]),[
-  [null,"a",1],["A","b",null],[null,"c",2],["B","d",null]]);
+  [null,"a",1],[null,"b",2],[null,"c",3],["B","d",null]]);
 const missing=save([],{nodes:[node("c",1),node("a",1)]});
 assert.equal(missing.graphs[0].anchor,"a");
 assert.deepEqual(missing.emptied,["B"]);
 const merged=save([ab,link("b","d","structure"),de],{targets:["B"]});
-assert.equal(merged.graphs[0].retained,"B");
-assert.deepEqual(merged.graphs[0].merged,["A"]);
+assert.equal(merged.graphs[0].retained,null);
+assert.equal(merged.graphs[0].anchor,"d");
+assert.deepEqual(merged.graphs[0].merged,["A","B"]);
+assert.deepEqual(merged.graphs[0].sources,["A","B"]);
+assert.equal(merged.graphs[1].retained,null);
 assert.deepEqual(merged.graphs[1].sources,["A"]);
 assert.equal(merged.graphs[1].branch,1);
-assert.equal(save([ab,bc,de,link("a","e","structure")]).graphs[0].retained,"A");
+const combined=save([ab,bc,de,link("a","e","structure")]).graphs[0];
+assert.equal(combined.retained,null);
+assert.deepEqual(combined.merged,["A","B"]);
+// The merge target can be a fragment that no longer contains its original anchor.
+const mixed=save([ab,de,link("c","d","structure")],{targets:["A"]});
+assert.deepEqual(mixed.graphs.map(g=>[g.retained,g.anchor,g.sources]),[
+  [null,"b",["A"]],[null,"c",["A","B"]]]);
+// Removing the anchor without partitioning the remaining nodes preserves identity.
+const cropped=save([link("a","c"),de],{nodes:nodes.filter(n=>n.id!=="b")});
+assert.equal(cropped.graphs[0].retained,"A");
+assert.equal(cropped.graphs[0].anchor,"a");
 assert.throws(()=>save([ab,bc,de],{targets:["B"]}),/invalid_merge_target/);
 assert.throws(()=>save([ab,bc,de,link("a","e","structure")],{targets:["A","B"]}),/invalid_merge_target/);
 assert.deepEqual(save([ab,bc,de,link("a","f"),link("f","g"),link("g","d")]).graphs.map(g=>g.retained),["A","B"]);
@@ -48,9 +61,11 @@ assert.deepEqual(unchanged.snapshots,next.snapshots);
 assert.equal(unchanged.changes.size,0);
 const one=projectCanvas(prior,{nodes:vertices,edges:edges.slice(1)},3,allocate);
 const branch=one.positions.get("b");
-assert.equal(one.graphs.get(branch.graph).title,"标题 a · 分支 1");
+assert.equal(one.graphs.get(branch.graph).title,"标题 a · 分支 2");
 assert.equal(one.positions.get("b").card,next.positions.get("b").card);
-assert.equal(one.positions.get("a").graph,next.positions.get("a").graph);
+assert.notEqual(one.positions.get("a").graph,next.positions.get("a").graph);
+assert.notEqual(branch.graph,next.positions.get("a").graph);
+assert.notEqual(one.positions.get("a").graph,branch.graph);
 assert.equal(one.positions.get("d").graph,next.positions.get("d").graph);
 assert.equal(one.snapshots.get(branch.graph).edges[0].label,"意义");
 assert.deepEqual(one.snapshots.get(branch.graph).edges[0],{id:"bc",source:"b",target:"c",directed:true,label:"意义"});

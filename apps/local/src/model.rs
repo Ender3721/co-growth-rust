@@ -242,6 +242,17 @@ pub fn render(view: &View, objects: &Index<Object>) -> Result<Value> {
     let obj = objects.get(&view.object).ok_or(Error::Missing)?;
     let mut nodes = vec![];
     let mut edges = vec![];
+    // A graph member ID is stable across views. The UI must locate the
+    // anchor by its node ID in this specific placement of the graph.
+    let mut anchors = Index::new();
+    for (node, p) in &view.sheet.pins {
+        if let Some(g) = &p.group {
+            let graph = objects.get(&g.graph).ok_or(Error::Missing)?;
+            if graph.body["anchor"] == g.member {
+                anchors.insert(g.placement.clone(), node);
+            }
+        }
+    }
     for (node, p) in &view.sheet.pins {
         let card = objects.get(&p.card).ok_or(Error::Missing)?;
         let mut row = card.body.clone();
@@ -251,11 +262,12 @@ pub fn render(view: &View, objects: &Index<Object>) -> Result<Value> {
         row["id"] = json!(node);
         row["x"] = json!(p.x);
         row["y"] = json!(p.y);
-        row["identity"] = json!({"card":card.reference()});
+        row["identity"] =
+            json!({"card":{"id":card.id,"version":card.version,"linked":card.linked}});
         if let Some(g) = &p.group {
             let graph = objects.get(&g.graph).ok_or(Error::Missing)?;
             row["identity"]["graph"] = json!({"id":graph.id,"version":graph.version,"title":graph.title,
-                "anchor":graph.body["anchor"],"placement":g.placement});
+                "linked":graph.linked,"anchor":anchors.get(&g.placement).ok_or(Error::Invalid)?,"placement":g.placement});
         }
         nodes.push(row);
     }
@@ -271,7 +283,7 @@ pub fn render(view: &View, objects: &Index<Object>) -> Result<Value> {
         edges.push(row);
     }
     Ok(
-        json!({"canvas":{"id":view.id,"objectId":obj.id,"title":obj.title,
+        json!({"canvas":{"id":view.id,"objectId":obj.id,"objectLinked":obj.linked,"title":obj.title,
         "version":view.version,"canvas_type":"knowledge_discovery","display_category":"general","kernel_type":"unified"},
         "nodes":nodes,"edges":edges}),
     )

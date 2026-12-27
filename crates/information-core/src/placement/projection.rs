@@ -19,7 +19,6 @@ pub struct Changes {
     #[serde(default)]
     pub revisions: Vec<Revision>,
     pub groups: Vec<Change>,
-    pub aliases: Vec<(Id, Id)>,
 }
 type Address = (Id, Id);
 

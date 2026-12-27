@@ -15,10 +15,12 @@ export type StructuralSave = {
   targets?:readonly string[];
 };
 export type GraphGroup = {
+  /** A one-to-one continuation only. Split and merge results start fresh. */
   retained:string|null;
   anchor:string;
   nodes:string[];
   edges:string[];
+  /** Input placements, never redirections. */
   merged:string[];
   sources:string[];
   branch:number|null;

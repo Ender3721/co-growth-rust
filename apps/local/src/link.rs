@@ -28,7 +28,26 @@ impl Store<'_> {
         let mut original = self.get(&req.object)?;
         let mut rows = vec![original.clone()];
         let linking = req.mode == "link";
-        if linking {
+        let rejoin = req.mode == "rejoin";
+        let single = req.mode == "one" || rejoin;
+        if single && (req.view.is_empty() || req.placement.is_empty()) {
+            return Err(Error::Invalid);
+        }
+        if !linking && (!req.base.is_empty() || !req.include.is_empty()) {
+            return Err(Error::Invalid);
+        }
+        if rejoin {
+            let id = original.split_from.as_ref().ok_or(Error::Invalid)?;
+            let parent = self.get(id)?;
+            if original.linked
+                || !parent.linked
+                || parent.kind != original.kind
+                || parent.id == original.id
+            {
+                return Err(Error::Rule("来源已关闭同步或不可用。当前副本会保留。"));
+            }
+            rows.push(parent);
+        } else if linking {
             let mut list=self.db.prepare("SELECT snapshot FROM current_objects WHERE space=?1 AND parent=?2 AND archived=0
                 AND redirect IS NULL AND reason IN ('closed','variant','one','history') ORDER BY created,id")?;
             let mut variants = list.query([self.space, &original.id])?;
@@ -38,7 +57,9 @@ impl Store<'_> {
         } else if req.mode != "one" && req.mode != "all" {
             return Err(Error::Invalid);
         }
-        let base = if req.base.is_empty() {
+        let base = if rejoin {
+            rows[1].clone()
+        } else if req.base.is_empty() {
             original.clone()
         } else {
             rows.iter()
@@ -50,10 +71,10 @@ impl Store<'_> {
         let mut work = vec![];
         let mut count = 0;
         for o in &rows {
-            let selected =
-                o.id == original.id || o.reason == "closed" || req.include.contains(&o.id);
+            let selected = o.id == original.id
+                || (linking && (o.reason == "closed" || req.include.contains(&o.id)));
             let mut positions = self.positions(&o.id)?;
-            if req.mode == "one" {
+            if single && selected {
                 positions.retain(|p| p["canvasId"] == req.view && p["placement"] == req.placement);
             }
             let summary = match o.kind.as_str() {
@@ -73,7 +94,36 @@ impl Store<'_> {
                 _ => o.content().chars().take(600).collect(),
             };
             let mut delta = vec![];
-            if o.kind == "graph" {
+            if o.title != base.title {
+                delta.push("标题不同".into());
+            }
+            if o.kind == "card" && !same_body("card", &o.body, &base.body) {
+                for (key, label) in [
+                    ("content", "正文不同"),
+                    ("comment", "批注不同"),
+                    ("media", "附件不同"),
+                ] {
+                    if o.body[key] != base.body[key] {
+                        delta.push(label.into());
+                    }
+                }
+                if ["sourceTerm", "subtitle", "type"]
+                    .iter()
+                    .any(|key| o.body[*key] != base.body[*key])
+                {
+                    delta.push("来源或类型不同".into());
+                }
+            } else if o.kind == "canvas" {
+                for (key, label) in [
+                    ("pins", "放置或位置不同"),
+                    ("edges", "连线不同"),
+                    ("drawings", "图形不同"),
+                ] {
+                    if o.body[key] != base.body[key] {
+                        delta.push(label.into());
+                    }
+                }
+            } else if o.kind == "graph" {
                 let a = o.graph()?;
                 let b = base.graph()?;
                 for (id, member) in &a.nodes {
@@ -97,10 +147,10 @@ impl Store<'_> {
                 work.push((o.clone(), positions.clone()));
             }
             choices.push(json!({"id":o.id,"version":o.version,"title":o.title,"reason":o.reason,
-                "positions":positions,"selected":selected,"different":o.body!=base.body||o.title!=base.title,
+                "positions":positions,"selected":selected,"different":!same_body(&o.kind,&o.body,&base.body)||o.title!=base.title,
                 "summary":summary,"changes":delta}));
         }
-        if req.mode == "one" && count != 1 {
+        if single && count != 1 {
             return Err(Error::Missing);
         }
         let token = digest(&json!([self.space, req, choices]));
@@ -133,7 +183,9 @@ impl Store<'_> {
                     changed.insert(vid.to_owned(), self.view(vid)?);
                 }
                 let v = changed.get_mut(vid).ok_or(Error::Invalid)?;
-                let target = if linking {
+                let target = if rejoin {
+                    base.clone()
+                } else if linking {
                     original.clone()
                 } else {
                     let mut fork = o.fork(if req.mode == "one" { "one" } else { "closed" });
@@ -144,6 +196,9 @@ impl Store<'_> {
                     copies.push(json!({"view":vid,"placement":placement,"id":fork.id}));
                     fork
                 };
+                if single {
+                    crate::sync::scopes::record(*self, v, placement, &at, &req.mode, &o, &target)?;
+                }
                 match o.kind.as_str() {
                     "card" => {
                         let p = v.sheet.pins.get_mut(placement).ok_or(Error::Missing)?;
@@ -176,7 +231,7 @@ impl Store<'_> {
                         if v.object != o.id {
                             return Err(Error::Conflict);
                         }
-                        if linking {
+                        if linking || rejoin {
                             let mut next =
                                 projection::organization(&o.sheet()?, &target.sheet()?, &v.sheet);
                             self.assign_defaults(&mut next, &v.sheet)?;

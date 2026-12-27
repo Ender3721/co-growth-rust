@@ -25,7 +25,6 @@ export type PlacementChanges = {
   source:Record<string,string>;
   groups:{graph:string;anchor:string;nodes:string[];edges:string[];sources:string[]}[];
   revisions:GraphRevision[];
-  aliases:[string,string][];
 };
 
 function operation<T>(seed:string,operation:object):T {

@@ -47,3 +47,15 @@ CREATE TABLE IF NOT EXISTS sync_card_locations(
 -- Opening an older standalone project must not scan all saved operations.
 CREATE INDEX IF NOT EXISTS sync_creation_receipt ON receipts(space,json_extract(result,'$.object'))
  WHERE json_extract(result,'$.version')=1 AND json_extract(result,'$.view') IS NULL;
+-- The object version on the service is independent of its local revisions.
+CREATE TABLE IF NOT EXISTS sync_object_versions(
+ remote TEXT PRIMARY KEY, version INTEGER NOT NULL
+);
+-- Only confirmed local placement changes. A failed write keeps them until
+-- the exact revision has been acknowledged or a conflict copy is preserved.
+CREATE TABLE IF NOT EXISTS sync_scope_changes(
+ view TEXT NOT NULL, revision INTEGER NOT NULL, layer TEXT NOT NULL,
+ slot TEXT NOT NULL, node TEXT, mode TEXT NOT NULL,
+ previous TEXT NOT NULL, target TEXT NOT NULL, parent_version INTEGER,
+ PRIMARY KEY(view,revision)
+);
