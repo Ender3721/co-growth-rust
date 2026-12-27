@@ -95,19 +95,33 @@ fn write(path: &Path, data: &[u8], expected: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+fn english(headers: &HeaderMap) -> bool {
+    // The editor supplies its UI language independently of the file syntax.
+    headers
+        .get("accept-language")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(['-', ',', ';']).next())
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("en"))
+}
+
 #[cfg(windows)]
-fn dialog(save: bool) -> Result<Option<PathBuf>> {
+fn dialog(save: bool, en: bool) -> Result<Option<PathBuf>> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::*;
     let mut name = vec![0u16; 32768];
-    let filter = "Co-Growth 图文档 (*.cgraph)\0*.cgraph\0\0"
-        .encode_utf16()
-        .collect::<Vec<_>>();
-    let ext = "cgraph\0".encode_utf16().collect::<Vec<_>>();
-    let title = if save {
-        "图文档另存为\0"
+    let filter = if en {
+        "Co-Growth graph document (*.cgraph)\0*.cgraph\0\0"
     } else {
-        "打开图文档\0"
+        "Co-Growth 图文档 (*.cgraph)\0*.cgraph\0\0"
+    }
+    .encode_utf16()
+    .collect::<Vec<_>>();
+    let ext = "cgraph\0".encode_utf16().collect::<Vec<_>>();
+    let title = match (save, en) {
+        (true, true) => "Save graph document as\0",
+        (false, true) => "Open graph document\0",
+        (true, false) => "图文档另存为\0",
+        (false, false) => "打开图文档\0",
     }
     .encode_utf16()
     .collect::<Vec<_>>();
@@ -152,7 +166,7 @@ fn dialog(save: bool) -> Result<Option<PathBuf>> {
     ))))
 }
 #[cfg(not(windows))]
-fn dialog(_: bool) -> Result<Option<PathBuf>> {
+fn dialog(_: bool, _: bool) -> Result<Option<PathBuf>> {
     Err(failure("请使用浏览器的文件选择器。"))
 }
 
@@ -257,12 +271,13 @@ async fn open(
     Extension(a): Extension<Active>,
     Extension(d): Extension<Documents>,
     Param(mode): Param<String>,
+    headers: HeaderMap,
 ) -> Result<Json<Value>> {
     let file = match mode.as_str() {
         "pending" => d.pending(),
         "pick" => {
             enabled(&a).await?;
-            worker(|| dialog(false)).await?
+            worker(move || dialog(false, english(&headers))).await?
         }
         _ => return Err(failure("无效的打开操作。")),
     };
@@ -297,7 +312,7 @@ async fn save(
     worker(move || {
         let _guard = d.writing.lock().unwrap();
         let (file, expected) = if token == "copy" {
-            let Some(file) = dialog(true)? else {
+            let Some(file) = dialog(true, english(&headers))? else {
                 return Ok(Json(Value::Null));
             };
             local(&file)?;

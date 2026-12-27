@@ -1,15 +1,16 @@
 import {session} from "../../api";
+import {getUiLanguage,t} from "../../i18n";
 import {MAX_BYTES} from "./archive";
 import {readDocument} from "./document";
 
 export type FileRef={id:string;name:string;revision:string};
 async function request(path:string,init:RequestInit={}){
   const token=session.token;
-  const res=await fetch("/api/session/cgraph/"+path,{...init,headers:{Authorization:"Bearer "+token,...init.headers}});
-  if(session.token!==token)throw Error("本机会话已切换，请重新打开文件。");
+  const res=await fetch("/api/session/cgraph/"+path,{...init,headers:{Authorization:"Bearer "+token,"Accept-Language":getUiLanguage(),...init.headers}});
+  if(session.token!==token)throw Error(t("本机会话已切换，请重新打开文件。"));
   if(!res.ok){
     const info=await res.json().catch(()=>null);
-    throw Error(info?.error||"无法处理图文档，请检查文件和访问权限。");
+    throw Error(t(info?.error||"无法处理图文档，请检查文件和访问权限。"));
   }
   return res;
 }
@@ -19,7 +20,7 @@ export async function selectFile(mode:"pick"|"pending"):Promise<FileRef|null>{
 export async function loadFile(ref:FileRef){
   const res=await request("files/"+ref.id);
   const revision=res.headers.get("x-cgraph-revision");
-  if(!revision)throw Error("未取得图文档版本。");
+  if(!revision)throw Error(t("未取得图文档版本。"));
   const doc=await readDocument(new Uint8Array(await res.arrayBuffer()));
   return {ref:{...ref,revision},doc};
 }
@@ -32,7 +33,7 @@ export async function closeFile(ref:FileRef){
   await request("files/"+ref.id,{method:"DELETE"}).catch(()=>{});
 }
 export async function readCopy(file:File){
-  if(!/\.cgraph$/i.test(file.name))throw Error("请选择 .cgraph 图文档。");
-  if(file.size>MAX_BYTES)throw Error("图文档不能超过 32 MB。");
+  if(!/\.cgraph$/i.test(file.name))throw Error(t("请选择 .cgraph 图文档。"));
+  if(file.size>MAX_BYTES)throw Error(t("图文档不能超过 32 MB。"));
   return readDocument(new Uint8Array(await file.arrayBuffer()));
 }

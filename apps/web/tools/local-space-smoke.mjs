@@ -221,3 +221,9 @@ async function check(signedIn){
   finally{await page.close();if(proc.exitCode===null){const end=once(proc,"exit");proc.kill();await end;}}
 }
 try{await check(false);await check(true);}finally{model.close();await browser.close();}
+
+// Exercise the same executable in both interface languages and file syntaxes.
+if(process.env.CG_DESKTOP_CLIENT){
+  process.env.CG_PORTABLE_LANGUAGE="1";
+  try{await import("./cgraph-language-smoke.mjs");}finally{delete process.env.CG_PORTABLE_LANGUAGE;}
+}

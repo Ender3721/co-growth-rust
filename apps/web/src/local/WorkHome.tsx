@@ -1,4 +1,5 @@
 import {LOCAL_FILES} from "./cgraph/space";
+import {t,useUiLanguage} from "../i18n";
 import {useEffect,useState,type ReactNode} from "react";
 import {Footprints,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
 import type {ObjectKind,SpaceObject} from "@co-growth/contracts/graph";
@@ -111,6 +112,7 @@ function Overview({current,catalog,createCanvas,page,selectView,enabled,build,bu
 }
 
 export function WorkHome(props:Props){
+  useUiLanguage();
   const {wide,collapsed,width,resize,collapse,page,panel,filter,catalog,space,enabled,selectSpace,busy,children,connection}=props;
   const account=connection.device?.name;
   const [mobile,menu]=useState(false);
@@ -163,17 +165,17 @@ export function WorkHome(props:Props){
     <main className="main-area lc-desktop">
       <header className="topbar">
         <button className="icon-button menu-button" aria-label="打开导航" onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
-        {props.localPage?<div className="library-search"><label className="global-search"><Search size={17}/><input type="search" aria-label="搜索本地空间" placeholder="搜索本地文件或画布" value={props.localQuery} onChange={e=>props.searchLocal(e.target.value)}/></label></div>:<LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>}
+        {props.localPage?<div className="library-search"><label className="global-search"><Search size={17}/><input type="search" aria-label={t("搜索本地空间")} placeholder={t("搜索本地文件或画布")} value={props.localQuery} onChange={e=>props.searchLocal(e.target.value)}/></label></div>:<LibrarySearch key={space} repo={props.repo} catalog={catalog} page={page} canRead={canRead} canEdit={canEdit} selectView={props.selectView}/>}
         {connection.device?<NetworkMode account={connection} settings={()=>page("settings")}/>:
           <button className="lc-device" title="账号设置" onClick={()=>page("settings")}><span>本地版</span></button>}
       </header>
       {props.transfer&&<div className="lc-background-transfer">{props.transfer}</div>}
       <div className="content-stage">
-        {!onlinePanel(panel)&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label="当前内容空间">
-          <UsersRound size={18}/><select data-personal={space==="personal"} aria-label="切换工作空间" value={props.localPage?LOCAL_FILES:space} disabled={busy}
+        {!onlinePanel(panel)&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label={t("当前内容空间")}>
+          <UsersRound size={18}/><select data-personal={space==="personal"} aria-label={t("切换工作空间")} value={props.localPage?LOCAL_FILES:space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
             {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?(account?account+"的个人空间":"个人空间")+" · 个人":s.title+" · 本机"}</option>)}
-            {enabled("file.cgraph")&&<option value={LOCAL_FILES}>本地空间 · 本地</option>}
+            {enabled("file.cgraph")&&<option value={LOCAL_FILES}>{t("本地空间 · 本地")}</option>}
           </select>
         </section>}
         {!panel&&<Overview {...props} key={space}/> }

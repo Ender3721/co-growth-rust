@@ -4,7 +4,11 @@
 
 ## 编辑设备上的图文档
 
-「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph。只读写 CGraph/5-draft.1 压缩文档（最大 32 MB）。用 Ctrl+S 保存，Ctrl+Shift+S 另存为。原件在别处改过时请另存为。
+「打开图文档」或将文件拖到 Co-Growth.exe 即可离线编辑 .cgraph。支持英文 draft.2 和中文 draft.1 压缩文档（最大 32 MB）。新建文件默认跟随界面语言。普通保存沿用文件原语法。给 0.3.7 或 0.3.8 用户分享时，在「语言设置」中为副本选中文并另存。
+
+[English format guide](docs/CGraph.md) · [中文格式说明](docs/CGraph.zh-CN.md) · [English example](examples/rain-garden.en.cgraph) · [中文示例](examples/rain-garden.zh-CN.cgraph)
+
+用 Ctrl+S 保存，Ctrl+Shift+S 另存为。原件在别处改过时请另存为。
 
 图文档里的普通卡片不显示「笔记」标签。点「简洁」隐藏操作栏，再点一次恢复。双击正文编辑，小卡片也可以拖动边框调整大小。
 
@@ -30,7 +34,7 @@
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.8/Co-Growth-Local-0.3.8-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.8)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.9/Co-Growth-Local-0.3.9-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.9)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 

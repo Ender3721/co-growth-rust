@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
 import {KnowledgeCanvas} from "../KnowledgeCanvas";
+import {t,useUiLanguage,useUiLanguagePreference} from "../i18n";
 import {session} from "../api";
 import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
 import type {CanvasAccess,CanvasHost} from "../features/canvas-workspace";
@@ -75,6 +76,7 @@ function loadLayout():Layout {
   return {...defaultLayout,size:value==="large"?"large":"normal"};
 }
 export function Workbench({account}:{account:AccountControls}){
+  const language=useUiLanguage(),languagePreference=useUiLanguagePreference();
   const files=useGraphFiles();
   const profile=account.device?.personal?"."+account.device.account:"";
   const screenKey="cg.local.screen"+profile;
@@ -177,7 +179,7 @@ export function Workbench({account}:{account:AccountControls}){
     }else showLocal(false);
     if(!returning&&open&&config.enabled.includes("object.operations")){filterBy(targetObject?.kind??"card");choose(targetObject?.id??open);setPanel("library");}
     else if(!returning&&!found&&!account.device?.personal&&config.enabled.includes("canvas.workspace")){filterBy("canvas");setPanel("library");}
-    document.title=(returning?"本地空间":next?.canvas.title||"本地工作台")+" · Co-Growth";
+    document.title=(returning?t("本地空间"):next?.canvas.title||"本地工作台")+" · Co-Growth";
   },[profile]);
   function handle(e:unknown){
     if((e as {status?:number})?.status===403){lock(true);session.clear();}
@@ -241,9 +243,11 @@ export function Workbench({account}:{account:AccountControls}){
       throw e;
     }
   },[repo]);
+  const projectPage=!editor&&panel==="library";
+  const localPage=projectPage&&projectKind==="canvas"&&local&&enabled("file.cgraph");
   useEffect(()=>{
-    document.title=(build?"构建空间":panel==="library"&&!editor?projectNames[projectKind]:panel?labels[panel]:editor?current?.title||"画布":"首页")+" · Co-Growth";
-  },[build,panel,editor,current?.title,projectKind]);
+    document.title=(build?"构建空间":localPage?t("本地空间"):projectPage?projectNames[projectKind]:panel?labels[panel]:editor?current?.title||"画布":"首页")+" · Co-Growth";
+  },[build,panel,editor,current?.title,projectKind,projectPage,localPage,language,languagePreference]);
   const page=(next?:Panel,kind:Filter="card",key?:string)=>{
     if(busy)return;
     close();move(firstPage);filterBy(kind);searchLocal("");
@@ -421,8 +425,6 @@ export function Workbench({account}:{account:AccountControls}){
   if(!catalog||!runtime)return <Lock message={error||"正在打开本地库…"}/>;
   const transfer=account.syncing&&account.device?.personal&&!account.offline&&panel!=="settings"&&<SyncProgress compact progress={account.progress}/>;
   const Chrome=runtime.report.bound.baseUI?.[0]==="ui.focus"?FocusHeader:Header;
-  const projectPage=!editor&&panel==="library";
-  const localPage=projectPage&&projectKind==="canvas"&&local&&enabled("file.cgraph");
   const projectSlot=(id:string)=>!!runtime.report.bound[id]?.length;
   const projectStars=enabled("favorites")&&projectSlot("projectStars");
   const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
@@ -453,7 +455,7 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="canvases"&&<>
         {enabled("file.cgraph")&&<button className="lc-row" onClick={()=>void perform(async()=>{
           close();screen(false);showLocal(true);filterBy("canvas");setPanel("library");searchLocal("");
-        })}><Files size={16}/>本地空间 · 本地</button>}
+        })}><Files size={16}/>{t("本地空间 · 本地")}</button>}
         {editor&&<label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>
           {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
         {enabled("canvas.library")&&<><form className="lc-create" onSubmit={e=>{e.preventDefault();run({action:addingSpace?"newSpace":"newCanvas",title:name});}}>
