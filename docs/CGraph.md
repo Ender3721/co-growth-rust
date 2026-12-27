@@ -21,6 +21,8 @@ Choose the settings button next to **Run** to inspect **Nodes and connections**.
 | New messages | Start with data or the card text. Forward each distinct message once. Feedback delivers new messages in the following round |
 | Conditional signal | Enter one required message per line. After exact matches arrive across one or more rounds, emit the card title once |
 
+The runner reads text and line breaks, ignoring formatting such as bold. A keyword such as `[done]` keeps its literal brackets. Links contribute their labels and images their alternative text. Saving preserves the original formatting.
+
 If you add collectors, the final results include only their outputs. Otherwise, the last nodes provide the results. Inspect intermediate values by round. **Not triggered** lists missing messages.
 
 ### Run settings in the file

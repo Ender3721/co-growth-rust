@@ -152,6 +152,12 @@ export async function exerciseLiveGraph({exercise,input,raw}){
     await text.focus();await page.keyboard.press("Control+a");await page.keyboard.insertText("cat cat bird cat");
     await run(page);
     assert.equal(await output(page).innerText(),"bird × 1\ncat × 3");
+    await close(page);
+    await body.dblclick();
+    await text.focus();await page.keyboard.press("Control+a");await page.keyboard.insertText("[完成] [完成]");
+    await run(page);
+    assert.equal(await output(page).innerText(),"[完成] × 2");
+    assert.equal(await panel(page).locator(".cg-flow-input pre").first().textContent(),"[完成] [完成]");
     assert.deepEqual(await readFile(file),bytes);
     return bytes;
   });

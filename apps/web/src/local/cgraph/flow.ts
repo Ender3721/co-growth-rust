@@ -1,5 +1,6 @@
 import {flowPlanSchema,flowRequestSchema,type FlowPlan,type FlowRequest} from "@co-growth/contracts/graph";
 import {objectOf} from "../../canvasObjects";
+import {parseRichMarkdown} from "../../richMarkdown";
 import {t} from "../../i18n";
 import type {CanvasDraft} from "../../types";
 import type {Graph} from "./format";
@@ -30,6 +31,18 @@ export function writePlan(graph:Graph,plan:FlowPlan|undefined,draft:CanvasDraft)
   if(live.nodes.length||live.edges.length)graph.header[flowKey]=live;
   else delete graph.header[flowKey];
 }
+// The card editor stores Markdown, including escapes it inserts when typing
+// literal punctuation. Use the editor's parser, keeping line breaks and labels
+// but never passing link destinations or embedded image bytes to the runner.
+function flowText(source:string){
+  const doc=parseRichMarkdown(source);
+  return doc.textBetween(0,doc.content.size,"\n",leaf=>{
+    if(leaf.type.name==="hard_break")return "\n";
+    if(leaf.type.name==="image")return leaf.attrs.alt||"";
+    return leaf.attrs.raw||"";
+  });
+}
+
 export function flowInput(draft:CanvasDraft,plan:FlowPlan):FlowRequest{
   const cards=new Map(draft.nodes.map(n=>[n.id,n]));
   const lines=new Map(draft.edges.map(e=>[e.id,e]));
@@ -51,5 +64,8 @@ export function flowInput(draft:CanvasDraft,plan:FlowPlan):FlowRequest{
   const parsed=flowRequestSchema.safeParse({version:1,nodes,edges});
   if(!parsed.success||new TextEncoder().encode(nodes.map(n=>(n.text??"")+(n.signal??"")).join("")).length>65536)
     throw Error(t("一次最多运行 64 个节点、256 条连线，输入合计不超过 64 KB。"));
+  for(const node of parsed.data.nodes){
+    if(node.text!==undefined)node.text=flowText(node.text);
+  }
   return parsed.data;
 }

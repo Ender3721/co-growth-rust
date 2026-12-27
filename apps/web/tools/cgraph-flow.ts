@@ -36,6 +36,10 @@ for(const syntax of ["zh","en"] as const){
   assert.deepEqual(input.edges.map(e=>[e.port,e.source,e.target]),[
     ["names","A","B"],["counts","A","B"],["feedback","B","A"],["data","B","C"],
   ]);
+  const rich="\\[完成\\] **插图**\n[核对](https://example.com/hidden)\n\n下一行<br>![说明](attachment:unused)";
+  draft.nodes[0].content=rich;
+  assert.equal(flowInput(draft,plan).nodes[0].text,"[完成] 插图\n核对\n下一行\n说明");
+  assert.equal(draft.nodes[0].content,rich);
   draft.nodes[0].content="X Y Z X X";
   draft.nodes[2].content="not an input";
   draft.edges.push({id:"knowledge",source:"C",target:"A",directed:true,label:"knowledge",description:"private note"});

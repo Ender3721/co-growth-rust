@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {ArrowRight,ChevronLeft,ChevronRight,Copy,CornerDownRight,Pause,Play,RotateCcw} from "lucide-react";
-import type {FlowPlan,FlowReport} from "@co-growth/contracts/graph";
+import type {FlowRequest,FlowReport} from "@co-growth/contracts/graph";
 import {copyPlainText} from "../../textClipboard";
 import {t} from "../../i18n";
 import type {CanvasDraft} from "../../types";
@@ -13,7 +13,7 @@ function Values({values}:{values:string[]}){
   return <details><summary>{t("{0} 条，展开查看",values.length)}</summary><pre>{values.join("\n")}</pre></details>;
 }
 
-export function FlowTrace({draft,plan,report}:{draft:CanvasDraft;plan:FlowPlan;report:FlowReport}){
+export function FlowTrace({draft,request,report}:{draft:CanvasDraft;request:FlowRequest;report:FlowReport}){
   const [index,select]=useState(0),[playing,play]=useState(false);
   const [copied,note]=useState("");
   const last=report.rounds.length-1;
@@ -21,9 +21,8 @@ export function FlowTrace({draft,plan,report}:{draft:CanvasDraft;plan:FlowPlan;r
   const nodes=new Map(draft.nodes.map(n=>[n.id,n]));
   const title=(id:string)=>nodes.get(id)?.title||id;
   const edges=new Map(draft.edges.map(e=>[e.id,e]));
-  const ops=new Map(plan.nodes.map(n=>[n.id,n.op]));
-  const ports=new Map(plan.edges.map(e=>[e.id,e.port]));
-  const active=new Set(plan.edges.filter(e=>e.port==="data").map(e=>edges.get(e.id)?.target));
+  const inputs=new Map(request.nodes.map(n=>[n.id,n]));
+  const ports=new Map(request.edges.map(e=>[e.id,e.port]));
   const prior=report.rounds.slice(0,index).flatMap(r=>r.edges.filter(e=>ports.get(e.id)==="feedback"));
   const pending=new Map<string,string[]>();
   for(const step of report.rounds)for(const node of step.nodes){
@@ -53,15 +52,13 @@ export function FlowTrace({draft,plan,report}:{draft:CanvasDraft;plan:FlowPlan;r
           className={i<=index?"seen":""} onClick={()=>pick(i)}/>)}</div>}
       <ol key={index} className="cg-flow-events">
         {round.nodes.map((event,i)=>{
-          const op=ops.get(event.id)!;
-          const text=nodes.get(event.id)?.content;
-          const input=(op==="frequency"||op==="inbox")&&!active.has(event.id)||op==="filter"||op==="when";
+          const {op,text}=inputs.get(event.id)!;
           const sends=round.edges.filter(message=>edges.get(message.id)?.source===event.id);
           const excluded=[...new Set(prior.filter(e=>edges.get(e.id)?.target===event.id).flatMap(e=>e.values))];
           return <li key={event.id} data-node={event.id}>
             <span className="cg-flow-number">{i+1}</span>
             <h4>{title(event.id)}{!title(event.id).endsWith(opName(op))&&<small>{opName(op)}</small>}</h4>
-            {input&&text&&<details className="cg-flow-input"><summary>{op==="filter"?t("筛选关键词"):op==="when"?t("触发条件"):t("输入正文")}</summary><pre>{text}</pre></details>}
+            {op!=="input"&&text&&<details className="cg-flow-input"><summary>{op==="filter"?t("筛选关键词"):op==="when"?t("触发条件"):t("输入正文")}</summary><pre>{text}</pre></details>}
             {op==="frequency"&&!!excluded.length&&<div className="cg-flow-excluded"><RotateCcw size={13}/>{t("已排除")}<Values values={excluded}/></div>}
             {event.waiting?.length?<div className="cg-flow-excluded">{t("还在等待")}<Values values={event.waiting}/></div>:
               op==="when"&&!event.values.length?<em>{t("已触发，不再重复发送")}</em>:<Values values={event.values}/>}
