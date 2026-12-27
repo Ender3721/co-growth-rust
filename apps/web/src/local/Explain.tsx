@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {post} from "../api";
 import {t} from "../i18n";
 import {failure} from "./repository";
@@ -25,8 +25,9 @@ export function Explain({canUseCloud,canUseLocal,switchProvider,offline,lost,log
   const controller=useRef<AbortController | undefined>(undefined);
   const cloud=provider==="ai.hosted", local=provider==="ai.local";
   const available=cloud&&logged&&!offline||local;
-  useEffect(()=>{if(cloud&&offline)agree(false);},[cloud,offline]);
-  useEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider,space,logged,selection.source]);
+  // A changed payload must never be interactive with the preceding approval.
+  useLayoutEffect(()=>{if(cloud&&offline)agree(false);},[cloud,offline]);
+  useLayoutEffect(()=>{agree(false);say("");requestId.current=undefined;},[term,include,context,addHint,hint,provider,space,logged,selection.source]);
   useEffect(()=>()=>controller.current?.abort(),[]);
   async function choose(id:"ai.hosted"|"ai.local"){
     if(switching||running||busy)return;

@@ -1,4 +1,4 @@
-import {useContext,useEffect,useState} from "react";
+import {useContext,useLayoutEffect,useState} from "react";
 import {ChevronLeft,ChevronRight,RefreshCw,Send,Sparkles} from "lucide-react";
 import {Connection,useAction,useRead,date} from "./service";
 import {t} from "../../i18n";
@@ -11,7 +11,7 @@ export function KnowledgeQA(){
   const [question,type]=useState("");
   const {device,offline}=useContext(Connection)!;
   const [approved,approve]=useState(false);
-  useEffect(()=>approve(false),[device?.id,offline]);
+  useLayoutEffect(()=>approve(false),[device?.id,offline]);
   const [pages,move]=useState<string[]>([]);
   const [selected,select]=useState("");
   const [latest,received]=useState<Answer>();

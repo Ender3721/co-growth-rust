@@ -471,13 +471,13 @@
       "entry": "apps/web/src/local/Explain.tsx",
       "layer": "extension",
       "actions": [
-        "切换实现 · apps/web/src/local/Explain.tsx:53",
-        "使用云端解词 · DeepSeek · apps/web/src/local/Explain.tsx:54",
-        "使用本机模型 · apps/web/src/local/Explain.tsx:55",
-        "保存到当前画布 · apps/web/src/local/Explain.tsx:62",
-        "修改输入 · apps/web/src/local/Explain.tsx:63",
-        "apps/web/src/local/Explain.tsx:75",
-        "停止等待 · apps/web/src/local/Explain.tsx:76"
+        "切换实现 · apps/web/src/local/Explain.tsx:54",
+        "使用云端解词 · DeepSeek · apps/web/src/local/Explain.tsx:55",
+        "使用本机模型 · apps/web/src/local/Explain.tsx:56",
+        "保存到当前画布 · apps/web/src/local/Explain.tsx:63",
+        "修改输入 · apps/web/src/local/Explain.tsx:64",
+        "apps/web/src/local/Explain.tsx:76",
+        "停止等待 · apps/web/src/local/Explain.tsx:77"
       ],
       "role": "服务"
     },
