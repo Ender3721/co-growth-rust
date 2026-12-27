@@ -39,6 +39,7 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("assets.rs"), source).unwrap();
     println!("cargo:rerun-if-changed=cgraph.ico");
+    println!("cargo:rerun-if-changed=cgraphx.ico");
     println!("cargo:rerun-if-changed=cgraph.rc");
     #[cfg(all(windows, feature = "desktop"))]
     {

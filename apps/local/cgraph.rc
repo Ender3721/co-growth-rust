@@ -1,2 +1,3 @@
-// Keep the app first (Tauri uses 32512). Document DefaultIcon uses "Co-Growth.exe",-32513.
+// Keep the app first (Tauri uses 32512). DefaultIcon references the negative resource ID.
 32513 ICON "cgraph.ico"
+32514 ICON "cgraphx.ico"
