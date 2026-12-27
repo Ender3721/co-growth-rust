@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
-import {Box,Database,Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
+import {Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
 import {KnowledgeCanvas} from "../KnowledgeCanvas";
 import {session} from "../api";
 import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
@@ -29,6 +29,7 @@ import type {AccountControls} from "./useAccount";
 import {SyncProgress} from "./SyncProgress";
 import {onlinePanel,onlineModules,names,panelFor} from "./online/features";
 import {OnlineSection} from "./online";
+import {LocalSettings} from "./LocalSettings";
 import {AccountSettings} from "./AccountSettings";
 import {Header} from "./Header";
 import {FocusHeader} from "./FocusHeader";
@@ -38,7 +39,7 @@ import {WorkHome,localSidebarWidth,type Panel} from "./WorkHome";
 import {Brand} from "./Brand";
 import {clampSidebarWidth,SIDEBAR_COUNTS_WIDTH} from "../SidebarResizeHandle";
 import type {Filter} from "./repository";
-const labels={...names,library:"对象库",settings:"基础设置",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
+const labels={...names,library:"对象库",settings:"设置",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
 const unavailableHere=new Set(["canvas.agents","guide.ai","canvas.fast","canvas.growth","canvas.generation","card.auto-title"]);
 function Construction(props:Parameters<typeof Builder>[0]){
   const ref=useRef<HTMLDialogElement>(null);
@@ -48,7 +49,7 @@ function Construction(props:Parameters<typeof Builder>[0]){
     {ready&&<Builder {...props}/>}
   </dialog>;
 }
-function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:string;close:()=>void;children:ReactNode;inline:boolean}){
+function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:ReactNode;close:()=>void;children:ReactNode;inline:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     if(inline)return;
@@ -426,7 +427,7 @@ export function Workbench({account}:{account:AccountControls}){
   const projectStars=enabled("favorites")&&projectSlot("projectStars");
   const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
   const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
-      title={projectPage?projectNames[projectKind]+"详情":undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
+      title={projectPage?projectNames[projectKind]+"详情":panel==="settings"?<>设置 <small className="lc-app-version">本地版 · v{runtime.appVersion}</small></>:undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<MoreTools enabled={enabled} offline={account.offline||!navigator.onLine} hideOffline={runtime.hideOffline} busy={busy}
         space={spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
@@ -470,31 +471,20 @@ export function Workbench({account}:{account:AccountControls}){
             if(confirm("移除「"+v.title+"」的这个位置？画布仍保留在对象库。"))run({action:"removeView",view:v.id,version:v.version});
           }}><Trash2 size={15}/></button></div>)}
       </>}
-      {panel==="settings"&&<>
+      {panel==="settings"&&<LocalSettings data={{...runtime,offline:account.offline}} apply={configure} configure={enterBuilder}
+        spaceName={spaceName} size={layout.size} resize={size=>{localStorage.setItem("cg.local.text-size",size);style({...layout,size});}}
+        busy={busy||savingVisibility} visibility={hide=>{
+          const before=runtime.hideOffline;
+          configure(r=>r&&({...r,hideOffline:hide}));
+          saveVisibility(true);
+          void runtimeRepo().visibility(hide).then(saved=>{
+            configure(r=>r&&({...r,hideOffline:saved.hideOffline}));
+          }).catch(e=>{
+            configure(r=>r&&({...r,hideOffline:before}));handle(e);
+          }).finally(()=>saveVisibility(false));
+        }}>
         <AccountSettings available={loaded} sync={accessPolicy.state("device.sync")} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
-        <h3><Blocks size={18}/> 工作界面</h3>
-        <label className="lc-choice lc-visibility"><input type="checkbox" checked={runtime.hideOffline} disabled={busy||savingVisibility}
-          onChange={event=>{
-            const hide=event.currentTarget.checked;
-            const before=runtime.hideOffline;
-            configure(r=>r&&({...r,hideOffline:hide}));
-            saveVisibility(true);
-            void runtimeRepo().visibility(hide).then(saved=>{
-              configure(r=>r&&({...r,hideOffline:saved.hideOffline}));
-            }).catch(e=>{
-              configure(r=>r&&({...r,hideOffline:before}));handle(e);
-            }).finally(()=>saveVisibility(false));
-          }}/>离线时隐藏不可用的模块</label>
-        <p className="lc-muted">只隐藏工作台和画布里的入口，联网后自动显示。构建空间仍可管理已加载的模块。</p>
-        <button className="lc-primary" onClick={()=>enterBuilder("all")}>进入构建空间</button>
-        <p className="lc-muted">查看模块关系，调整本机功能和接线。切换空间会保留这些设置。</p>
-        <h3><Database size={18}/> 本机存储</h3><p>卡片、联图和画布保存在本机 SQLite 库。当前空间为「{spaceName}」。</p>
-        {enabled("ui.custom")&&<><h4>文字大小</h4>
-        <nav className="lc-switch">{(["normal","large"] as const).map((size,i)=><button key={size} aria-pressed={layout.size===size}
-          onClick={()=>{localStorage.setItem("cg.local.text-size",size);style({...layout,size});}}>{["标准","大"][i]}</button>)}</nav>
-        <p className="lc-muted">字体和字号在所有空间共用。</p></>}
-        <div className="lc-row"><Box size={16}/>本地工作台 · Rust</div>
-      </>}
+      </LocalSettings>}
     </Drawer>;
 
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;

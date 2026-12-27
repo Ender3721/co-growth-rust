@@ -3,11 +3,12 @@ import type {CanvasDraft} from "../../types";
 import {safeDraft} from "../repository";
 import type {FileRef} from "./device";
 import {insertion,type DocumentData} from "./document";
+import {geometry,type Geometry} from "./preview";
 
 export const LOCAL_FILES="local-files";
-export type Entry={id:string;name:string;title:string;opened:number;nodes:number;
+export type Entry={id:string;name:string;title:string;opened:number;nodes:number;preview?:Geometry|null;
   link?:{space:string;view:string;version:number;current:boolean}|null};
-type Action={action:"visit";title:string;nodes:number}
+type Action={action:"visit";title:string;nodes:number;preview:Geometry}
   |{action:"copy"|"link";space:string;draft:CanvasDraft}
   |{action:"push";view:string;version:number;draft:CanvasDraft}
   |{action:"unlink";view:string};
@@ -23,7 +24,7 @@ export async function updateFile(ref:FileRef,change:Action){
   return entry;
 }
 export function visit(ref:FileRef,doc:DocumentData){
-  return updateFile(ref,{action:"visit",title:doc.detail.canvas.title,nodes:doc.graph.nodes.size});
+  return updateFile(ref,{action:"visit",title:doc.detail.canvas.title,nodes:doc.graph.nodes.size,preview:geometry(doc)});
 }
 export function transferDraft(doc:DocumentData,draft:CanvasDraft):CanvasDraft{
   // Use the current editor snapshot, including edits made since the initial read.

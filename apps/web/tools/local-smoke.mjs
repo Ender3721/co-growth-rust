@@ -117,11 +117,12 @@ try{
       await page.locator(".dashboard-quick .canvas-project-open").first().waitFor();
       await shot("dashboard");
       await click("设置");
-      await page.getByRole("heading",{name:"基础设置"}).first().waitFor();
+      await page.getByRole("tab",{name:"基础设置",selected:true}).waitFor();
+      assert.equal(await page.locator(".lc-app-version").innerText(),"本地版 · v"+guest.appVersion);
       await click("进入构建空间");await page.locator(".mm-tile").first().waitFor();
       assert.equal(await page.locator(".run-info").count(),0);
       await click("返回工作界面");
-      await page.getByRole("heading",{name:"基础设置"}).first().waitFor();
+      await page.getByRole("tab",{name:"基础设置",selected:true}).waitFor();
       await click("首页");
       await click("新的探索与构建");await click("随心小记");
     }else{
@@ -435,6 +436,10 @@ try{
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getTiming().iterations===1).map(a=>a.finished.catch(()=>{}))));
   await shot("mobile");
   await click("设置");await shot("settings");
+  for(const name of ["进阶设置","平台信息","基础设置"]){
+    await page.getByRole("tab",{name}).click();
+    assert(await page.locator(".lc-settings").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
   await click("进入构建空间");await page.locator(".mm-tile").first().waitFor();
   await click("模块列表");await shot("mobile-list");
   assert(await page.locator(".run-app").evaluate(el=>el.scrollWidth<=el.clientWidth+1));

@@ -1,6 +1,39 @@
 import {ArrowLeftRight,Check,ChevronRight,Plus,Power,RotateCcw,Trash2,Unplug} from "lucide-react";
-import {layers,phase,phaseNames,type Apply,type Change,type Impact,type Runtime} from "./runtime";
+import {layers,phase,phaseNames,runtimeRepo,type Apply,type Change,type Impact,type Runtime} from "./runtime";
+import {failure} from "./repository";
 import {useEffect,useRef,useState} from "react";
+
+// Settings and the construction space use the same revisioned preview and
+// confirmation, including consent for reactivating a hosted model.
+export function useModuleChanges(data:Runtime,apply:(next:Runtime)=>void){
+  const [pending,prompt]=useState<{change:Change;plan:Impact;revision:number}>();
+  const [busy,wait]=useState(false),[error,report]=useState("");
+  const lock=useRef(false);
+  async function run(fn:()=>Promise<void>){
+    if(lock.current)return;
+    lock.current=true;wait(true);report("");
+    try{await fn();}catch(e){report(failure(e));}
+    finally{lock.current=false;wait(false);}
+  }
+  function edit(change:Change){
+    if(pending)return;
+    void run(async()=>{
+      const plan=await runtimeRepo().preview(data.revision,change);
+      prompt({change,plan,revision:data.revision});
+    });
+  }
+  function confirm(stop:boolean,outbound:boolean){
+    if(!pending)return;
+    void run(async()=>{
+      try{apply(await runtimeRepo().apply(pending.revision,pending.change,pending.plan.token,stop,outbound));}
+      finally{prompt(undefined);}
+    });
+  }
+  const retry=()=>void run(async()=>apply(await runtimeRepo().read()));
+  const review=pending&&<Review data={data} operation={pending.change} preview={pending.plan}
+    busy={busy} confirm={confirm} back={()=>prompt(undefined)}/>;
+  return {busy,edit,error,retry,review};
+}
 
 type Props={data:Runtime;focus:string;choose:(id:string)=>void;edit:Apply;open:(id:string)=>void};
 export function Inspector({data:r,focus:id,choose,edit,open}:Props){

@@ -2,9 +2,8 @@ import {useState} from "react";
 import {ConstructionHeader} from "./ConstructionHeader";
 import {ChevronRight,History,RotateCcw,Search,X} from "lucide-react";
 import {ModuleMap,EvidencePanel} from "../features/module-map";
-import {Inspector,Review} from "./RuntimeInspector";
-import {layers,phase,runtimeRepo,type Impact,type Runtime,type Change} from "./runtime";
-import {failure} from "./repository";
+import {Inspector,useModuleChanges} from "./RuntimeInspector";
+import {layers,phase,type Runtime} from "./runtime";
 import "./runtime.css";
 
 type Props={data:Runtime;initial:string;apply:(data:Runtime)=>void;back:(module?:string)=>void};
@@ -12,36 +11,12 @@ export function Builder({data:r,initial,apply,back}:Props){
   const [chosen,set]=useState<string|undefined>(initial||undefined);
   const [query,search]=useState("");
   const [listing,showList]=useState(false);
-  const [pending,prompt]=useState<{change:Change;plan:Impact}>();
-  const [busy,wait]=useState(false);
-  const [error,report]=useState("");
+  const {busy,edit,error,retry,review}=useModuleChanges(r,apply);
   const [locate,focus]=useState(0);
   const canDraw=r.enabled.includes("canvas.interaction");
   const list=listing||!canDraw;
   const {modules}=r.catalog;
   const choose=(id?:string)=>{set(id);focus(n=>n+1);};
-  const run=async(fn:()=>Promise<void>)=>{
-    if(busy)return;
-    wait(true);report("");
-    try{await fn();}catch(e){report(failure(e));}
-    finally{wait(false);}
-  };
-  function edit(change:Change){
-    if(pending)return;
-    void run(async()=>{
-      const plan=await runtimeRepo().preview(r.revision,change);
-      prompt({change,plan});
-    });
-  }
-  function confirm(stop:boolean,outbound:boolean){
-    if(!pending)return;
-    void run(async()=>{
-      try{
-        const next=await runtimeRepo().apply(r.revision,pending.change,pending.plan.token,stop,outbound);
-        apply(next);
-      }finally{prompt(undefined);}
-    });
-  }
   const items=Object.values(modules).filter(m=>[m.id,m.name,m.task,m.scope].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <main className="run-app" aria-label="构建空间">
     <ConstructionHeader nodes={r.diagram.nodes} list={list} showList={showList} canDraw={canDraw}
@@ -52,7 +27,7 @@ export function Builder({data:r,initial,apply,back}:Props){
       </div>
     </ConstructionHeader>
     {!canDraw&&<p className="run-recovery" role="status">基础设置 · 模块恢复　画布交互不可用，可从列表恢复，或撤回上次接线。</p>}
-    {error&&<p className="run-alert" role="alert">{error}<button onClick={()=>void run(async()=>{apply(await runtimeRepo().read());})}>重新载入配置</button></p>}
+    {error&&<p className="run-alert" role="alert">{error}<button onClick={retry}>重新载入配置</button></p>}
     <div className={"run-columns"+(list?" is-list":"")+(chosen?" inspecting":"")}>
       {list?<nav><label className="run-search"><Search/><input type="search" value={query} onChange={e=>search(e.target.value)} aria-label="搜索模块" placeholder="搜索模块"/></label>
         {items.map(m=><button data-id={m.id} className="run-item" key={m.id} aria-current={chosen===m.id}
@@ -66,6 +41,6 @@ export function Builder({data:r,initial,apply,back}:Props){
         <Inspector data={r} focus={chosen} choose={choose} edit={edit} open={back}/>
       </aside>}
     </div>
-    {pending&&<Review data={r} operation={pending.change} preview={pending.plan} busy={busy} confirm={confirm} back={()=>prompt(undefined)}/>}
+    {review}
   </main>;
 }

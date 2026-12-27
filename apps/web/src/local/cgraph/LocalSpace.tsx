@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react";
-import {FileText,FolderOpen,HardDrive,Plus,RefreshCw,X} from "lucide-react";
+import {FolderOpen,HardDrive,Plus,RefreshCw,X} from "lucide-react";
+import {FilePreview} from "./FilePreview";
 import {failure} from "../repository";
 import {forget,recent,type Entry} from "./space";
 import {useGraphFiles} from "./index";
@@ -34,12 +35,14 @@ export function LocalSpace({query}:{query:string}){
     {!!visible?.length&&<div className="cg-recent">
       {visible.map(f=><article key={f.id}>
         <button className="cg-reopen" onClick={()=>files.reopen(f.id)} aria-label={"打开 "+f.name}>
-          <span className="cg-file-glyph"><FileText size={24}/></span>
+          <FilePreview file={f}/>
+          <span className="cg-file-info">
           <strong title={f.name}>{f.name}</strong>
           <small>{f.title} · {f.nodes} 张卡片</small>
           <span className="cg-file-owner"><HardDrive size={14}/>本地</span>
           <small>{new Date(f.opened).toLocaleString("zh-CN")}</small>
           {f.link&&<span className="cg-bound"><RefreshCw size={13}/>{f.link.current?"已同步到空间":"待同步"}</span>}
+          </span>
         </button>
         <button className="cg-forget" title="移除记录，保留原文件" aria-label={"移除记录 "+f.name} onClick={()=>void remove(f)}><X size={16}/></button>
       </article>)}

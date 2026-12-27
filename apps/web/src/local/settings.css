@@ -1,0 +1,42 @@
+.lc-settings{container-type:inline-size}
+.lc-settings .lc-app-version{font-size:13px;font-weight:500;margin-inline-start:8px;color:var(--teal);white-space:nowrap}
+.lc-settings .settings-category-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:16px}
+.lc-settings .settings-category-tabs button{min-height:44px;padding:8px 4px;font-size:var(--ui-control,14px);font-weight:600;color:var(--muted)}
+.lc-settings .settings-category-tabs [aria-selected=true]{background:var(--surface);color:var(--teal);box-shadow:inset 0 -2px var(--teal)}
+.lc-settings :is(button,input,summary):focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.lc-settings .settings-category-panel:not([hidden]){display:grid;gap:16px}
+.lc-settings .settings-category-panel>:is(.lc-account,.settings-section){min-width:0;padding:18px 20px;border:1px solid var(--line);border-radius:8px;margin:0}
+.lc-settings .settings-category-panel :is(.lc-account,.settings-section)>h3{margin:0 0 12px;font-size:var(--ui-heading,17px);font-weight:650}
+.lc-settings .settings-category-panel h3>svg{color:var(--teal)}
+.lc-settings .settings-section p{margin:5px 0}
+.lc-settings .settings-section .lc-choice{margin:8px 0 0;cursor:pointer}
+.lc-settings .settings-section .lc-buttons{padding-bottom:0}
+.lc-settings .settings-section h4{color:var(--teal);margin:22px 0 4px}
+.lc-settings .settings-section strong{font-size:14px;font-weight:600}
+.lc-settings .lc-preference{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 0;font-size:14px}
+.lc-settings .lc-preference .lc-switch{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:min(100%,236px);margin:0}
+.lc-settings .lc-preference .lc-switch button{min-width:0;padding-inline:5px}
+.lc-settings .lc-subtool summary{font-size:14px;font-weight:600;color:var(--teal);cursor:pointer;padding:9px 0}
+.lc-settings .lc-configure{color:var(--teal);border-color:var(--line)}
+.lc-settings .lc-primary,.lc-settings .lc-primary:hover:not(:disabled){color:var(--skin-on-accent,#fff)}
+.lc-settings .lc-module-search{display:flex;align-items:center;gap:8px;margin:14px 0;padding:0 10px;color:var(--muted);background:var(--surface);border-radius:6px;border:1px solid var(--line)}
+.lc-settings .lc-module-search input{background:transparent;min-width:0;width:100%;font:inherit;font-size:14px;border:0;padding:10px 0;color:var(--ink)}
+.lc-module-setting{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:16px;align-items:center;border-top:1px solid var(--line);padding:12px 0}
+.lc-settings .lc-module-setting p{margin:2px 0 0}
+.lc-settings .lc-module-setting small{display:inline-block;margin-inline-start:4px;font-size:12px}
+.lc-settings .lc-module-setting [role=switch]{box-sizing:border-box;width:40px;min-height:24px;height:24px;padding:2px;background:var(--muted);border:0;border-radius:12px;justify-content:flex-start}
+.lc-settings .lc-module-setting [role=switch][aria-checked=true]{justify-content:flex-end;background:var(--teal)}
+.lc-settings .lc-module-setting [role=switch][aria-checked=false]:hover:not(:disabled){background:var(--muted)}
+.lc-settings .lc-module-setting [role=switch]::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--paper)}
+.lc-settings .lc-module-setting [role=switch]:hover:not(:disabled){outline:2px solid var(--teal);outline-offset:2px}
+.lc-settings .run-review .run-primary{background:var(--teal);color:var(--skin-on-accent,#fff)}
+.lc-settings .run-review svg{width:16px;height:16px}
+@container (max-width:530px){
+  .lc-settings .settings-category-panel>:is(.lc-account,.settings-section){padding:14px}
+  .lc-settings .lc-preference{align-items:flex-start;flex-direction:column}
+  .lc-settings .lc-preference .lc-switch{width:100%}
+  .lc-settings .lc-module-setting{gap:9px}
+  .lc-settings .lc-module-setting small{display:block;margin:0}
+  .lc-settings .skin-layout{display:flex;flex-direction:column}
+  .lc-settings .skin-preview{display:none}
+}

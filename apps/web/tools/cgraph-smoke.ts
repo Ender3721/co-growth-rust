@@ -4,6 +4,7 @@ import {projectCardEnvelopes} from "../src/canvasCardEnvelope";
 import {utf8,digest,pack} from "../src/local/cgraph/archive";
 import {parseGraph,parseValue,VERSION} from "../src/local/cgraph/format";
 import {readDocument,encodeDocument,insertion} from "../src/local/cgraph/document";
+import {geometry} from "../src/local/cgraph/preview";
 
 const photo=utf8("附件内容");
 const source=[
@@ -16,6 +17,16 @@ const source=[
 ].join("\r\n");
 const make=(graph:string,media=photo)=>pack(new Map([["graph.txt",utf8(graph)],["media/m1.txt",media]]));
 const doc=await readDocument(make(source));
+const preview=geometry(doc);
+assert.equal(preview.nodes.length,3);
+assert.deepEqual(preview.edges,[[1,0,true],[0,1,true],[0,1,false],[0,0,true]]);
+assert(!JSON.stringify(preview).includes("重名"));
+const large=await readDocument(make([VERSION,'文档 = "big"','图名 = "密集图"','[细节]',
+  ...Array.from({length:800},(_,i)=>'@ id'+i+' | "卡片"'),'[关系]','@ id0',
+  ...Array.from({length:799},(_,i)=>'  → 关联 r'+i+' id'+(i+1))].join("\n")));
+const dense=geometry(large);
+assert(dense.nodes.length<=200&&dense.nodes.length>1&&dense.edges.length>0&&dense.edges.length<=512);
+assert(dense.edges.every(([a,b])=>a<dense.nodes.length&&b<dense.nodes.length));
 const first=insertion(doc,true,"library");
 assert.deepEqual(insertion(doc,true,"library"),first);
 assert.deepEqual(insertion(await readDocument(make(source)),true,"library"),first);

@@ -9,7 +9,7 @@ use crate::{
 };
 use axum::{Extension, Json};
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -30,20 +30,55 @@ pub(crate) fn attach(db: &Connection, path: &std::path::Path) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS local_files.documents(
         id TEXT PRIMARY KEY,path TEXT UNIQUE NOT NULL,opened INTEGER NOT NULL,
         title TEXT NOT NULL,nodes INTEGER NOT NULL,revision TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS local_files.previews(
+        file_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+        file_revision TEXT NOT NULL,geometry TEXT NOT NULL
     );",
     )?;
     Ok(())
 }
-const SELECT: &str = "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision
-    FROM local_files.documents LEFT JOIN file_links ON document=id AND owner=?1";
+// The catalogue is shared across accounts. Only bounded, normalized geometry
+// belongs here, never card text, object IDs, attachments or executable markup.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Preview {
+    nodes: Vec<[u16; 4]>,
+    edges: Vec<(u16, u16, bool)>,
+}
+impl Preview {
+    fn valid(&self, count: u64) -> bool {
+        let n = self.nodes.len();
+        n <= 200
+            && n as u64 <= count
+            && (n == 0) == (count == 0)
+            && self.edges.len() <= 512
+            && self.nodes.iter().all(|[x, y, w, h]| {
+                *x <= 4096 && *y <= 4096 && (1..=4096).contains(w) && (1..=4096).contains(h)
+            })
+            && self
+                .edges
+                .iter()
+                .all(|&(a, b, _)| usize::from(a.max(b)) < n)
+    }
+}
+const SELECT: &str =
+    "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision,geometry
+    FROM local_files.documents LEFT JOIN file_links ON document=id AND owner=?1
+    LEFT JOIN local_files.previews ON file_id=id AND file_revision=revision";
 fn item(row: &Row<'_>) -> rusqlite::Result<Value> {
     let path = PathBuf::from(row.get::<_, String>(1)?);
     let destination: Option<String> = row.get(5)?;
     let synced: Option<String> = row.get(8)?;
     let revision: String = row.get(9)?;
+    let count = row.get::<_, u64>(3)?;
+    let preview = row
+        .get::<_, Option<String>>(10)?
+        .and_then(|raw| serde_json::from_str::<Preview>(&raw).ok())
+        .filter(|p| p.valid(count));
     Ok(
         json!({"id":row.get::<_,String>(0)?,"name":path.file_name().unwrap_or_default().to_string_lossy(),
-        "title":row.get::<_,String>(2)?,"nodes":row.get::<_,u64>(3)?,"opened":row.get::<_,u64>(4)?,
+        "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,
         "link":destination.map(|space| json!({"space":space,"view":row.get::<_,String>(6).ok(),
             "version":row.get::<_,u64>(7).ok(),"current":synced.as_ref()==Some(&revision)}))}),
     )
@@ -107,6 +142,7 @@ pub(super) enum Action {
     Visit {
         title: String,
         nodes: u64,
+        preview: Option<Preview>,
     },
     Copy {
         space: String,
@@ -193,10 +229,19 @@ fn apply(
     let mut receipt = None;
     let link = matches!(action, Action::Link { .. });
     match action {
-        Action::Visit{title:name,nodes}=>{
+        Action::Visit{title:name,nodes,preview}=>{
             tx.execute("INSERT INTO local_files.documents(id,path,title,nodes,opened,revision) VALUES(?1,?2,?3,?4,?5,?6)
               ON CONFLICT(path) DO UPDATE SET title=excluded.title,nodes=excluded.nodes,opened=excluded.opened,revision=excluded.revision",
               params![id(),path,title(&name,"未命名画布"),nodes,now(),revision])?;
+            if let Some(preview) = preview {
+                if !preview.valid(nodes) {
+                    return Err(Error::Invalid);
+                }
+                tx.execute("INSERT INTO local_files.previews(file_id,file_revision,geometry)
+                    SELECT id,revision,?2 FROM local_files.documents WHERE path=?1
+                    ON CONFLICT(file_id) DO UPDATE SET file_revision=excluded.file_revision,geometry=excluded.geometry",
+                    params![path,serde_json::to_string(&preview)?])?;
+            }
         }
         Action::Unlink{view}=>{
             if tx.execute("DELETE FROM file_links WHERE owner=?1 AND document=(SELECT id FROM local_files.documents WHERE path=?2) AND target=?3",
@@ -235,6 +280,56 @@ mod tests {
         serde_json::from_value(json!({"title":"例","nodes":[{"id":"one","type":"note","title":"甲","content":text,"x":1,"y":2}],"edges":[]})).unwrap()
     }
     #[test]
+    fn previews_follow_the_saved_file_and_survive_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = dir.path().join("cgraph-files.sqlite3");
+        let legacy = Connection::open(&catalog).unwrap();
+        legacy.execute_batch("CREATE TABLE documents(id TEXT PRIMARY KEY,path TEXT UNIQUE NOT NULL,
+            opened INTEGER NOT NULL,title TEXT NOT NULL,nodes INTEGER NOT NULL,revision TEXT NOT NULL);
+            INSERT INTO documents VALUES('old','example.cgraph',1,'图',2,'r1');").unwrap();
+        drop(legacy);
+        let open = || {
+            let db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
+            attach(&db, &catalog).unwrap();
+            db
+        };
+        let read = |db: &Connection| db.query_row(SELECT, ["guest"], item).unwrap();
+        let mut db = open();
+        assert!(read(&db)["preview"].is_null());
+        let geometry = json!({"nodes":[[0,0,200,140],[900,280,200,140]],"edges":[[0,1,true]]});
+        let visit = |db: &mut Connection, rev: &str, preview: Value| {
+            let action = serde_json::from_value(
+                json!({"action":"visit","title":"图","nodes":2,"preview":preview}),
+            )
+            .unwrap();
+            apply(db, Audience::Guest, "guest", "example.cgraph", rev, action)
+        };
+        assert_eq!(visit(&mut db, "r1", geometry.clone()).unwrap()["id"], "old");
+        drop(db);
+        let mut db = open();
+        assert_eq!(read(&db)["preview"], geometry);
+        let mut changed = geometry.clone();
+        changed["edges"][0][1] = json!(3);
+        assert!(visit(&mut db, "r2", changed.clone()).is_err());
+        assert_eq!(read(&db)["preview"], geometry);
+        changed["edges"] = json!([]);
+        assert_eq!(
+            visit(&mut db, "r2", changed.clone()).unwrap()["preview"],
+            changed
+        );
+        db.execute("UPDATE local_files.documents SET revision='r3'", [])
+            .unwrap();
+        assert!(read(&db)["preview"].is_null());
+        db.execute("DELETE FROM local_files.documents WHERE id='old'", [])
+            .unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM local_files.previews", [], |r| r
+                .get::<_, u64>(0))
+                .unwrap(),
+            0
+        );
+    }
+    #[test]
     fn opening_is_local_copy_is_independent_and_sync_checks_both_versions() {
         let mut db = crate::db::open(std::path::Path::new(":memory:")).unwrap();
         attach(&db, std::path::Path::new(":memory:")).unwrap();
@@ -254,6 +349,7 @@ mod tests {
         let visit = || Action::Visit {
             title: "例".into(),
             nodes: 1,
+            preview: None,
         };
         let link = || Action::Link {
             space: "second".into(),

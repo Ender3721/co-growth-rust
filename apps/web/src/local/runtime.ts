@@ -12,6 +12,7 @@ export type Missing={slot:string;required:boolean;consumer:string;alternatives:s
 export const phaseNames={absent:"未加入",disabled:"本机已关闭",blocked:"缺少必需能力",standby:"待接入",running:"已启用"};
 type Phase=keyof typeof phaseNames;
 export type Runtime={
+  appVersion:string;
   phases:Record<string,Phase>;
   diagram:import("../features/module-map").Diagram;
   catalog:{modules:Record<string,Implementation>;slots:Record<string,Slot>};

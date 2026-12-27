@@ -69,6 +69,14 @@ async function check(signedIn){
     await workspace.waitFor();
     assert.equal(await workspace.inputValue(),"local-files");
     await page.getByRole("button",{name:"打开 "+name}).waitFor();
+    const thumbnail=page.locator(".cg-reopen .cg-structure");
+    await thumbnail.getByRole("img",{name:"本地画布图结构缩略图"}).waitFor();
+    const checkStructure=async()=>{
+      assert.equal(await thumbnail.locator("rect").count(),2);
+      assert.equal(await thumbnail.locator("line").count(),1);
+      assert(!/本地内容|起点|终点|丢弃/.test(await thumbnail.innerHTML()));
+    };
+    await checkStructure();
     await page.getByRole("button",{name:"新建本地图文档",exact:true}).waitFor();
     // Inspect what would be offered to the native Save As dialog, then cancel.
     let blank;
@@ -84,6 +92,10 @@ async function check(signedIn){
     assert.equal(await page.getByRole("button",{name:"登录并同步"}).count(),0);
     if(signedIn)await page.locator(".topbar",{hasText:"测试用户"}).waitFor();
     await shot(signedIn?"signed":"guest");
+    await page.setViewportSize({width:390,height:800});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await shot("compact-list");
+    await page.setViewportSize({width:1440,height:900});
     await page.getByLabel("搜索本地空间").fill("没有结果");
     await page.getByText("没有匹配的本地文件").waitFor();
     await page.getByLabel("搜索本地空间").clear();
@@ -108,7 +120,65 @@ async function check(signedIn){
     await page.keyboard.press("Control+w");await workspace.waitFor();
     await click("打开 "+name);await title.waitFor();await windowClose();await workspace.waitFor();
     assert.equal(await workspace.inputValue(),"local-files");
+    await thumbnail.waitFor();await checkStructure();
+    if(!signedIn){
+      await click("设置");
+      const tab=name=>page.getByRole("tab",{name,exact:true});
+      const review=page.getByRole("alertdialog",{name:"确认影响范围"});
+      const settings=page.locator(".lc-settings");
+      await settings.locator(".lc-app-version").waitFor();
+      assert.match(await settings.locator(".lc-app-version").innerText(),/v\d+\.\d+\.\d+/);
+      await shot("settings-basic");
+      await tab("基础设置").focus();await page.keyboard.press("End");
+      await tab("平台信息").and(page.locator('[aria-selected="true"]')).waitFor();
+      const version=await settings.locator(".lc-app-version").innerText();
+      assert((await page.getByRole("tabpanel").innerText()).includes(version.split("v").at(-1)));
+      await shot("settings-platform");
+      await page.keyboard.press("ArrowLeft");
+      const query=page.getByRole("searchbox",{name:"搜索设置中的模块"});
+      await query.waitFor();
+      await shot("settings-advanced");
+      await page.getByLabel("关系箭头由子指向父").check();
+      await query.fill("引领模式");
+      const guide=page.getByRole("switch",{name:"引领模式"});
+      assert.equal(await guide.getAttribute("aria-checked"),"true");
+      await guide.click();await review.getByRole("button",{name:"取消"}).click();
+      assert.equal(await guide.getAttribute("aria-checked"),"true");
+      await guide.click();await review.getByRole("button",{name:"确认应用"}).click();
+      await guide.and(page.locator('[aria-checked="false"]')).waitFor();
+      await tab("基础设置").click();await tab("进阶设置").click();
+      assert.equal(await query.inputValue(),"引领模式");
+      await workspace.selectOption("local-files");await click("打开 "+name);await title.waitFor();
+      await page.locator(".canvas-mode-switch button",{hasText:"极速"}).waitFor();
+      assert.equal(await page.getByRole("button",{name:"引领",exact:true}).count(),0);
+      await page.keyboard.press("Control+w");await thumbnail.waitFor();
+      await click("设置");await tab("进阶设置").click();
+      assert(await page.getByLabel("关系箭头由子指向父").isChecked());
+      await page.getByLabel("关系箭头由子指向父").uncheck();
+      await guide.click();await review.getByRole("button",{name:"确认应用"}).click();
+      await guide.and(page.locator('[aria-checked="true"]')).waitFor();
+      await workspace.selectOption("local-files");await thumbnail.waitFor();
+    }
     assert.equal(sessions,1);
+    await click("打开 "+name);await title.waitFor();
+    await click("引领");
+    await page.getByLabel("学习目标").fill("保存结构");
+    await page.getByLabel("学习步骤，每行一步").fill("第一步\n第二步");
+    await click("放入画布");
+    await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===4);
+    await Promise.all([page.waitForResponse(r=>r.url().includes("/cgraph/workspace/")&&
+      r.request().postDataJSON()?.action==="visit"&&r.ok()),page.keyboard.press("Control+s")]);
+    await page.locator(".cg-file-name",{hasText:"本地空间 · 本地"}).waitFor();
+    await page.keyboard.press("Control+w");
+    await thumbnail.waitFor();assert.equal(await thumbnail.locator("rect").count(),4);
+    await click("打开 "+name);await title.waitFor();
+    await click("引领");
+    await page.getByLabel("学习目标").fill("测试放弃");
+    await page.getByLabel("学习步骤，每行一步").fill("不保留的卡片");
+    await click("放入画布");
+    await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===5);
+    await page.keyboard.press("Control+w");await click("放弃修改");
+    await thumbnail.waitFor();assert.equal(await thumbnail.locator("rect").count(),4);
     page.once("dialog",d=>d.accept());await click("移除记录 "+name);await page.locator(".cg-reopen").waitFor({state:"detached"});
     assert((await readFile(file)).length>0);
     if(!signedIn){

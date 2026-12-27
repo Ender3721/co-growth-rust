@@ -1,4 +1,5 @@
 html[data-web-skin] {
+  --page-background:var(--skin-background);
   --focus-ring:var(--teal); --panel:var(--paper); --bg:var(--surface); --text:var(--ink); --accent:var(--teal);
   color:var(--ink); background:var(--skin-background); font-family:var(--skin-font);
 }

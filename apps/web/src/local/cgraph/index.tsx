@@ -252,7 +252,8 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   },[account.device?.id]);
   const host:CanvasHost={file:{status,viewport:opened.viewport},
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={modules.includes("ai.local")} guide={modules.includes("guide.tasks")}/>,
-    enabled:key=>["canvas.workspace","canvas.interaction","canvas.drawing","canvas.layout"].includes(key)||key==="canvas.engineering"&&modules.includes(key),
+    enabled:key=>["canvas.workspace","canvas.interaction"].includes(key)||
+      ["canvas.drawing","canvas.layout","canvas.engineering"].includes(key)&&modules.includes(key),
     explanation:"hidden",spaceObjects:false,register,collect:()=>tell("本地文件不会自动入库。可通过「复制或同步」加入其他空间。")};
   useEffect(()=>{document.title=(modified?"* ":"")+name+" · Co-Growth";},[modified,name]);
   async function save(draft:CanvasDraft){

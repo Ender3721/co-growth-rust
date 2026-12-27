@@ -37,6 +37,8 @@ fn login_limits_runtime_and_offline_ui_never_rewrites_wires() {
     runtime::attach(&db, home.path()).unwrap();
     let view = |db: &Connection, audience| store(db).for_session(audience).runtime().unwrap();
     let guest = view(&db, Guest);
+    assert_eq!(guest["appVersion"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(view(&db, Personal)["appVersion"], guest["appVersion"]);
     for id in [
         "device.sync",
         "ai.hosted",
