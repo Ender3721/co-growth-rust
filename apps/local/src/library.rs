@@ -22,7 +22,7 @@ impl Store<'_> {
         let mut query=self.db.prepare("SELECT o.id,o.kind,o.title,o.revision,json_extract(o.snapshot,'$.linked'),
             json_extract(o.snapshot,'$.origins'),f.id IS NOT NULL,
             (SELECT COUNT(*) FROM (SELECT 1 FROM refs r WHERE r.space=o.space AND r.object=o.id GROUP BY view,placement)),
-            o.parent,o.reason FROM objects o
+            o.parent,o.reason FROM current_objects o
             LEFT JOIN favorites f ON f.space=o.space AND f.id=o.id
             WHERE o.space=?1 AND o.archived=0 AND o.redirect IS NULL AND (?2='' OR o.kind=?2)
             AND (?3=0 OR f.id IS NOT NULL)
@@ -76,7 +76,7 @@ impl Store<'_> {
             "favorite":favorite,"parent":o.split_from,"reason":o.reason});
         if o.kind == "graph" {
             let mut stmt = self.db.prepare(
-                "SELECT j.key,c.id,c.title FROM objects o,json_each(o.snapshot,'$.body.nodes') j
+                "SELECT j.key,c.id,c.title FROM current_objects o,json_each(o.snapshot,'$.body.nodes') j
                 JOIN objects c ON c.space=o.space AND c.id=json_extract(j.value,'$.card')
                 WHERE o.space=?1 AND o.id=?2 ORDER BY j.key",
             )?;
@@ -161,9 +161,9 @@ impl Store<'_> {
             return Err(Error::InUse);
         }
         let used:bool=self.db.query_row("SELECT EXISTS(
-            SELECT 1 FROM objects o,json_each(o.snapshot,'$.body.nodes') n WHERE o.space=?1 AND o.kind='graph'
+            SELECT 1 FROM current_objects o,json_each(o.snapshot,'$.body.nodes') n WHERE o.space=?1 AND o.kind='graph'
             AND o.archived=0 AND o.redirect IS NULL AND json_extract(n.value,'$.card')=?2
-            UNION ALL SELECT 1 FROM objects o,json_each(o.snapshot,'$.body.pins') p WHERE o.space=?1 AND o.kind='canvas'
+            UNION ALL SELECT 1 FROM current_objects o,json_each(o.snapshot,'$.body.pins') p WHERE o.space=?1 AND o.kind='canvas'
             AND o.archived=0 AND (json_extract(p.value,'$.card')=?2 OR json_extract(p.value,'$.group.graph')=?2))",
             [self.space,key],|r|r.get(0))?;
         if used {

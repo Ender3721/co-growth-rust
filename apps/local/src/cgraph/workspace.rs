@@ -296,14 +296,24 @@ mod tests {
         };
         assert!(run(&mut db, "r1", push(2)).is_err());
         assert_eq!(run(&mut db, "r2", push(2)).unwrap()["link"]["version"], 3);
-        assert!(apply(&mut db, Audience::Guest, "other", "a.cgraph", "r2", push(3)).is_err());
+        let history = |db: &Connection| -> i64 {
+            db.query_row("SELECT count(*) FROM history", [], |r| r.get(0))
+                .unwrap()
+        };
+        let before = history(&db);
+        run(&mut db, "r3", visit()).unwrap();
+        let repeated = run(&mut db, "r3", push(3)).unwrap();
+        assert_eq!(repeated["link"]["version"], 3);
+        assert_eq!(repeated["link"]["current"], true);
+        assert_eq!(history(&db), before);
+        assert!(apply(&mut db, Audience::Guest, "other", "a.cgraph", "r3", push(3)).is_err());
         Store::authorized(&db, "second")
             .unwrap()
             .save(&view, 3, draft("独立更改"))
             .unwrap();
-        assert!(run(&mut db, "r2", push(3)).is_err());
-        run(&mut db, "r2", Action::Unlink { view: view.clone() }).unwrap();
-        assert!(run(&mut db, "r2", push(4)).is_err());
+        assert!(run(&mut db, "r3", push(3)).is_err());
+        run(&mut db, "r3", Action::Unlink { view: view.clone() }).unwrap();
+        assert!(run(&mut db, "r3", push(4)).is_err());
         assert_eq!(count(&db), n + 2);
     }
 }

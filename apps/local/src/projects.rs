@@ -86,7 +86,7 @@ impl Store<'_> {
             }
             edges = graph.edges;
         } else {
-            let sheet: Sheet = serde_json::from_str(body)?;
+            let sheet = self.decode_layout(body)?;
             item["count"] = json!(sheet.pins.len() + sheet.drawings.len());
             for (key, pin) in sheet.pins.iter().take(PREVIEW) {
                 add(key, &pin.card, pin.x, pin.y, &pin.attributes)?;

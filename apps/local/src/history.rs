@@ -10,7 +10,7 @@ impl Store<'_> {
                 params![self.space, obj.id, rev],
                 |r| r.get(0),
             )?;
-            return Ok(serde_json::from_str(&body)?);
+            return Ok(serde_json::to_value(self.decode_object(&body)?)?);
         }
         let mut stmt = self.db.prepare(
             "SELECT revision,saved,json_extract(snapshot,'$.title') FROM history

@@ -54,7 +54,7 @@ pub(super) fn revision(db: &Connection, key: &str) -> Result<u64> {
     Ok(db.query_row(
         "SELECT max(h.rowid) FROM history h WHERE h.space='personal' AND h.id IN
       (SELECT ?1 UNION ALL SELECT json_extract(j.value,'$.card')
-       FROM objects o,json_each(o.snapshot,'$.body.nodes') j WHERE o.space='personal' AND o.id=?1)",
+       FROM current_objects o,json_each(o.snapshot,'$.body.nodes') j WHERE o.space='personal' AND o.id=?1)",
         [key],
         |row| row.get(0),
     )?)
@@ -128,7 +128,7 @@ pub(super) fn receive(s: Store<'_>, key: Option<&str>, draft: Draft) -> Result<(
         if previous.is_some() {
             let mut existing = s.get(&card)?;
             // Do not silently overwrite an edit in a second linked project.
-            if !s.related(&card)?.is_empty() && existing.body != body {
+            if !s.related(&card)?.is_empty() && !same_body("card", &existing.body, &body) {
                 return Err(Error::Conflict);
             }
             s.update(&mut existing, body, &title)?;

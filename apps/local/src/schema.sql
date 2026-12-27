@@ -6,7 +6,7 @@ INSERT OR IGNORE INTO spaces(id,title,owner) VALUES ('personal','个人空间','
 CREATE TABLE IF NOT EXISTS objects(
  space TEXT NOT NULL REFERENCES spaces(id), id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('card','graph','canvas')),
  title TEXT NOT NULL, revision INTEGER NOT NULL, created INTEGER NOT NULL, parent TEXT, reason TEXT,
- snapshot TEXT NOT NULL, redirect TEXT, archived INTEGER NOT NULL DEFAULT 0,
+ redirect TEXT, archived INTEGER NOT NULL DEFAULT 0,
  PRIMARY KEY(space,id), FOREIGN KEY(space,redirect) REFERENCES objects(space,id)
 );
 CREATE INDEX IF NOT EXISTS object_kinds ON objects(space,kind,created,id);
@@ -16,14 +16,27 @@ CREATE TABLE IF NOT EXISTS history(
  PRIMARY KEY(space,id,revision), FOREIGN KEY(space,id) REFERENCES objects(space,id)
 );
 CREATE INDEX IF NOT EXISTS history_saved ON history(space,id,saved);
+-- A version, including the current one, owns its payload exactly once.
+CREATE VIEW IF NOT EXISTS current_objects AS
+ SELECT o.*,h.snapshot FROM objects o JOIN history h
+ ON h.space=o.space AND h.id=o.id AND h.revision=o.revision;
 CREATE TABLE IF NOT EXISTS favorites(
  space TEXT NOT NULL,id TEXT NOT NULL, PRIMARY KEY(space,id), FOREIGN KEY(space,id) REFERENCES objects(space,id)
 );
 CREATE TABLE IF NOT EXISTS views(
  space TEXT NOT NULL,id TEXT NOT NULL,object TEXT NOT NULL,revision INTEGER NOT NULL,layout TEXT NOT NULL,
- PRIMARY KEY(space,id),FOREIGN KEY(space,object) REFERENCES objects(space,id)
+ base_revision INTEGER,
+ PRIMARY KEY(space,id),FOREIGN KEY(space,object) REFERENCES objects(space,id),
+ FOREIGN KEY(space,object,base_revision) REFERENCES history(space,id,revision)
 );
 CREATE INDEX IF NOT EXISTS view_objects ON views(space,object);
+-- A view may be read in the same transaction after its canvas changed. Pin
+-- the exact revision so a concurrent layout update cannot change the input.
+CREATE VIEW IF NOT EXISTS view_layouts AS
+ SELECT v.space,v.id,v.object,v.revision,CASE WHEN v.base_revision IS NULL THEN v.layout
+ ELSE json_extract(h.snapshot,'$.body') END AS layout
+ FROM views v LEFT JOIN history h
+ ON h.space=v.space AND h.id=v.object AND h.revision=v.base_revision;
 CREATE TABLE IF NOT EXISTS refs(
  space TEXT NOT NULL, view TEXT NOT NULL,object TEXT NOT NULL,placement TEXT NOT NULL,node TEXT NOT NULL,
  PRIMARY KEY(space,view,object,placement,node), FOREIGN KEY(space,view) REFERENCES views(space,id) ON DELETE CASCADE,
@@ -46,4 +59,4 @@ CREATE TABLE IF NOT EXISTS file_links(
  target TEXT NOT NULL, version INTEGER NOT NULL, synced TEXT NOT NULL,
  PRIMARY KEY(owner,document)
 );
-PRAGMA user_version=4;
+PRAGMA user_version=5;

@@ -16,6 +16,14 @@ const source=[
 ].join("\r\n");
 const make=(graph:string,media=photo)=>pack(new Map([["graph.txt",utf8(graph)],["media/m1.txt",media]]));
 const doc=await readDocument(make(source));
+const first=insertion(doc,true,"library");
+assert.deepEqual(insertion(doc,true,"library"),first);
+assert.deepEqual(insertion(await readDocument(make(source)),true,"library"),first);
+const collision=source.replace('+ g |', '+ cg-file-m1 |').replace('"+g"','"+cg-file-m1"')
+  .replace('@ c |','@ cg-group-cg-file-m1 |').replace('"@c"','"@cg-group-cg-file-m1"');
+const isolated=insertion(await readDocument(make(collision)),true,"library");
+assert.equal(new Set(isolated.nodes.map(n=>n.id)).size,isolated.nodes.length);
+assert.deepEqual(insertion(await readDocument(make(collision)),true,"library"),isolated);
 const {nodes,edges}=doc.detail;
 assert.equal(nodes.length,5);
 const projected=projectCardEnvelopes(nodes.map(n=>({id:n.id,position:{x:n.x,y:n.y},measured:{width:n.width,height:n.height},data:{node:n,outlineTitle:undefined as {x:number;y:number;width:number;height:number}|undefined}})));

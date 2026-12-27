@@ -213,7 +213,7 @@ pub fn stored(db: &Connection, entry: Entry, data: Value) -> Result<bool> {
             if obj.kind != kind {
                 return Err(Error::Conflict);
             }
-            if obj.body == body && obj.title == name {
+            if same_body(kind, &obj.body, &body) && obj.title == name {
                 queue::note(db, &entry, &local, obj.version, false)?;
                 return Ok(false);
             }

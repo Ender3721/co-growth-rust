@@ -1,6 +1,6 @@
 [package]
 name = "co-growth-local"
-version = "0.3.6"
+version = "0.3.7"
 edition = "2021"
 publish = false
 description = "Co-Growth personal workspace, loopback only"
@@ -17,7 +17,7 @@ capability-runtime = { path = "../../crates/capability-runtime" }
 information-core = { path = "../../crates/information-core" }
 axum = { version = "0.8", default-features = false, features = ["json", "query", "http1", "tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "sync", "time"] }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }

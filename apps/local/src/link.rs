@@ -29,11 +29,11 @@ impl Store<'_> {
         let mut rows = vec![original.clone()];
         let linking = req.mode == "link";
         if linking {
-            let mut list=self.db.prepare("SELECT snapshot FROM objects WHERE space=?1 AND parent=?2 AND archived=0
+            let mut list=self.db.prepare("SELECT snapshot FROM current_objects WHERE space=?1 AND parent=?2 AND archived=0
                 AND redirect IS NULL AND reason IN ('closed','variant','one','history') ORDER BY created,id")?;
             let mut variants = list.query([self.space, &original.id])?;
             while let Some(r) = variants.next()? {
-                rows.push(serde_json::from_str(&r.get::<_, String>(0)?)?);
+                rows.push(self.decode_object(&r.get::<_, String>(0)?)?);
             }
         } else if req.mode != "one" && req.mode != "all" {
             return Err(Error::Invalid);

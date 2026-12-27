@@ -36,6 +36,6 @@ SELECT p.id,p.title,p.revision,p.pinned,p.favorite,
        totals.n
 FROM (SELECT count(*) AS n FROM projects) totals
 LEFT JOIN page p ON 1=1
-LEFT JOIN objects o ON o.space=?1 AND o.id=p.id
-LEFT JOIN views v ON v.space=?1 AND v.id=p.view_id
+LEFT JOIN history o ON o.space=?1 AND o.id=p.id AND o.revision=p.revision
+LEFT JOIN view_layouts v ON v.space=?1 AND v.id=p.view_id
 ORDER BY p.pinned DESC,p.updated DESC,p.created DESC,p.id;

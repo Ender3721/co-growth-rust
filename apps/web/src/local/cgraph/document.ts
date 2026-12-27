@@ -29,7 +29,15 @@ function dataURL(asset:Attachment){
   const mime=/^[\w.+-]+\/[\w.+-]+$/.test(asset.mime)?asset.mime:"application/octet-stream";
   return "data:"+mime+";base64,"+btoa(raw);
 }
-export function insertion(doc:DocumentData,withFiles:boolean):CanvasDraft{
+// Only generated file and outline IDs need a stable projection for repeated
+// pushes. Never derive identity from content or reuse an existing card ID.
+function projectedId(key:string,used:Set<string>){
+  let id=key;
+  for(let i=used.size;!id||utf8(id).length>64||/[\x00-\x1f]/.test(id)||used.has(id);i++)id="cg-auto-"+i;
+  used.add(id);
+  return id;
+}
+export function insertion(doc:DocumentData,withFiles:boolean,target:"paste"|"library"="paste"):CanvasDraft{
   const {canvas,edges,nodes}=doc.detail;
   const copy={title:canvas.title,nodes,edges};
   if(!withFiles)return copy;
@@ -37,6 +45,7 @@ export function insertion(doc:DocumentData,withFiles:boolean):CanvasDraft{
   // of its referring cards, including a source card for an edge-only reference.
   const cardFiles=new Map<string,CanvasMedia[]>();
   const ids=new Set(nodes.filter(n=>doc.graph.nodes.has(n.id)&&!objectOf(n)).map(n=>n.id));
+  const mediaIds=new Set(nodes.flatMap(n=>n.media?.map(m=>m.id)??[]));
   for(const a of doc.attachments){
     const card=[...doc.graph.nodes.values()].find(n=>ids.has(n.id)&&list(n.fields.附件).includes(a.id));
     const edge=[...doc.graph.edges.values()].find(e=>ids.has(e.source)&&list(e.fields.附件).includes(a.id));
@@ -45,11 +54,20 @@ export function insertion(doc:DocumentData,withFiles:boolean):CanvasDraft{
     const files=cardFiles.get(id)??[];
     const url=dataURL(a);
     if(!nodes.some(n=>n.media?.some(m=>m.url===url)))
-      files.push({id:crypto.randomUUID(),kind:"file",title:a.name,url,slot:"bottom",storageMode:"data-url",
+      files.push({id:target==="library"?projectedId("cg-file-"+a.id,mediaIds):crypto.randomUUID(),kind:"file",title:a.name,url,slot:"bottom",storageMode:"data-url",
         fileName:a.name,mimeType:a.mime,size:a.body.length});
     cardFiles.set(id,files);
   }
-  return {...copy,nodes:nodes.map(n=>cardFiles.has(n.id)?{...n,media:[...n.media??[],...cardFiles.get(n.id)!]}:n)};
+  const nodeIds=new Set(nodes.filter(n=>!doc.envelopes.has(n.id)).map(n=>n.id));
+  return {...copy,nodes:nodes.map(n=>{
+    const group=doc.envelopes.get(n.id);
+    if(target==="library"&&group){
+      const id=projectedId("cg-group-"+group,nodeIds);
+      const media=n.media?.map(m=>m.canvasObject?{...m,id:projectedId("cg-outline-"+group,mediaIds)}:m);
+      return {...n,id,media};
+    }
+    return cardFiles.has(n.id)?{...n,media:[...n.media??[],...cardFiles.get(n.id)!]}:n;
+  })};
 }
 function cardFields(f:Fields,resolve:(id:string)=>string):Partial<CanvasNode>{
   const n=rec(f.画布卡片),type=str(n.type);

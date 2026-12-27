@@ -4,6 +4,8 @@ use crate::model::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::path::Path;
+mod storage;
+mod upgrade;
 
 pub fn open(path: &Path) -> Result<Connection> {
     let mut db = Connection::open(path)?;
@@ -11,12 +13,16 @@ pub fn open(path: &Path) -> Result<Connection> {
     db.execute_batch("PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;")?;
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let version: u32 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > 4 {
+    if version > 5 {
         return Err(Error::Conflict);
     }
+    let legacy = version < 5 && upgrade::prepare(&tx, path)?;
     tx.execute_batch(include_str!("schema.sql"))?;
     if version < 4 {
         crate::runtime::upgrade_operations(&tx, version)?;
+    }
+    if legacy {
+        upgrade::convert(&tx)?;
     }
     tx.commit()?;
     Ok(db)
@@ -44,12 +50,12 @@ impl<'a> Store<'a> {
         Self { audience, ..self }
     }
     pub fn get(&self, oid: &str) -> Result<Object> {
-        let q="SELECT snapshot FROM objects WHERE space=?1 AND id=?2 AND redirect IS NULL AND archived=0";
+        let q="SELECT snapshot FROM current_objects WHERE space=?1 AND id=?2 AND redirect IS NULL AND archived=0";
         let s: String = self
             .db
             .prepare_cached(q)?
             .query_row([self.space, oid], |r| r.get(0))?;
-        Ok(serde_json::from_str(&s)?)
+        self.decode_object(&s)
     }
     pub fn resolve(&self, oid: &str) -> Result<Object> {
         let to: String = self.db.query_row(
@@ -60,13 +66,13 @@ impl<'a> Store<'a> {
         self.get(&to)
     }
     pub fn put(&self, obj: &Object) -> Result<()> {
-        let s = serde_json::to_string(obj)?;
-        let n=self.db.execute("INSERT INTO objects(space,id,kind,title,revision,created,parent,reason,snapshot)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+        let s = self.encode_object(obj)?;
+        let n=self.db.execute("INSERT INTO objects(space,id,kind,title,revision,created,parent,reason)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
          ON CONFLICT(space,id) DO UPDATE SET title=excluded.title,revision=excluded.revision,
-         snapshot=excluded.snapshot,parent=excluded.parent,reason=excluded.reason WHERE objects.revision=excluded.revision-1 AND objects.archived=0 AND
+         parent=excluded.parent,reason=excluded.reason WHERE objects.revision=excluded.revision-1 AND objects.archived=0 AND
          objects.redirect IS NULL AND objects.kind=excluded.kind",
-         params![self.space,obj.id,obj.kind,obj.title,obj.version,obj.created,obj.split_from,obj.reason,s])?;
+         params![self.space,obj.id,obj.kind,obj.title,obj.version,obj.created,obj.split_from,obj.reason])?;
         if n != 1 {
             return Err(Error::Conflict);
         }
@@ -77,7 +83,7 @@ impl<'a> Store<'a> {
         Ok(())
     }
     pub fn update(&self, obj: &mut Object, body: Value, title: &str) -> Result<bool> {
-        if obj.body == body && obj.title == title {
+        if same_body(&obj.kind, &obj.body, &body) && obj.title == title {
             return Ok(false);
         }
         obj.version += 1;
@@ -126,7 +132,7 @@ impl<'a> Store<'a> {
     }
     pub fn view(&self, vid: &str) -> Result<View> {
         let (object, version, s): (String, u64, String) = self.db.query_row(
-            "SELECT object,revision,layout FROM views WHERE space=?1 AND id=?2",
+            "SELECT object,revision,layout FROM view_layouts WHERE space=?1 AND id=?2",
             [self.space, vid],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
@@ -134,14 +140,15 @@ impl<'a> Store<'a> {
             id: vid.into(),
             object,
             version,
-            sheet: serde_json::from_str(&s)?,
+            sheet: self.decode_layout(&s)?,
         })
     }
     pub fn put_view(&self, v: &View) -> Result<()> {
         v.sheet.check()?;
-        let n=self.db.execute("INSERT INTO views(space,id,object,revision,layout) VALUES (?1,?2,?3,?4,?5)
-            ON CONFLICT(space,id) DO UPDATE SET revision=excluded.revision,object=excluded.object,layout=excluded.layout
-            WHERE views.revision=excluded.revision-1",params![self.space,v.id,v.object,v.version,serde_json::to_string(&v.sheet)?])?;
+        let (layout, base) = self.encode_view(&v.object, &v.sheet)?;
+        let n=self.db.execute("INSERT INTO views(space,id,object,revision,layout,base_revision) VALUES (?1,?2,?3,?4,?5,?6)
+            ON CONFLICT(space,id) DO UPDATE SET revision=excluded.revision,object=excluded.object,layout=excluded.layout,base_revision=excluded.base_revision
+            WHERE views.revision=excluded.revision-1",params![self.space,v.id,v.object,v.version,layout,base])?;
         if n != 1 {
             return Err(Error::Conflict);
         }
@@ -163,13 +170,13 @@ impl<'a> Store<'a> {
     }
     pub fn load(&self, view: &str) -> Result<Index<Object>> {
         let mut stmt = self.db.prepare(
-            "SELECT o.snapshot FROM objects o WHERE o.space=?1 AND o.redirect IS NULL
+            "SELECT o.snapshot FROM current_objects o WHERE o.space=?1 AND o.redirect IS NULL
             AND o.archived=0 AND o.id IN (SELECT object FROM refs WHERE space=?1 AND view=?2)",
         )?;
         let mut rows = stmt.query([self.space, view])?;
         let mut objects = Index::new();
         while let Some(row) = rows.next()? {
-            let o: Object = serde_json::from_str(&row.get::<_, String>(0)?)?;
+            let o = self.decode_object(&row.get::<_, String>(0)?)?;
             objects.insert(o.id.clone(), o);
         }
         Ok(objects)

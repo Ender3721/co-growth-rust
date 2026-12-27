@@ -28,5 +28,5 @@ export function visit(ref:FileRef,doc:DocumentData){
 export function transferDraft(doc:DocumentData,draft:CanvasDraft):CanvasDraft{
   // Use the current editor snapshot, including edits made since the initial read.
   const detail={...doc.detail,canvas:{...doc.detail.canvas,title:draft.title},nodes:draft.nodes,edges:draft.edges};
-  return safeDraft(insertion({...doc,detail},true));
+  return safeDraft(insertion({...doc,detail},true,"library"));
 }

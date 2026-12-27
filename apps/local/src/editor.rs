@@ -59,8 +59,11 @@ impl Store<'_> {
             let (pin, body) = parse_node(raw, old.sheet.pins.get(&key), created)?;
             titles.insert(pin.card.clone(), card_title(&body));
             if let Some(card) = objects.get(&pin.card) {
-                if card.body != body {
-                    if edits.get(&pin.card).is_some_and(|earlier| earlier != &body) {
+                if !same_body("card", &card.body, &body) {
+                    if edits
+                        .get(&pin.card)
+                        .is_some_and(|earlier| !same_body("card", earlier, &body))
+                    {
                         return Err(Error::Conflict);
                     }
                     edits.insert(pin.card.clone(), body);
@@ -80,8 +83,17 @@ impl Store<'_> {
                 dirty.extend(self.related(&key)?);
             }
         }
+        let content_changed = !dirty.is_empty();
         let changes =
             structure::structure(*self, &objects, &old.sheet, &mut next, draft.edges, &titles)?;
+        if !content_changed
+            && old.sheet == next
+            && changes.source.is_empty()
+            && changes.aliases.is_empty()
+            && objects[&old.object].title == title(&draft.title, "未命名画布")
+        {
+            return Ok(json!({"view":view,"version":version,"removed":0}));
+        }
         self.apply_sheet(
             old,
             next,

@@ -26,9 +26,13 @@
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.6/Co-Growth-Local-0.3.6-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.6)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.7/Co-Growth-Local-0.3.7-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.7)
 
-先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
+先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
+
+**从 0.3.6 或更早版本升级**时，请先备份整个数据目录。首次打开每个旧库时，程序在同一目录保存 `library.sqlite3.before-v5-*.bak`，核对备份后再转换。联动卡片的正文和附件按版本各存一份，画布保留位置和结构引用。原样保存不会增加卡片历史。
+
+旧程序不能打开新版库。如需回退，请先退出程序并保留当前目录。把升级前的整目录备份复制到新位置，将 `CO_GROWTH_DATA` 指向该副本，再运行旧程序。升级后的新增内容只在新版库中。
 
 如果系统缺少 WebView2 或独立窗口无法创建，会自动用默认浏览器打开。也可用 `Co-Growth.exe --browser` 指定浏览器。此时请保留程序窗口，按回车重新打开页面，保存后按 Ctrl+C 退出。
 

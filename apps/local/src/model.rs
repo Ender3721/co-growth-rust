@@ -130,6 +130,29 @@ pub struct Draft {
     pub nodes: Vec<Value>,
     pub edges: Vec<InputEdge>,
 }
+/// Treat only absent, null and empty optional values as equivalent. In
+/// particular a real change that clears an existing note must be saved.
+pub fn same_body(kind: &str, a: &Value, b: &Value) -> bool {
+    if a == b {
+        return true;
+    }
+    if kind != "card" {
+        return false;
+    }
+    let (Some(a), Some(b)) = (a.as_object(), b.as_object()) else {
+        return false;
+    };
+    let empty = |k: &str, v: &Value| match k {
+        "comment" | "sourceTerm" | "subtitle" => v.is_null() || v == "",
+        "media" => v.is_null() || v.as_array().is_some_and(Vec::is_empty),
+        _ => false,
+    };
+    a.keys().chain(b.keys()).all(|k| {
+        let x = a.get(k);
+        let y = b.get(k);
+        x == y || (empty(k, x.unwrap_or(&Value::Null)) && empty(k, y.unwrap_or(&Value::Null)))
+    })
+}
 pub fn parse_node(mut raw: Value, old: Option<&Pin>, added: u64) -> Result<(Pin, Value)> {
     let fields = raw.as_object_mut().ok_or(Error::Invalid)?;
     let number = |key: &str| {
