@@ -294,7 +294,7 @@ try{
   await page.getByLabel("待解词句").fill("叶绿体");
   const {exercisePersonalApi}=await import("./model-access-smoke.mjs");
   assert.deepEqual(failed,[]);
-  await exercisePersonalApi({page,click,shot,server,headers,modelCalls});
+  await exercisePersonalApi({page,click,more,shot,server,headers,modelCalls});
   // Only the intentional malformed URL and stale revision should have failed.
   assert.deepEqual(failed,["400 /api/model-access","409 /api/spaces/personal/explain"]);
   failed.length=0;
@@ -314,8 +314,8 @@ try{
   await click("返回工作界面");
   assert.equal(await explanation.inputValue(),"已在本机修改的草稿");
   assert.deepEqual(modelCalls,[{term:"叶绿体"}]);
-  await click("保存到当前画布");
-  await page.locator(".lc-explain").waitFor({state:"hidden"});
+  const {exerciseQuestions}=await import("./followup-smoke.mjs");
+  await exerciseQuestions({page,click,more,shot,server,headers,view:views[stored.indexOf(target)].id,modelCalls});
   await more("交互学习");
   await page.getByLabel("我的回答").fill("先自己答一道题");
   await click("查看原卡片");await click("还需复习");

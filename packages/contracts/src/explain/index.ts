@@ -4,8 +4,11 @@ import {z} from "zod";
 export const definitionInput=z.object({
   term:z.string().trim().min(1).max(500),
   context:z.string().trim().max(4000).optional(),
-  hint:z.string().trim().max(500).optional()
-}).strict();
+  hint:z.string().trim().max(500).optional(),
+  intent:z.enum(["question","followUp"]).optional(),
+  question:z.string().trim().min(1).max(500).optional()
+}).strict().refine(i=>(i.intent==="followUp")===(i.question!==undefined),
+  {message:"A follow-up needs its own question",path:["question"]});
 export const definitionCard=z.object({
   title:z.string().trim().min(1).max(120),
   content:z.string().trim().min(1).max(12000)

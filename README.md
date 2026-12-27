@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.20/Co-Growth-Local-0.3.20-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.20)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.21/Co-Growth-Local-0.3.21-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.21)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -142,6 +142,10 @@ pnpm local
 默认选择本机实现。运行一个支持 Ollama `/api/chat` 的离线服务，设置 `CO_GROWTH_MODEL` 为已安装的本机模型名，必要时设置 `CO_GROWTH_MODEL_PORT`（默认 11434），再启动工作台。客户端只请求 `127.0.0.1`，不跟随重定向。请使用自己信任的离线模型服务。失败时不会自动切换到云端。
 
 在卡片中选词后点「划词解释」，也可以在「更多 → AI 解词」输入词句。默认只使用词句。可单独勾选并编辑上下文和提示。先查看草稿，再决定是否保存及是否连到原卡片。切换模型时保留已修改的草稿，显示原来的生成方式，不会自动重新发出请求。
+
+也可以点「单次提问」，直接输入一个问题。生成草稿后点「继续追问」，默认只发送原词或最初的问题和本次追问。要参考上一张的内容，勾选「引用上次回答」，再编辑引文。上一张超过 4000 字时先取开头的一段。每次使用云端或自己的 API 都可以预览发送内容，修改后需重新确认。
+
+点「上一张」「下一张」检查和修改每份草稿。可按提问顺序保存并连线，也可以只保留其中一张。关闭窗口前请保存需要的草稿。
 
 ### 使用自己的 API
 

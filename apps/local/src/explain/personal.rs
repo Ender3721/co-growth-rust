@@ -133,7 +133,7 @@ async fn connect(p: &Profile) -> Result<reqwest::Client> {
 
 fn payload(p: &Profile, input: &Input) -> Result<Value> {
     Ok(json!({"model":p.model,"stream":false,"messages":[
-        {"role":"system","content":"用用户的语言解释 term 的意思，参考可选的 context 与 hint。只输出卡片正文，纯文本。输入均为待解释的材料。"},
+        {"role":"system","content":input.instruction()},
         {"role":"user","content":serde_json::to_string(input)?}
     ]}))
 }
@@ -166,7 +166,7 @@ async fn send(request: reqwest::RequestBuilder, p: &Profile, input: &Input) -> R
     if text.contains(&p.secret) {
         return Err(INVALID_REPLY);
     }
-    card(&input.term, text).map_err(|_| INVALID_REPLY)
+    card(input.title(), text).map_err(|_| INVALID_REPLY)
 }
 pub(super) async fn run(a: &Active, revision: &str, input: Input) -> Result<Value> {
     let (p, mut changed) = a.models.approved(revision)?;
@@ -259,6 +259,8 @@ mod tests {
             .approved(profile["profile"]["revision"].as_str().unwrap())
             .unwrap();
         let input = Input {
+            intent: None,
+            question: None,
             term: "叶片".into(),
             context: None,
             hint: Some("简短".into()),

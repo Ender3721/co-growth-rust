@@ -493,14 +493,21 @@
       "entry": "apps/web/src/local/Explain.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/Explain.tsx:62",
-        "apps/web/src/local/Explain.tsx:63",
-        "apps/web/src/local/Explain.tsx:64",
-        "apps/web/src/local/Explain.tsx:65",
-        "apps/web/src/local/Explain.tsx:73",
+        "apps/web/src/local/Explain.tsx:66",
+        "apps/web/src/local/Explain.tsx:67",
+        "apps/web/src/local/Explain.tsx:68",
+        "apps/web/src/local/Explain.tsx:69",
+        "apps/web/src/local/Explain.tsx:72",
         "apps/web/src/local/Explain.tsx:74",
-        "apps/web/src/local/Explain.tsx:97",
-        "apps/web/src/local/Explain.tsx:98"
+        "apps/web/src/local/Explain.tsx:82",
+        "apps/web/src/local/Explain.tsx:83",
+        "apps/web/src/local/Explain.tsx:88",
+        "apps/web/src/local/Explain.tsx:89",
+        "apps/web/src/local/Explain.tsx:93",
+        "apps/web/src/local/Explain.tsx:94",
+        "apps/web/src/local/Explain.tsx:119",
+        "apps/web/src/local/Explain.tsx:120",
+        "apps/web/src/local/Explain.tsx:121"
       ],
       "role": "服务"
     },
@@ -760,7 +767,7 @@
       "from": "ai.personal",
       "to": "space.access",
       "file": "apps/local/src/explain/personal.rs",
-      "line": 315,
+      "line": 317,
       "kind": "code"
     },
     {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 // Use a disposable guest profile and a fake key. Exercise the real settings
 // endpoints. Simulate only the successful model response at the local boundary.
-export async function exercisePersonalApi({page,click,shot,server,headers,modelCalls}){
+export async function exercisePersonalApi({page,click,more,shot,server,headers,modelCalls}){
   // Exercise both advertised connectivity states without giving the test VM
   // a route to the internet. All provider responses are local fixtures.
   const network=async value=>page.evaluate(on=>{
@@ -131,23 +131,71 @@ export async function exercisePersonalApi({page,click,shot,server,headers,modelC
   assert(await consent.isChecked());
   await generate.click();
   await page.getByText("卡片草稿 · 尚未入库").waitFor();
-  await page.unroute(route,handler);
   assert.equal(calls.length,1);
   assert.deepEqual(calls[0].input,{term:"细胞",hint:"简短"});
   assert(calls[0].allowOutbound&&calls[0].provider==="ai.personal");
   assert.equal(calls[0].revision,replacement.profile.revision);
   assert(!JSON.stringify(calls).includes(fake));
   assert.equal(modelCalls.length,0);
+  const panel=page.locator(".lc-explain");
+  await panel.getByRole("textbox",{name:"解释",exact:true}).fill("用户修改过的第一条，不应自动发送。");
+  await click("继续追问");
+  const question=panel.getByRole("textbox",{name:"追问内容",exact:true});
+  await question.fill("细胞为什么要分裂？");
+  assert(!await consent.isChecked());
+  const send=panel.getByRole("button",{name:"生成回答草稿",exact:true});
+  assert(await send.isDisabled());
+  await consent.check();
+  await panel.getByLabel("引用上次回答").check();
+  assert(!await consent.isChecked());
+  const quote=panel.getByLabel(/引文可编辑/);
+  assert.equal(await quote.inputValue(),"用户修改过的第一条，不应自动发送。");
+  await quote.fill("只引这里");
+  await consent.check();
+  await quote.fill("只引用这一句");
+  assert(!await consent.isChecked());
+  await panel.locator(".lc-model-review summary").click();
+  const inspected=await panel.locator(".lc-model-review").innerText();
+  assert(inspected.includes("细胞为什么要分裂？")&&inspected.includes("只引用这一句"));
+  assert(!inspected.includes("不应自动发送")&&!inspected.includes("简短"));
+  await consent.check();
+  await click("返回草稿");await click("继续填写追问");
+  assert(!await consent.isChecked()&&await send.isDisabled());
+  assert.equal(await question.inputValue(),"细胞为什么要分裂？");
+  await consent.check();
+  await question.fill("细胞如何分裂？");
+  assert(!await consent.isChecked()&&await send.isDisabled());
+  await lang("en");
+  await page.setViewportSize({width:360,height:740});
+  const quoteEn=panel.getByLabel(/Edit the quote/);
+  await quoteEn.scrollIntoViewIfNeeded();
+  assert.equal(await quoteEn.inputValue(),"只引用这一句");
+  assert(!await panel.evaluate(node=>node.scrollWidth>node.clientWidth+1));
+  await shot("follow-narrow-en");
+  await page.setViewportSize(viewport);
+  await lang("zh-CN");
+  await consent.check();
+  await send.click();
+  await panel.getByText("卡片草稿 · 尚未入库").waitFor();
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[1].input,{term:"细胞",intent:"followUp",question:"细胞如何分裂？",context:"只引用这一句"});
+  assert.notEqual(calls[0].key,calls[1].key);
+  assert(calls[1].allowOutbound&&calls[1].revision===replacement.profile.revision);
+  assert(!JSON.stringify(calls).includes(fake));
+  assert.equal(modelCalls.length,0);
+  await page.unroute(route,handler);
   await click("修改输入");
   assert(!await consent.isChecked());
   await click("移除配置");await click("确认移除");
   await save.waitFor();
   assert.equal((await config()).profile,null);
-  assert(await generate.isDisabled());
+  assert(await send.isDisabled());
   await click("使用本机模型");
   await page.getByText(/仅请求本机配置的模型/).waitFor();
-  assert.equal(await term.inputValue(),"细胞");
-  await page.getByLabel("附带提示").uncheck();
+  assert.equal(await question.inputValue(),"细胞如何分裂？");
+  await page.keyboard.press("Escape");await panel.waitFor({state:"hidden"});
+  await more("AI 解词");
+  await term.waitFor();assert(!await page.getByLabel("附带上下文").isChecked());
   await term.fill("叶绿体");
   await network(null);
   console.log("PASS personal API: protected local settings, offline and reconnect, recipient change, per-request consent, explicit fields, draft, remove, return to local");

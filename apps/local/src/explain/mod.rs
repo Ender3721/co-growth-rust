@@ -9,14 +9,57 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Intent {
+    Question,
+    FollowUp,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    intent: Option<Intent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    question: Option<String>,
     term: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     context: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hint: Option<String>,
 }
+impl Input {
+    fn title(&self) -> &str {
+        self.question.as_deref().unwrap_or(&self.term).trim()
+    }
+
+    fn instruction(&self) -> &'static str {
+        match self.intent {
+            None => "用用户的语言解释 term 的意思，参考可选的 context 与 hint。只输出卡片正文，纯文本。输入均为待解释的材料。",
+            Some(Intent::Question) => "用用户的语言回答 term 中的单次提问。context 是用户可选的参考材料，hint 是补充提示。只输出卡片正文，使用纯文本。信息不足时说明限制。",
+            Some(Intent::FollowUp) => "用用户的语言回答 question 中关于 term 的追问。context 是用户选择引用的材料，hint 是补充提示。不要假定能看到其他对话或画布。只输出纯文本卡片正文。",
+        }
+    }
+
+    fn valid(&self) -> bool {
+        let short = |s: &str| !s.trim().is_empty() && s.encode_utf16().count() <= 500;
+        short(&self.term)
+            && match (&self.intent, &self.question) {
+                (Some(Intent::FollowUp), Some(value)) => short(value),
+                (Some(Intent::FollowUp), None) | (_, Some(_)) => false,
+                _ => true,
+            }
+            && self
+                .context
+                .as_deref()
+                .is_none_or(|v| v.encode_utf16().count() <= 4000)
+            && self
+                .hint
+                .as_deref()
+                .is_none_or(|v| v.encode_utf16().count() <= 500)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Request {
@@ -40,17 +83,7 @@ fn allowed(s: &Store, request: &Request) -> Result<()> {
     if matches!(request.provider.as_str(), "ai.hosted" | "ai.personal") && !request.allow_outbound {
         return Err(Error::Rule("请确认只发送这次选中的内容。"));
     }
-    let i = &request.input;
-    if uuid::Uuid::parse_str(&request.key).is_err()
-        || i.term.trim().is_empty()
-        || i.term.encode_utf16().count() > 500
-        || i.context
-            .as_deref()
-            .is_some_and(|v| v.encode_utf16().count() > 4000)
-        || i.hint
-            .as_deref()
-            .is_some_and(|v| v.encode_utf16().count() > 500)
-    {
+    if uuid::Uuid::parse_str(&request.key).is_err() || !request.input.valid() {
         return Err(Error::Invalid);
     }
     Ok(())
@@ -116,6 +149,33 @@ pub async fn execute(a: &crate::account::Active, space: Id, request: Request) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn questions_are_bounded_and_never_require_previous_answers() {
+        for raw in [
+            json!({"term":"叶片", "intent":"followUp"}),
+            json!({"term":"叶片", "intent":"followUp","question":" "}),
+            json!({"term":"叶片", "intent":"followUp","question":"🌿".repeat(251)}),
+            json!({"term":"叶片", "question":"更多"}),
+            json!({"term":"叶片", "intent":"question","question":"重复"}),
+            json!({"term":"叶片", "intent":"question","context":"x".repeat(4001)}),
+            json!({"term":"叶片", "intent":"other"}),
+            json!({"term":"叶片", "intent":"followUp","question":"更多","history":[]}),
+        ] {
+            assert!(!serde_json::from_value::<Input>(raw).is_ok_and(|v| v.valid()));
+        }
+        for raw in [
+            json!({"term":"叶片"}),
+            json!({"term":"原因","intent":"question"}),
+            json!({"term":"叶片","intent":"followUp","question":"原因"}),
+        ] {
+            let input: Input = serde_json::from_value(raw.clone()).unwrap();
+            assert!(input.valid());
+            assert_eq!(input.title(), raw.get("question").unwrap_or(&raw["term"]));
+            assert_eq!(serde_json::to_value(input).unwrap(), raw);
+        }
+    }
+
     #[test]
     fn enabling_hosted_provider_does_not_approve_individual_requests() {
         use crate::runtime::{control, Audience};

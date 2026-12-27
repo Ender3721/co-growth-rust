@@ -22,7 +22,7 @@ pub(super) async fn run(device: Option<&Device>, input: Input, key: &str) -> Res
     }
     let data = reply(response).await?;
     card(
-        data["title"].as_str().unwrap_or(&input.term),
+        data["title"].as_str().unwrap_or(input.title()),
         data["content"].as_str().ok_or(Error::Unavailable)?,
     )
 }
