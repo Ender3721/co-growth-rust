@@ -59,8 +59,8 @@
 .lc-trace-open:hover strong{color:var(--teal)}
 .lc-net-recycle{border-top:1px solid var(--line);padding-top:14px}
 .lc-net-recycle small{display:block;margin-top:4px}
-.app-shell .sidebar .nav-button:disabled:has(.lc-offline-tag){display:flex;cursor:default;opacity:1;color:var(--muted)}
-.app-shell .sidebar .nav-button .lc-offline-tag{margin-left:auto;font-size:12px}
+.app-shell .sidebar .nav-button:disabled:has(.lc-offline-tag){cursor:default;opacity:1;color:var(--muted)}
+.app-shell .sidebar .nav-button .lc-offline-tag{grid-area:1 / 3;justify-self:end;font-size:12px}
 @container online (max-width:720px){
   .lc-net-split{grid-template-columns:minmax(0,1fr)}
   .lc-net-list{max-height:210px}

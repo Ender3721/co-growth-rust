@@ -1,7 +1,7 @@
 import {useEffect,useState,type ReactNode} from "react";
-import {Footprints,MessageCircleMore,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
+import {Footprints,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
 import type {ObjectKind,SpaceObject} from "@co-growth/contracts/graph";
-import {CanvasIcon,CardIcon,LinkedGraphIcon} from "../ConceptIcons";
+import {CanvasIcon,CardIcon,FriendIcon,LinkedGraphIcon} from "../ConceptIcons";
 import {SidebarResizeHandle} from "../SidebarResizeHandle";
 import {onlineModules,onlinePanel,names,type OnlinePanel} from "./online/features";
 import {WorkbenchNavigation,OfflineLabel,type Availability} from "../workbench-ui";
@@ -140,7 +140,7 @@ export function WorkHome(props:Props){
       <WorkbenchNavigation label="主导航" items={{
         home:<div className="nav-group" role="group" aria-label="核心空间">
           {nav("首页",<LayoutDashboard size={18}/>)}
-          {online("friends",<MessageCircleMore size={18}/>)}
+          {online("friends",<FriendIcon size={22}/>)}
           {nav("空间",<UsersRound size={18}/>,"canvases",undefined,catalog.spaces.length)}
         </div>,
         content:<div className="nav-group nav-primary-sections" role="group" aria-label="内容导航">
