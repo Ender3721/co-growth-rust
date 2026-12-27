@@ -51,59 +51,72 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             |r| r.get(0),
         )?)
     };
-    if !exists("runtime_settings_v8")? {
-        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v8(
+    if !exists("runtime_settings_v9")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v9(
           scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
         );")?;
-        let has_v7 = exists("runtime_settings_v7")?;
+        let has_v8 = exists("runtime_settings_v8")?;
+        let has_v7 = has_v8 || exists("runtime_settings_v7")?;
         let has_v6 = has_v7 || exists("runtime_settings_v6")?;
         let has_v5 = has_v6 || exists("runtime_settings_v5")?;
         let has_online = has_v5 || exists("runtime_settings_v4")?;
         let has_projects = has_online || exists("runtime_settings_v3")?;
-        if has_v7 {
+        if has_v8 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v8
+                "INSERT INTO module_host.runtime_settings_v9
+                 SELECT * FROM module_host.runtime_settings_v8 WHERE scope='@device';",
+            )?;
+        } else if has_v7 {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v9
                  SELECT * FROM module_host.runtime_settings_v7 WHERE scope='@device';",
             )?;
         } else if has_v6 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v8
+                "INSERT INTO module_host.runtime_settings_v9
                 SELECT * FROM module_host.runtime_settings_v6 WHERE scope='@device';",
             )?;
         } else if has_v5 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v8
+                "INSERT INTO module_host.runtime_settings_v9
                 SELECT * FROM module_host.runtime_settings_v5 WHERE scope='@device';",
             )?;
         } else if has_online {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v8
+                "INSERT INTO module_host.runtime_settings_v9
                 SELECT * FROM module_host.runtime_settings_v4 WHERE scope='@device';",
             )?;
         } else if has_projects {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v8
+                "INSERT INTO module_host.runtime_settings_v9
                 SELECT * FROM module_host.runtime_settings_v3 WHERE scope='@device';",
             )?;
         } else if schema == 1 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v8
+                "INSERT INTO module_host.runtime_settings_v9
                 SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
             )?;
         } else {
             if exists("runtime_settings")? {
                 tx.execute_batch(
-                    "INSERT INTO module_host.runtime_settings_v8
+                    "INSERT INTO module_host.runtime_settings_v9
                     SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
                 )?;
             }
-            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v8
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v9
                 SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
         }
         let defaults = catalog().defaults();
         let mut saved = read(&tx, DEVICE, defaults.clone())?;
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
+                // Installation makes the adapter selectable. It stays unbound
+                // until the user explicitly changes the provider.
+                c.installed.entry("ai.personal".into()).or_insert(true);
+                if has_v8 {
+                    catalog().resolve(c).map_err(Error::Rule)?;
+                    continue;
+                }
                 // Do not put back a removed document reader, export module or wire.
                 c.installed.entry("graph.run".into()).or_insert(true);
                 if !has_v6 || c.installed.contains_key("file.cgraph") {
@@ -174,7 +187,7 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v8 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v9 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -232,7 +245,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v8"
+        "module_host.runtime_settings_v9"
     } else {
         "main.runtime_settings"
     })
@@ -421,16 +434,22 @@ pub fn control(db: &mut Connection, audience: Audience, input: Request) -> Resul
     let saved = host.merge(machine.current.clone(), &current, &next)?;
     let diff = before.live.delta(&after.live);
     let stop = diff.stopped.contains("object.operations");
-    // Consent is required both when selecting a hosted provider on an idle
-    // input and when reactivating an already configured cloud connection.
-    let hosted = |c: &Config| {
-        c.links
-            .get("model")
-            .is_some_and(|ids| ids.iter().any(|id| id == "ai.hosted"))
-    };
-    let outbound = (!hosted(&current) && hosted(&next))
-        || (before.live.provider("model") != Some("ai.hosted")
-            && after.live.provider("model") == Some("ai.hosted"));
+    // Rewiring between external services also needs an explicit decision.
+    // No installation, recovery or undo grants consent for a model call.
+    let external = |id: &str| matches!(id, "ai.hosted" | "ai.personal");
+    let selected = next
+        .links
+        .get("model")
+        .and_then(|ids| ids.first())
+        .map(String::as_str);
+    let prior = current
+        .links
+        .get("model")
+        .and_then(|ids| ids.first())
+        .map(String::as_str);
+    let enabled = after.live.provider("model");
+    let outbound = selected.is_some_and(external) && selected != prior
+        || enabled.is_some_and(external) && enabled != before.live.provider("model");
     let gaps = after
         .live
         .gaps
@@ -457,7 +476,9 @@ pub fn control(db: &mut Connection, audience: Audience, input: Request) -> Resul
         outbound
     ]));
     let Some(confirm) = input.confirm else {
-        return Ok(json!({"impact":impact,"token":token,"stopIO":stop,"outbound":outbound}));
+        return Ok(
+            json!({"impact":impact,"token":token,"stopIO":stop,"outbound":outbound,"provider":selected}),
+        );
     };
     if token != confirm {
         return Err(Error::Conflict);
@@ -466,7 +487,7 @@ pub fn control(db: &mut Connection, audience: Audience, input: Request) -> Resul
         return Err(Error::Rule("关闭最后一个存储实现前，须确认停止对象读写。"));
     }
     if outbound && !input.outbound {
-        return Err(Error::Rule("请先确认云端解词的外发范围。"));
+        return Err(Error::Rule("请先确认解词服务和外发范围。"));
     }
     if machine.current != saved {
         write(&tx, DEVICE, &saved, &machine.current)?;
@@ -583,4 +604,53 @@ fn upgrade_export_once_and_preserve_removed_modules() {
         )
         .unwrap();
     assert_eq!(raw, json!(old).to_string());
+}
+
+#[cfg(test)]
+#[test]
+fn v8_keeps_explicit_model_and_api_adapter_removal_on_reopen() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut old = catalog().defaults();
+    old.installed.remove("ai.personal");
+    old.installed.remove("graph.run");
+    old.links.remove("runDocument");
+    old.links.insert("model".into(), vec!["ai.hosted".into()]);
+    let mut previous = old.clone();
+    previous.links.remove("model");
+    let db = Connection::open(folder.path().join("modules.sqlite3")).unwrap();
+    db.execute_batch("CREATE TABLE runtime_settings_v8(scope TEXT PRIMARY KEY,revision INTEGER NOT NULL,current TEXT NOT NULL,previous TEXT)").unwrap();
+    db.execute(
+        "INSERT INTO runtime_settings_v8 VALUES (?1, 8, ?2, ?3)",
+        params![DEVICE, json!(old).to_string(), json!(previous).to_string()],
+    )
+    .unwrap();
+    drop(db);
+    let db = Connection::open_in_memory().unwrap();
+    attach(&db, folder.path()).unwrap();
+    let saved: Revision<Config> = read(&db, DEVICE, catalog().defaults()).unwrap();
+    assert_eq!(saved.version, 8);
+    assert_eq!(saved.current.links["model"], ["ai.hosted"]);
+    assert!(!saved.current.installed.contains_key("graph.run"));
+    assert!(!saved.previous.unwrap().links.contains_key("model"));
+    assert!(saved.current.installed["ai.personal"]);
+    let mut removed = saved.current;
+    removed.installed.remove("ai.personal");
+    db.execute(
+        "UPDATE module_host.runtime_settings_v9 SET current=?1",
+        [json!(removed).to_string()],
+    )
+    .unwrap();
+    drop(db);
+    let db = Connection::open_in_memory().unwrap();
+    attach(&db, folder.path()).unwrap();
+    let reopened: Revision<Config> = read(&db, DEVICE, catalog().defaults()).unwrap();
+    assert!(!reopened.current.installed.contains_key("ai.personal"));
+    let prior: String = db
+        .query_row(
+            "SELECT current FROM module_host.runtime_settings_v8",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(prior, json!(old).to_string());
 }

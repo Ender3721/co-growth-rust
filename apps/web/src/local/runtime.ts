@@ -4,7 +4,7 @@ import type {Progress,ProgressStore} from "../features/guide-tasks";
 type Protocol={capability:string;input:string;output:string;version:number};
 export type Implementation={
   id:string;name:string;scope:string;task:string;entry:string;layer:"base"|"extension"|"core";
-  owns:string;fallback:string;location:"local"|"cloud";outbound:string[];verify:string;
+  owns:string;fallback:string;location:"local"|"cloud"|"external";outbound:string[];verify:string;
   offers:Protocol[];areas:string[]
 };
 export type Slot={id:string;name:string;consumer:string;protocol:Protocol;min:number;max:number;defaults:string[]};
@@ -24,7 +24,7 @@ export type Runtime={
 export type Change={op:"enable"|"disable"|"uninstall"|"install";id:string}
   |{op:"connect"|"disconnect";slot:string;id:string}
   |{op:"defaults"}|{undo:"device"};
-export type Impact={token:string;stopIO:boolean;outbound:boolean;
+export type Impact={token:string;stopIO:boolean;outbound:boolean;provider?:string|null;
   impact:{changes:{stopped:string[];resumed:string[];changed:string[]};gaps:Missing[];transitions:{id:string;from:Phase;to:Phase}[]}};
 const base=(space:string)=>"/spaces/"+encodeURIComponent(space);
 

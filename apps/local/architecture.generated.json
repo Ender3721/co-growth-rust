@@ -493,13 +493,14 @@
       "entry": "apps/web/src/local/Explain.tsx",
       "layer": "extension",
       "actions": [
-        "切换实现 · apps/web/src/local/Explain.tsx:54",
-        "使用云端解词 · DeepSeek · apps/web/src/local/Explain.tsx:55",
-        "使用本机模型 · apps/web/src/local/Explain.tsx:56",
-        "保存到当前画布 · apps/web/src/local/Explain.tsx:63",
-        "修改输入 · apps/web/src/local/Explain.tsx:64",
-        "apps/web/src/local/Explain.tsx:76",
-        "停止等待 · apps/web/src/local/Explain.tsx:77"
+        "apps/web/src/local/Explain.tsx:62",
+        "apps/web/src/local/Explain.tsx:63",
+        "apps/web/src/local/Explain.tsx:64",
+        "apps/web/src/local/Explain.tsx:65",
+        "apps/web/src/local/Explain.tsx:73",
+        "apps/web/src/local/Explain.tsx:74",
+        "apps/web/src/local/Explain.tsx:97",
+        "apps/web/src/local/Explain.tsx:98"
       ],
       "role": "服务"
     },
@@ -509,6 +510,16 @@
       "scope": "解词",
       "task": "使用本机可用模型",
       "entry": "apps/local/src/explain/local.rs",
+      "layer": "base",
+      "actions": [],
+      "role": "服务"
+    },
+    {
+      "id": "ai.personal",
+      "name": "自己的 API",
+      "scope": "解词",
+      "task": "逐次确认后直接请求自己配置的模型",
+      "entry": "apps/local/src/explain/personal.rs",
       "layer": "base",
       "actions": [],
       "role": "服务"
@@ -732,6 +743,27 @@
       "kind": "code"
     },
     {
+      "from": "ai.personal",
+      "to": "card.content",
+      "file": "apps/local/src/explain/personal.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "ai.personal",
+      "to": "device.login",
+      "file": "apps/local/src/explain/personal.rs",
+      "line": 3,
+      "kind": "code"
+    },
+    {
+      "from": "ai.personal",
+      "to": "space.access",
+      "file": "apps/local/src/explain/personal.rs",
+      "line": 315,
+      "kind": "code"
+    },
+    {
       "from": "canvas.library",
       "to": "card.content",
       "file": "apps/local/src/editor.rs",
@@ -784,7 +816,7 @@
       "from": "device.login",
       "to": "card.content",
       "file": "apps/local/src/account/mod.rs",
-      "line": 6,
+      "line": 7,
       "kind": "code"
     },
     {
@@ -1129,7 +1161,7 @@
       "kind": "composition",
       "label": "卡片组成联图",
       "file": "apps/local/src/model.rs",
-      "line": 107
+      "line": 108
     },
     {
       "from": "canvas.library",
@@ -1137,7 +1169,7 @@
       "kind": "composition",
       "label": "画布放置联图",
       "file": "apps/local/src/model.rs",
-      "line": 119
+      "line": 120
     },
     {
       "from": "canvas.library",
@@ -1145,7 +1177,7 @@
       "kind": "composition",
       "label": "画布可放独立卡片",
       "file": "apps/local/src/model.rs",
-      "line": 130
+      "line": 131
     },
     {
       "from": "space.access",

@@ -1,3 +1,4 @@
+import {t} from "../i18n";
 import {useState,type ReactNode} from "react";
 import {ArrowRight,Blocks,Database,Monitor,Network,Palette,Search,SlidersHorizontal,Sparkles} from "lucide-react";
 import {setChildToParentArrows,useChildToParentArrows} from "../graphArrowPreference";
@@ -6,6 +7,7 @@ import type {Layout} from "../workbench-ui/layout";
 import {phase,type Runtime} from "./runtime";
 import {useModuleChanges} from "./RuntimeInspector";
 import "./settings.css";
+import {ModelAccess,useModelAccess} from "./ModelAccess";
 
 const tabs=[["basic","基础设置"],["advanced","进阶设置"],["platform","平台信息"]] as const;
 type Props={
@@ -17,6 +19,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
   const [category,select]=useState(0),[query,search]=useState("");
   const reverse=useChildToParentArrows();
   const change=useModuleChanges(r,apply);
+  const personal=useModelAccess(category===0);
   const disabled=busy||change.busy;
   const {modules}=r.catalog;
   const extensions=Object.values(modules).filter(m=>m.layer==="extension");
@@ -32,12 +35,12 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
     const current=r.report.bound[slot]?.[0];
     if(!port)return null;
     const available=port.providers.filter(id=>modules[id]&&r.device.installed[id]);
-    return <div className="lc-preference">
+    return <div className={"lc-preference"+(slot==="model"?" lc-model-switch":"")}>
       <strong>{label}</strong>
-      {current&&available.length===1?<span>{modules[current].name}</span>:<div className="lc-switch" role="group" aria-label={label}>
+      {current&&available.length===1?<span>{t(modules[current].name)}</span>:<div className="lc-switch" role="group" aria-label={label}>
         {available.map(id=><button key={id} aria-pressed={current===id}
           disabled={disabled||current!==id&&(!port.connectable.includes(id)||r.offline&&r.network.includes(id))}
-          onClick={()=>{if(current!==id)change.edit({op:"connect",slot,id});}}>{modules[id].name}</button>)}
+          onClick={()=>{if(current!==id)change.edit({op:"connect",slot,id});}}>{t(modules[id].name)}</button>)}
         {!current&&<button onClick={()=>configure(port.consumer)}>查看接线</button>}
       </div>}
     </div>;
@@ -68,11 +71,13 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
           onChange={e=>visibility(e.currentTarget.checked)}/>离线时隐藏不可用的模块</label>
       </section>
       <section className="settings-section">
-        <h3><Sparkles size={18}/>模型与解词</h3>
-        {provider("model","解词模型")}
-        <p>{!r.enabled.includes("ai.explain")?"解词已暂停，可在进阶设置中查看。":
-          r.report.bound.model?.[0]==="ai.hosted"?"每次生成前需确认发送的词句和上下文。":"使用本机模型时，词句和上下文留在这台电脑上。"}</p>
-        <button className="lc-configure" disabled={disabled} onClick={()=>configure("ai.explain")}>配置解词模块 <ArrowRight size={15}/></button>
+        <h3><Sparkles size={18}/>{t("模型与解词")}</h3>
+        {provider("model",t("解词模型"))}
+        <p>{!r.enabled.includes("ai.explain")?t("解词已暂停，可在进阶设置中查看。"):
+          r.report.bound.model?.[0]==="ai.personal"?t("发送前会显示服务地址和你勾选的内容。"):
+          r.report.bound.model?.[0]==="ai.hosted"?t("每次生成前需确认发送的词句和上下文。"):t("使用本机模型时，词句和上下文留在这台电脑上。")}</p>
+        {category===0&&<ModelAccess state={personal} disabled={disabled} selected={r.report.bound.model?.[0]==="ai.personal"}/>}
+        <button className="lc-configure" disabled={disabled} onClick={()=>configure("ai.explain")}>{t("配置解词模块")} <ArrowRight size={15}/></button>
       </section>
       <section className="settings-section">
         <h3><Blocks size={18}/>模块管理</h3>

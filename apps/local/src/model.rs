@@ -28,6 +28,7 @@ pub enum Error {
     Limited,
     Revoked,
     OnlineConsent,
+    ModelChanged,
     Offline,
     Rule(&'static str),
 }

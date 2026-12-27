@@ -59,6 +59,7 @@ impl IntoResponse for Error {
             Error::Stopped => (409, "此操作所需的功能已停用，可在基础设置中恢复。"),
             Error::Storage => (500, "保存未完成，请检查本地存储。"),
             Error::Revoked => (401, "设备授权已失效，请重新登录。"),
+            Error::ModelChanged => (409, "API 设置已经改变。请重新确认接收方。"),
             Error::Offline => (423, "已设为离线。切回在线后可继续。"),
             Error::OnlineConsent => (412, "请先在官网确认这台设备的在线功能。"),
             Error::Limited => (429, "请求频繁，请稍后重试。"),
@@ -197,14 +198,18 @@ async fn catalog_exposes_synced_days_only_to_the_active_personal_profile() {
 }
 async fn detail(Extension(a): Extension<Active>, Path((space, v)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| {
-        let mut detail=Store::authorized(db, &space)?
+        let mut detail = Store::authorized(db, &space)?
             .require("canvas.library")?
             .detail(&v)?;
-        let attached:bool=db.query_row(
+        let attached: bool = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM graph_documents d,json_each(d.manifest,'$.parts') part
             WHERE d.space=?1 AND d.view=?2 AND json_extract(part.value,'$.name') LIKE 'media/%')",
-            [&space,&v],|row|row.get(0))?;
-        if attached {detail["canvas"]["file_attachments"]=serde_json::json!(true);}
+            [&space, &v],
+            |row| row.get(0),
+        )?;
+        if attached {
+            detail["canvas"]["file_attachments"] = serde_json::json!(true);
+        }
         Ok(detail)
     })
     .await
@@ -324,6 +329,25 @@ async fn visibility(
     a.run(move |db| crate::runtime::set_visibility(db, value))
         .await
 }
+async fn model_access(Extension(active): Extension<Active>) -> Reply {
+    let vault = active.models;
+    tokio::task::spawn_blocking(move || vault.status().map(Json))
+        .await
+        .map_err(|_| Error::Storage)?
+}
+async fn update_model_access(
+    Extension(active): Extension<Active>,
+    input: std::result::Result<
+        Json<crate::account::model_vault::Change>,
+        axum::extract::rejection::JsonRejection,
+    >,
+) -> Reply {
+    let Json(change) = input.map_err(|_| Error::Invalid)?;
+    let vault = active.models;
+    tokio::task::spawn_blocking(move || vault.change(change).map(Json))
+        .await
+        .map_err(|_| Error::Storage)?
+}
 async fn change(
     Extension(a): Extension<Active>,
     Json(input): Json<crate::runtime::Request>,
@@ -384,6 +408,12 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/explain", post(explain))
         .route("/api/session/canvas-reply", post(canvas_reply))
         .route("/api/runtime", get(runtime).post(change))
+        .route(
+            "/api/model-access",
+            get(model_access)
+                .post(update_model_access)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/api/runtime/visibility", post(visibility))
         .route("/api/spaces/{space}/views/{view}", get(detail))
         .route("/api/spaces/{space}/commands/{key}", post(mutate))

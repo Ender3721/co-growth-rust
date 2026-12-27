@@ -126,6 +126,11 @@ impl Host {
     // For required inputs count the remaining *bound* providers, transitively.
     pub fn internet(&self, report: &Resolution) -> Set {
         let mut needed = self.network.clone();
+        // Independent of account authorization. No network modules load for
+        // a fresh local library. Only an explicit binding needs the internet.
+        if report.provider("model") == Some("ai.personal") {
+            needed.insert("ai.personal".to_owned());
+        }
         loop {
             let count = needed.len();
             for port in self

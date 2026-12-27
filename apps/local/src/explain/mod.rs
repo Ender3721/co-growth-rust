@@ -1,6 +1,7 @@
-//! Both providers yield text only. Persisting a card is a separate user action.
+//! Model providers yield text only. Persisting a card is a separate user action.
 mod cloud;
 mod local;
+pub(crate) mod personal;
 use crate::{db::Store, model::*};
 pub use local::{canvas, CanvasRequest};
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ pub struct Input {
 pub struct Request {
     provider: String,
     key: String,
+    revision: Option<String>,
     #[serde(default)]
     allow_outbound: bool,
     input: Input,
@@ -32,7 +34,10 @@ fn allowed(s: &Store, request: &Request) -> Result<()> {
     if report.provider("model") != Some(&request.provider) {
         return Err(Error::Conflict);
     }
-    if request.provider == "ai.hosted" && !request.allow_outbound {
+    if (request.provider == "ai.personal") != request.revision.is_some() {
+        return Err(Error::Invalid);
+    }
+    if matches!(request.provider.as_str(), "ai.hosted" | "ai.personal") && !request.allow_outbound {
         return Err(Error::Rule("请确认只发送这次选中的内容。"));
     }
     let i = &request.input;
@@ -93,6 +98,14 @@ pub async fn execute(a: &crate::account::Active, space: Id, request: Request) ->
     }
     match request.provider.as_str() {
         "ai.local" => local::run(request.input).await,
+        "ai.personal" => {
+            a.connected(personal::run(
+                a,
+                request.revision.as_deref().ok_or(Error::Invalid)?,
+                request.input,
+            ))
+            .await
+        }
         "ai.hosted" => {
             a.connected(cloud::run(a.device.as_ref(), request.input, &request.key))
                 .await

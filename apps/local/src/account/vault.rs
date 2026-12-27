@@ -5,7 +5,7 @@ use crate::model::{Error, Result};
 use std::path::Path;
 
 #[cfg(windows)]
-fn transform(input: &mut [u8], seal: bool) -> Result<Vec<u8>> {
+pub(super) fn transform(input: &mut [u8], seal: bool) -> Result<Vec<u8>> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::{
         Foundation::LocalFree,

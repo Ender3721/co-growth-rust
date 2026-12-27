@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.19/Co-Growth-Local-0.3.19-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.19)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.20/Co-Growth-Local-0.3.20-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.20)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -143,7 +143,17 @@ pnpm local
 
 在卡片中选词后点「划词解释」，也可以在「更多 → AI 解词」输入词句。默认只使用词句。可单独勾选并编辑上下文和提示。先查看草稿，再决定是否保存及是否连到原卡片。切换模型时保留已修改的草稿，显示原来的生成方式，不会自动重新发出请求。
 
-需要云端处理时，在本地版登录，选择托管实现，核对本次外发的输入。云端默认使用 DeepSeek。未选择的上下文、整幅画布和本机库不会随解词请求发出。无需复制账号或模型密钥。登录、同步、云端解词可以分别停用，停用登录也会暂停依赖它的服务。
+### 使用自己的 API
+
+1. 从「设置 → 基础设置 → 模型与解词」选择「自己的 API」，也可以直接在「AI 解词」面板切换。无需登录 Co-Growth。
+2. 填写兼容 Chat Completions 的公开 HTTPS 地址、模型标识和密钥。地址用标准端口 443，可填 `https://api.example.com/v1` 或完整的 `/chat/completions` 接口地址。保存时不联系服务商。
+3. 检查收件域名、模型和「查看本次发送内容」。只会附上已选择的字段、固定解词指令，以及调用服务所需的模型标识和密钥。每次都要勾选确认并点「生成解释草稿」。请求直达该服务商，可能产生费用。失败时保留输入，可自行改用本机模型。
+
+Windows 使用当前系统用户的凭据保护本机配置。密钥保存在单独的 `model-access.sqlite3`，不随画布、图文件和账号同步。独立本机库和不同登录账号分别配置。其他系统仅在当前会话中保留。点「移除配置」可删除当前身份的这份配置，已有卡片保留。
+
+### 使用 Co-Growth 托管服务
+
+在本地版登录，选择托管实现，核对本次外发的输入。云端默认使用 DeepSeek。未选择的上下文、整幅画布和本机库不会随解词请求发出。无需复制账号或模型密钥。登录、同步、云端解词可以分别停用，停用登录也会暂停依赖它的服务。
 
 ## 编译与检查
 

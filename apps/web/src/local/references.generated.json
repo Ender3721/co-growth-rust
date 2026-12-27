@@ -6,6 +6,24 @@
     "line": 2
   },
   {
+    "from": "ai.personal",
+    "to": "card.content",
+    "file": "apps/local/src/explain/personal.rs",
+    "line": 3
+  },
+  {
+    "from": "ai.personal",
+    "to": "device.login",
+    "file": "apps/local/src/explain/personal.rs",
+    "line": 3
+  },
+  {
+    "from": "ai.personal",
+    "to": "space.access",
+    "file": "apps/local/src/explain/personal.rs",
+    "line": 315
+  },
+  {
     "from": "canvas.library",
     "to": "card.content",
     "file": "apps/local/src/editor.rs",
@@ -51,7 +69,7 @@
     "from": "device.login",
     "to": "card.content",
     "file": "apps/local/src/account/mod.rs",
-    "line": 6
+    "line": 7
   },
   {
     "from": "device.sync",

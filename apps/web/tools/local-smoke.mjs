@@ -292,6 +292,12 @@ try{
   await click("退出引领");
   await more("AI 解词");
   await page.getByLabel("待解词句").fill("叶绿体");
+  const {exercisePersonalApi}=await import("./model-access-smoke.mjs");
+  assert.deepEqual(failed,[]);
+  await exercisePersonalApi({page,click,shot,server,headers,modelCalls});
+  // Only the intentional malformed URL and stale revision should have failed.
+  assert.deepEqual(failed,["400 /api/model-access","409 /api/spaces/personal/explain"]);
+  failed.length=0;
   await click("切换实现");
   await page.locator(".run-info .run-row",{hasText:"本机模型"}).first().waitFor();
   assert.equal(await page.locator(".run-info .run-row",{hasText:"Co-Growth 云端"}).count(),0);

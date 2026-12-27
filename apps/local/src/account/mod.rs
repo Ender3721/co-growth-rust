@@ -1,6 +1,7 @@
 //! The session, local library and device credential switch together. Already
 //! dispatched operations hold the old library. No request chooses a database.
 pub mod cloud;
+pub(crate) mod model_vault;
 mod routes;
 mod vault;
 use crate::{db, model::*};
@@ -41,6 +42,7 @@ impl Device {
 }
 #[derive(Clone)]
 pub struct Active {
+    pub(crate) models: Arc<model_vault::ModelVault>,
     pub(crate) progress: crate::sync::Progress,
     pub db: Arc<Mutex<Connection>>,
     pub device: Option<Device>,
@@ -78,6 +80,7 @@ impl Active {
         crate::cgraph::attach(&db, &dir.join("cgraph-files.sqlite3"))?;
         Ok(Self {
             progress: Default::default(),
+            models: Arc::new(model_vault::ModelVault::new(dir, device.as_ref())),
             offline: tokio::sync::watch::channel(device.as_ref().is_some_and(|d| d.offline)).0,
             db: Arc::new(Mutex::new(db)),
             device,
@@ -205,6 +208,7 @@ impl Accounts {
         }
         let mut result = next.identity();
         result["session"] = json!(next.key);
+        current.models.close();
         *current = next;
         Ok(result)
     }

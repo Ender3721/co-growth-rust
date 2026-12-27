@@ -1,3 +1,4 @@
+import {t} from "../i18n";
 import {ArrowLeftRight,Check,ChevronRight,Plus,Power,RotateCcw,Trash2,Unplug} from "lucide-react";
 import {layers,phase,phaseNames,runtimeRepo,type Apply,type Change,type Impact,type Runtime} from "./runtime";
 import {failure} from "./repository";
@@ -45,7 +46,7 @@ export function Inspector({data:r,focus:id,choose,edit,open}:Props){
   const candidates=r.diagram.ports.filter(p=>p.connectable.includes(id)).map(p=>slots[p.id]);
   if(!mod)return null;
   return <section className="run-info">
-    <div className="run-kicker">{mod.scope} · {layers[mod.layer]} · {mod.location==="cloud"?"云端":"本机"}</div>
+    <div className="run-kicker">{mod.scope} · {layers[mod.layer]} · {mod.location==="external"?t("外部服务"):mod.location==="cloud"?"云端":"本机"}</div>
     <h2>{mod.name}</h2><p>{mod.task}</p>
     <small>{phase(r,id)} · {mod.id}</small>
     {r.phases[id]==="standby"&&<p>已保留本机设置。接入正在使用的功能后即可生效。</p>}
@@ -114,7 +115,7 @@ export function Review({data,preview,operation,back,confirm,busy}:{data:Runtime;
       </details>}
     </article>
     {preview.stopIO&&<label><input type="checkbox" checked={stop} onChange={e=>halt(e.target.checked)}/>确认停止对象读写，仍可恢复接线。</label>}
-    {preview.outbound&&<label><input type="checkbox" checked={consent} onChange={e=>allow(e.target.checked)}/>选择 Co-Growth 云端解词。提交解词时会发送词句和主动勾选的上下文、提示。</label>}
+    {preview.outbound&&<label><input type="checkbox" checked={consent} onChange={e=>allow(e.target.checked)}/>{preview.provider==="ai.personal"?t("选择自己的 API。每次发送前都要确认接收方和内容。"):t("选择 Co-Growth 云端解词。提交解词时会发送词句和主动勾选的上下文、提示。")}</label>}
     <div className="run-actions"><button onClick={back} disabled={busy}>取消</button>
       <button className="run-primary" disabled={busy||preview.stopIO&&!stop||preview.outbound&&!consent} onClick={()=>confirm(stop,consent)}><Check/>确认应用</button></div>
   </dialog>;

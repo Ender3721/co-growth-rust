@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
 import {Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
 import {KnowledgeCanvas} from "../KnowledgeCanvas";
 import {t,useUiLanguage,useUiLanguagePreference} from "../i18n";
@@ -58,7 +58,7 @@ function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:ReactNod
     const dialog=ref.current!;dialog.showModal();
     return ()=>dialog.close();
   },[inline]);
-  const heading=<header><h2>{title??labels[panel]}</h2><button className="lc-icon" aria-label="关闭" onClick={close}><X size={18}/></button></header>;
+  const heading=<header><h2>{title??t(labels[panel])}</h2><button className="lc-icon" aria-label={t("关闭")} onClick={close}><X size={18}/></button></header>;
   if(inline)return <section className={"lc-panel lc-page page-enter lc-"+panel}>{heading}{children}</section>;
   return <dialog ref={ref} className={"lc-panel lc-"+panel} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
     if(e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right)close();}
@@ -76,6 +76,15 @@ function loadLayout():Layout {
   const value=localStorage.getItem("cg.local.text-size");
   return {...defaultLayout,size:value==="large"?"large":"normal"};
 }
+function observeNetwork(update:()=>void){
+  window.addEventListener("online",update);
+  window.addEventListener("offline",update);
+  return ()=>{
+    window.removeEventListener("online",update);
+    window.removeEventListener("offline",update);
+  };
+}
+const browserDisconnected=()=>!navigator.onLine;
 export function Workbench({account}:{account:AccountControls}){
   const language=useUiLanguage(),languagePreference=useUiLanguagePreference();
   const files=useGraphFiles();
@@ -134,7 +143,10 @@ export function Workbench({account}:{account:AccountControls}){
   const repo=useMemo(()=>localLibrary(space),[space]);
   const current=catalog?.views.find(v=>v.id===detail?.canvas.id);
   const loaded=useCallback((key:string)=>!!runtime?.enabled.includes(key),[runtime]);
-  const accessPolicy=useMemo(()=>moduleAvailability(loaded,runtime?.network??[],account.offline,!!runtime?.hideOffline),[loaded,runtime,account.offline]);
+  // Guest libraries have no account sync loop listening to connectivity changes.
+  const disconnected=useSyncExternalStore(observeNetwork,browserDisconnected);
+  const offline=account.offline||disconnected;
+  const accessPolicy=useMemo(()=>moduleAvailability(loaded,runtime?.network??[],offline,!!runtime?.hideOffline),[loaded,runtime,offline]);
   const enabled=useCallback((key:string)=>!unavailableHere.has(key)&&(
     runtime?.catalog.modules[key]?accessPolicy.usable(key):true),[runtime,accessPolicy]);
   const explanation=accessPolicy.state("ai.explain");
@@ -249,7 +261,7 @@ export function Workbench({account}:{account:AccountControls}){
   const projectPage=!editor&&panel==="library";
   const localPage=projectPage&&projectKind==="canvas"&&local&&enabled("file.cgraph");
   useEffect(()=>{
-    document.title=(build?"构建空间":localPage?t("本地空间"):projectPage?projectNames[projectKind]:panel?labels[panel]:editor?current?.title||"画布":"首页")+" · Co-Growth";
+    document.title=(build?"构建空间":localPage?t("本地空间"):projectPage?projectNames[projectKind]:panel?t(labels[panel]):editor?current?.title||"画布":"首页")+" · Co-Growth";
   },[build,panel,editor,current?.title,projectKind,projectPage,localPage,language,languagePreference]);
   const page=(next?:Panel,kind:Filter="card",key?:string)=>{
     if(busy)return;
@@ -306,7 +318,7 @@ export function Workbench({account}:{account:AccountControls}){
       if(stored){mount(n=>n+1);locate(focus);close();screen(true);}
     });
   }
-  async function chooseProvider(id:"ai.local"|"ai.hosted"){
+  async function chooseProvider(id:"ai.local"|"ai.hosted"|"ai.personal"){
     if(!runtime||busy)return;
     const operation={op:"connect" as const,slot:"model",id};
     const repo=runtimeRepo();
@@ -317,7 +329,7 @@ export function Workbench({account}:{account:AccountControls}){
     }
     const change=await repo.preview(current.revision,operation);
     if(change.stopIO||change.impact.gaps.length)throw Error("切换会影响其他功能，请在构建空间查看。");
-    if(change.outbound&&!confirm("将本机的解词方式切换到 Co-Growth 云端？只有逐次确认并点击生成后，才会发送词句和你勾选的上下文或提示。"))return;
+    if(change.outbound&&!confirm(id==="ai.personal"?t("将解词服务切换为自己的 API？每次发送前都要核对接收方和内容。"):t("将本机的解词方式切换到 Co-Growth 云端？只有逐次确认并点击生成后，才会发送词句和你勾选的上下文或提示。")))return;
     configure(await repo.apply(current.revision,operation,change.token,false,change.outbound));
   }
   function enterBuilder(key:string){
@@ -449,14 +461,14 @@ export function Workbench({account}:{account:AccountControls}){
   const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
       title={projectPage?projectNames[projectKind]+"详情":panel==="settings"?<>设置 <small className="lc-app-version">本地版 · v{runtime.appVersion}</small></>:undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
-      {panel==="tools"&&<MoreTools enabled={enabled} offline={account.offline||!navigator.onLine} hideOffline={runtime.hideOffline} busy={busy}
+      {panel==="tools"&&<MoreTools enabled={enabled} offline={offline} hideOffline={runtime.hideOffline} busy={busy}
         space={spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
         create={draft=>run({action:"newCanvas",title:draft.title,draft})}
         note={(title,content)=>void perform(async()=>{
           const created=await repo.send({action:"newCard",title,content});
           await load(space,current?.id);screen(false);page("library","card",created.object);
         })}>
-        {editing&&explanation!=="hidden"&&<button disabled={explanation==="offline"} onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/><span>AI 解词 {explanation==="offline"&&<OfflineLabel/>}</span><small>{explanation==="offline"?"云端模型需联网，可以在构建空间切换本机模型":"解释所选词句并预览草稿"}</small></button>}
+        {editing&&explanation!=="hidden"&&<button disabled={explanation==="offline"} onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/><span>{t("AI 解词")} {explanation==="offline"&&<OfflineLabel/>}</span><small>{explanation==="offline"?t("当前解词服务需联网，可在设置中切换为本机模型。"):t("解释所选词句并预览草稿")}</small></button>}
         {editing&&enabled("graph.generate")&&<button onClick={()=>setPanel("generate")}><Network/>联图生成<small>把文章或对话整理成卡片</small></button>}
         {enabled("study.session")&&<button onClick={()=>setPanel("study")}><BookOpen/>交互学习<small>回想、对照并记录学习进度</small></button>}
       </MoreTools>}
@@ -464,15 +476,15 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>
         <Generate runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
       {panel==="explain"&&<div hidden={!loaded("ai.explain")||!editing}>
-        <Explain canUseCloud={accessPolicy.usable("ai.hosted")} canUseLocal={!!runtime.device.installed["ai.local"]}
-          switchProvider={chooseProvider} offline={account.offline} lost={account.lost} logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
+        <Explain canUsePersonal={!!runtime.device.installed["ai.personal"]} canUseCloud={accessPolicy.usable("ai.hosted")} canUseLocal={!!runtime.device.installed["ai.local"]}
+          switchProvider={chooseProvider} offline={offline} lost={account.lost} logged={!!account.device} space={space} provider={runtime.report.bound.model?.[0]} selection={snippet} busy={busy} commit={insert} configure={()=>enterBuilder("ai.explain")}/></div>}
       {(panel==="study"&&!enabled("study.session")||panel==="explain"&&(!loaded("ai.explain")||!editing)||panel==="generate"&&(!enabled("graph.generate")||!editing))&&<>
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
       {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
       {panel==="spaces"&&<SpaceManager key={space+JSON.stringify(catalog.spaces.map(s=>s.title))} spaces={catalog.spaces} current={local&&enabled("file.cgraph")?LOCAL_FILES:space}
         canCreate={enabled("canvas.library")} files={enabled("file.cgraph")} busy={busy} run={run}
-        owner={account.device?.name} sync={!!account.device?.personal&&enabled("device.sync")} offline={account.offline}
+        owner={account.device?.name} sync={!!account.device?.personal&&enabled("device.sync")} offline={offline}
         enter={id=>void perform(async()=>{
           if(id!==LOCAL_FILES)await load(id);
           else {close();screen(false);showLocal(true);searchLocal("");}
@@ -499,7 +511,7 @@ export function Workbench({account}:{account:AccountControls}){
             if(confirm("移除「"+v.title+"」的这个位置？画布仍保留在对象库。"))run({action:"removeView",view:v.id,version:v.version});
           }}><Trash2 size={15}/></button></div>)}
       </>}
-      {panel==="settings"&&<LocalSettings data={{...runtime,offline:account.offline}} apply={configure} configure={enterBuilder}
+      {panel==="settings"&&<LocalSettings data={{...runtime,offline}} apply={configure} configure={enterBuilder}
         spaceName={spaceName} size={layout.size} resize={size=>{localStorage.setItem("cg.local.text-size",size);style({...layout,size});}}
         busy={busy||savingVisibility} visibility={hide=>{
           const before=runtime.hideOffline;
@@ -518,7 +530,7 @@ export function Workbench({account}:{account:AccountControls}){
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
   return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?layout:defaultLayout}>
     {!editor?<WorkHome localPage={localPage} localQuery={localQuery} searchLocal={searchLocal} moduleState={accessPolicy.state} transfer={transfer} repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
-      collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={account.offline} explainVisible={explanation!=="hidden"} connection={account}
+      collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={offline} explainVisible={explanation!=="hidden"} connection={account}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}
       collapse={value=>{collapse(value);localStorage.setItem("cg.local.collapsed",value?"1":"0");}}
       createCanvas={createCanvas} selectSpace={id=>void perform(async()=>{
@@ -551,7 +563,7 @@ export function Workbench({account}:{account:AccountControls}){
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
       <Chrome files={enabled("file.cgraph")?<FileMenu space={space} attachments={detail?.canvas.file_attachments} version={detail?.canvas.version} access={access} allowExport={enabled("graph.export")}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
-        offline={account.offline} more={true}
+        offline={offline} more={true}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
         <div className="lc-canvas-heading">
           <div ref={titleRef} className="canvas-title-slot"/>
@@ -578,6 +590,6 @@ export function Workbench({account}:{account:AccountControls}){
       </div>
     </section>}
     {editor&&tools}
-    {build&&<Construction data={{...runtime,offline:account.offline}} initial={build==="all"?"":build} apply={configure} back={leaveBuilder}/>}
+    {build&&<Construction data={{...runtime,offline}} initial={build==="all"?"":build} apply={configure} back={leaveBuilder}/>}
   </WorkbenchFrame>;
 }
