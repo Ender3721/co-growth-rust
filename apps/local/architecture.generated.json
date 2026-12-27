@@ -457,11 +457,9 @@
       "entry": "apps/web/src/local/Generate.tsx",
       "layer": "extension",
       "actions": [
-        "更换方式 · apps/web/src/local/Generate.tsx:29",
-        "更换方式 · apps/web/src/local/Generate.tsx:38",
-        "确认放入画布 · apps/web/src/local/Generate.tsx:42",
-        "修改材料 · apps/web/src/local/Generate.tsx:43",
-        "预览结果 · apps/web/src/local/Generate.tsx:54"
+        "apps/web/src/local/Generate.tsx:33",
+        "apps/web/src/local/Generate.tsx:40",
+        "apps/web/src/local/Generate.tsx:49"
       ],
       "role": "界面"
     },
@@ -907,7 +905,7 @@
       "from": "graph.generate",
       "to": "source.manual",
       "file": "apps/web/src/local/Generate.tsx",
-      "line": 9,
+      "line": 12,
       "kind": "code"
     },
     {
@@ -1124,7 +1122,7 @@
       "from": "source.manual",
       "to": "source.file",
       "file": "apps/web/src/local/Source.tsx",
-      "line": 2,
+      "line": 3,
       "kind": "code"
     },
     {

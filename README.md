@@ -48,7 +48,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.21/Co-Growth-Local-0.3.21-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.21)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.22/Co-Growth-Local-0.3.22-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.22)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -126,7 +126,8 @@ pnpm local
 ## 使用与调整功能
 
 - 点「任务引领」添加目标和任务。可以关联当前画布上的卡片，稍后回到同一位置。
-- 点「更多 → 联图生成」粘贴文章、对话或打开本机文本文件。检查分段与连线，确认后一起入库。更换分切或连线方式后会保留原文，请重新预览。
+- 点「更多 → 联图生成」粘贴文章、对话或打开本机文本文件。预览中点小图的编号可定位卡片，取消勾选可跳过某段。点「编辑」能修改标题、正文和上级卡片。确认后只把选中的卡片和预览中的连线放入画布。
+- 上级可从前面选中的卡片中挑选。取消上级时，依照当前方式重新连线，重新勾选可恢复原选择。修改草稿不会改写原文，换用分切或连线方式后请重新预览。
 - 点「更多 → 交互学习」回想、对照、记录结果。关闭自动加练后仍可以作答。
 
 通过「设置 → 基础设置 → 进入构建空间」查看内核、基础模块和进阶模块。内核居中，基础和进阶模块向外排。把输出拖到输入，或右击连线选择兼容实现。选中线后按 Delete 或将输出端拉到空白处，可以预览断开。核对影响后确认才生效。固定引用可以查看来源。

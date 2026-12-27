@@ -1,3 +1,4 @@
+import {branchPositions} from "./review";
 import {CANVAS_EDGE_LIMIT,CANVAS_NODE_LIMIT,type CanvasDetail,type CanvasDraft,type CanvasNode,type CanvasEdge} from "../types";
 export type Piece={title:string;content:string};
 export type Relation={from:number;to:number};
@@ -11,9 +12,11 @@ export function assemble(current:CanvasDetail,p:Proposal):{draft:CanvasDraft;foc
   const left=current.nodes.reduce((x,n)=>Math.max(x,n.x+(n.width||340)+96),0);
   const y=parent?.y??current.nodes.reduce((y,n)=>Math.min(y,n.y),0);
   const star=p.links.length>1&&p.links.every(e=>e.from===0);
+  const branch=branchPositions(p.items.length,p.links);
   const nodes=p.items.map(({title,content},i):CanvasNode=>({
     id:crypto.randomUUID(),type:p.explanation?"explanation":"note",title:title.trim().slice(0,120),content,
-    x:left+404*(star?Number(i>0):i%5),y:y+300*(star?Math.max(i-1,0):Math.floor(i/5)),
+    x:left+404*(branch?.[i].col??(star?Number(i>0):i%5)),
+    y:y+300*(branch?.[i].row??(star?Math.max(i-1,0):Math.floor(i/5))),
     width:328,height:232
   }));
   const edge=(source:string,target:string):CanvasEdge=>({id:crypto.randomUUID(),source,target,directed:true,role:"structure",label:""});

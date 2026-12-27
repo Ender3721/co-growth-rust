@@ -283,6 +283,9 @@ try{
   const byName=name=>target.nodes.find(n=>n.title===name).id;
   assert.deepEqual(target.edges.filter(e=>e.source===byName("光合作用")).map(e=>e.target).sort(),
     [byName("叶绿体"),byName("有机物")].sort(),"the saved graph uses the confirmed provider");
+  const {reviewBranches}=await import("./branch-review-smoke.mjs");
+  const read=async()=>await (await fetch(server.url.origin+"/api/spaces/personal/views/"+views[stored.indexOf(target)].id,{headers})).json();
+  await reviewBranches({page,click,more,apply,shot,read});
   await click("任务引领");
   await page.getByLabel("新任务",{exact:true}).fill("阅读光合作用");
   await click("添加任务");
