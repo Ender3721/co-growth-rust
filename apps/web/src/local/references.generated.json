@@ -42,6 +42,12 @@
     "line": 8
   },
   {
+    "from": "canvas.workspace",
+    "to": "graph.export",
+    "file": "apps/web/src/KnowledgeCanvas.tsx",
+    "line": 133
+  },
+  {
     "from": "device.login",
     "to": "card.content",
     "file": "apps/local/src/account/mod.rs",

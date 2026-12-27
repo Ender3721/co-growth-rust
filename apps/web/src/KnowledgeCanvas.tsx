@@ -130,7 +130,8 @@ import { engineeringTreeFiles, engineeringTreeFromDrop, pickEngineeringDirectory
 import { MarkdownContent } from "./MarkdownContent";
 import { writeCanvasCardImage, writeCanvasCards } from "./canvasCardImage";
 import { duplicateCanvasClipboard, readCanvasClipboard, selectCanvasClipboard, type CanvasClipboard } from "./canvasClipboard";
-import { downloadCanvasGraph, parseCanvasGraph, GRAPH_FILE_MAX_BYTES } from "./canvasGraphFormat";
+import { GraphTransfer } from "./features/graph-export";
+import { parseCanvasGraph, GRAPH_FILE_MAX_BYTES } from "./canvasGraphFormat";
 import { SharedAiCanvasImportDialog, type CanvasConversationImport } from "./SharedAiCanvasImportDialog";
 import { buildSharedAiCanvasStructure, type SharedAiCanvasDirection, type SharedAiParseResponse } from "./sharedAiCanvasLayout";
 import { CANVAS_EDGE_LIMIT, CANVAS_NODE_LIMIT, type CanvasDetail, type CanvasDraft, type CanvasEdge, type CanvasMedia, type CanvasNode, type CanvasNodeType, type CanvasSharePermission, type CanvasShareSummary, type CanvasSummary } from "./types";
@@ -403,6 +404,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   }, [styleScope]);
   const multimodalInputRef = useRef<HTMLInputElement | null>(null);
   const graphInputRef = useRef<HTMLInputElement>(null);
+  const exportButton = useRef<HTMLButtonElement>(null);
   const shareMenuRef = useRef<HTMLDetailsElement | null>(null);
   const transferMenuRef = useRef<HTMLDetailsElement | null>(null);
   const pendingAttachmentRef = useRef<{ nodeId: string; canvasId: string; token: string | null } | null>(null);
@@ -2327,6 +2329,11 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     locate:ids=>locateNode(ids.filter(k=>canvasNodesById.has(k))),
     select:ids=>canvasSelection.replace(ids.filter(k=>canvasNodesById.has(k))),
     create:()=>{if(canEdit && !growth.active) createAtViewportCenter(false);},
+    openExport:()=>{
+      if(!enabled("graph.export"))return;
+      if(toolbarCollapsed)flushSync(()=>setToolbarCollapsed(false));
+      exportButton.current?.click();
+    },
     openEngineering:()=>{if(enabled("canvas.engineering")){flushPendingEditors();fastMode.setEnabled(false);setLearningGuideOpen(false);setEngineeringOpen(true);}},
     cards:()=>latestCanvasStateRef.current.nodes.filter(n=>!objectOf(n)).map(({id,title})=>({id,title}))
   }));
@@ -2343,6 +2350,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       insertDocument:draft=>{if(!active)throw Error("画布已切换。");access().insertDocument!(draft);},
       selection:()=>active?access().selection():[],viewport:()=>active?access().viewport():undefined,
       select:ids=>{if(active)access().select(ids);},locate:ids=>{if(active)access().locate(ids);},
+      openExport:()=>{if(active)access().openExport?.();},
       create:()=>{if(active)access().create();},openEngineering:()=>{if(active)access().openEngineering?.();},cards:()=>active?access().cards():[]
     });
     return ()=>{active=false;registerAccess(null);};
@@ -2723,21 +2731,14 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
               </div>
             </details>}
             {canEdit && <input ref={graphInputRef} type="file" accept=".json,.graphml,application/json,application/graphml+xml" hidden onChange={event => { const file=event.currentTarget.files?.[0];event.currentTarget.value="";if(file)void importGraphFile(file); }} />}
-            <details className="canvas-share-menu">
-              <summary>{t("导出/导入画布")}<ChevronDown size={14} /></summary>
-              <div className="canvas-share-popover">
-                {canEdit && <button type="button" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); graphInputRef.current?.click(); }}><strong>{t("导入画布")}</strong><small>Co-Growth JSON / GraphML</small></button>}
-                <span>{t("包含当前节点正文、连线与坐标；附件仅保留引用")}</span>
-                {(["json", "graphml"] as const).map(format => <button key={format} type="button" onClick={() => {
-                  try {
-                    flushPendingEditors();
-                    const latest = latestCanvasStateRef.current;
-                    downloadCanvasGraph({ ...detail, canvas: { ...detail.canvas, title: latest.title }, nodes: snapshotNodes(latest.nodes), edges: latest.edges }, format);
-                    setNotice(t("图文件已导出，可在安卓画布页导入离线阅读。导出不等于保存到服务器。"));
-                  } catch (error) { setError(error instanceof Error ? error.message : t("导出失败")); }
-                }}><strong>{format === "json" ? t("Co-Growth JSON（推荐）") : t("GraphML（通用图格式）")}</strong><small>{format === "json" ? t("完整应用字段，适合安卓离线读取") : t("图拓扑、属性和应用数据")}</small></button>)}
-              </div>
-            </details>
+            <GraphTransfer key={detail.canvas.id} triggerRef={exportButton} selected={selectedNodeIds} enabled={enabled("graph.export")}
+              relationKind={host?.file?.relationKind} onOpenChange={host?.file?.exportOpen}
+              onImport={canEdit ? () => graphInputRef.current?.click() : undefined} onNotice={setNotice} onError={setError}
+              snapshot={() => {
+                flushSync(flushPendingEditors);
+                const { title, nodes, edges } = latestCanvasStateRef.current;
+                return { ...detail, canvas: { ...detail.canvas, title }, nodes: snapshotNodes(nodes), edges };
+              }}/>
             {(onShare || onCopyToTeam || canPublishTrace) && <details className="canvas-share-menu" ref={shareMenuRef}>
               <summary>{t("分享")}<ChevronDown size={14} /></summary>
               <div className="canvas-share-popover">

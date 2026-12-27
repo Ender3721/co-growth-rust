@@ -51,51 +51,70 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
             |r| r.get(0),
         )?)
     };
-    if !exists("runtime_settings_v6")? {
-        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v6(
+    if !exists("runtime_settings_v7")? {
+        tx.execute_batch("CREATE TABLE module_host.runtime_settings_v7(
           scope TEXT PRIMARY KEY CHECK(scope='@device'), revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT
         );")?;
-        let has_v5 = exists("runtime_settings_v5")?;
+        let has_v6 = exists("runtime_settings_v6")?;
+        let has_v5 = has_v6 || exists("runtime_settings_v5")?;
         let has_online = has_v5 || exists("runtime_settings_v4")?;
         let has_projects = has_online || exists("runtime_settings_v3")?;
-        if has_v5 {
+        if has_v6 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v6
+                "INSERT INTO module_host.runtime_settings_v7
+                SELECT * FROM module_host.runtime_settings_v6 WHERE scope='@device';",
+            )?;
+        } else if has_v5 {
+            tx.execute_batch(
+                "INSERT INTO module_host.runtime_settings_v7
                 SELECT * FROM module_host.runtime_settings_v5 WHERE scope='@device';",
             )?;
         } else if has_online {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v6
+                "INSERT INTO module_host.runtime_settings_v7
                 SELECT * FROM module_host.runtime_settings_v4 WHERE scope='@device';",
             )?;
         } else if has_projects {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v6
+                "INSERT INTO module_host.runtime_settings_v7
                 SELECT * FROM module_host.runtime_settings_v3 WHERE scope='@device';",
             )?;
         } else if schema == 1 {
             tx.execute_batch(
-                "INSERT INTO module_host.runtime_settings_v6
+                "INSERT INTO module_host.runtime_settings_v7
                 SELECT * FROM module_host.runtime_settings_v2 WHERE scope='@device';",
             )?;
         } else {
             if exists("runtime_settings")? {
                 tx.execute_batch(
-                    "INSERT INTO module_host.runtime_settings_v6
+                    "INSERT INTO module_host.runtime_settings_v7
                     SELECT * FROM module_host.runtime_settings WHERE scope='@device';",
                 )?;
             }
-            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v6
+            tx.execute_batch("INSERT OR IGNORE INTO module_host.runtime_settings_v7
                 SELECT scope,revision,current,previous FROM main.runtime_settings WHERE scope='@device';")?;
         }
         let defaults = catalog().defaults();
         let mut saved = read(&tx, DEVICE, defaults.clone())?;
         if saved.version > 0 {
             for c in std::iter::once(&mut saved.current).chain(saved.previous.iter_mut()) {
+                c.installed.entry("graph.export".into()).or_insert(true);
+                if c.installed.contains_key("canvas.workspace") {
+                    c.links
+                        .entry("exportCanvas".into())
+                        .or_insert_with(|| defaults.links["exportCanvas"].clone());
+                }
+                if has_v6 {
+                    // The file editor may have been deliberately removed in v6.
+                    catalog().resolve(c).map_err(Error::Rule)?;
+                    continue;
+                }
                 embed_selection(c);
                 c.installed.entry("file.cgraph".into()).or_insert(true);
                 if c.installed.contains_key("canvas.workspace") {
-                    c.links.entry("cgraphCanvas".into()).or_insert_with(|| defaults.links["cgraphCanvas"].clone());
+                    c.links
+                        .entry("cgraphCanvas".into())
+                        .or_insert_with(|| defaults.links["cgraphCanvas"].clone());
                 }
                 if has_online {
                     catalog().resolve(c).map_err(Error::Rule)?;
@@ -138,7 +157,7 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
                 catalog().resolve(c).map_err(Error::Rule)?;
             }
             tx.execute(
-                "UPDATE module_host.runtime_settings_v6 SET current=?1,previous=?2 WHERE scope=?3",
+                "UPDATE module_host.runtime_settings_v7 SET current=?1,previous=?2 WHERE scope=?3",
                 params![
                     serde_json::to_string(&saved.current)?,
                     saved
@@ -196,7 +215,7 @@ fn table(db: &Connection) -> Result<&'static str> {
         |r| r.get(0),
     )?;
     Ok(if attached {
-        "module_host.runtime_settings_v6"
+        "module_host.runtime_settings_v7"
     } else {
         "main.runtime_settings"
     })
@@ -438,4 +457,59 @@ pub fn control(db: &mut Connection, audience: Audience, input: Request) -> Resul
     let result = here.runtime()?;
     tx.commit()?;
     Ok(result)
+}
+
+#[test]
+fn upgrade_export_once_and_preserve_removed_modules() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut old = catalog().defaults();
+    old.installed.remove("graph.export");
+    old.links.remove("exportCanvas");
+    old.installed.remove("file.cgraph");
+    old.links.remove("cgraphCanvas");
+    let mut previous = old.clone();
+    previous.installed.insert("canvas.layout".into(), false);
+    let v6 = Connection::open(folder.path().join("modules.sqlite3")).unwrap();
+    v6.execute_batch(
+        "CREATE TABLE runtime_settings_v6(
+         scope TEXT PRIMARY KEY, revision INTEGER NOT NULL, current TEXT NOT NULL, previous TEXT);",
+    )
+    .unwrap();
+    v6.execute(
+        "INSERT INTO runtime_settings_v6 VALUES (?1, 9, ?2, ?3)",
+        params![DEVICE, json!(old).to_string(), json!(previous).to_string()],
+    )
+    .unwrap();
+    drop(v6);
+
+    let db = Connection::open_in_memory().unwrap();
+    attach(&db, folder.path()).unwrap();
+    let saved = read(&db, DEVICE, catalog().defaults()).unwrap();
+    assert_eq!(saved.version, 9);
+    for config in [&saved.current, saved.previous.as_ref().unwrap()] {
+        assert!(config.installed["graph.export"]);
+        assert!(!config.installed.contains_key("file.cgraph"));
+        assert!(config.links["exportCanvas"]
+            .iter()
+            .any(|id| id == "canvas.workspace"));
+    }
+    assert!(!saved.previous.as_ref().unwrap().installed["canvas.layout"]);
+    let mut removed = saved.current.clone();
+    removed.installed.remove("graph.export");
+    removed.links.remove("exportCanvas");
+    write(&db, DEVICE, &removed, &saved.current).unwrap();
+    drop(db);
+
+    let db = Connection::open_in_memory().unwrap();
+    attach(&db, folder.path()).unwrap();
+    let saved = read(&db, DEVICE, catalog().defaults()).unwrap();
+    assert_eq!(saved.current, removed);
+    let raw: String = db
+        .query_row(
+            "SELECT current FROM module_host.runtime_settings_v6",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(raw, json!(old).to_string());
 }

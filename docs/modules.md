@@ -6,6 +6,10 @@
 
 「图文档」模块（file.cgraph）通过 cgraphCanvas 使用画布编辑。系统打开和保存对话框由 apps/local/src/cgraph.rs 管理，页面只能用本次会话的文件标识读写。apps/web/src/local/cgraph 负责校验、画布转换、附件和保存确认。关闭模块会移除图文档入口，已保存的文件保持原状。用 pnpm test 检查格式和写入冲突，用 Windows 本地版验收置入与撤销。
 
+## 图导出
+
+[图导出](Graph-export.md)（graph.export）通过 exportCanvas 接收画布快照。转换只在本机进行。停用后保留 Co-Growth JSON 和原导入入口，图文档的打开和保存仍由 file.cgraph 负责。运行 pnpm test 验证五种格式，构建后运行 node apps/web/tools/graph-export-browser.mjs 验收中英文文档的实际下载。
+
 ## 试一次更换
 
 1. 在「更多功能 → 联图生成」输入三段文字，段落之间空一行。点「预览结果」。默认依次连接，第三张卡片接第二张。

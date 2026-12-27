@@ -11,6 +11,7 @@ export type CanvasAccess = {
   select(ids:readonly string[]):void;
   create():void;
   openEngineering?():void;
+  openExport?():void;
   document?():{draft:CanvasDraft;dirty:boolean;saving:boolean};
   saveDocument?():Promise<boolean>;
   insertDocument?(draft:CanvasDraft):void;
@@ -22,7 +23,7 @@ export type CanvasHost = {
   register?:(access:CanvasAccess|null)=>void;
   favorites?:ReadonlySet<string>;
   spaceObjects?:boolean;
-  file?:{viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void};
+  file?:{relationKind?:(id:string)=>string|undefined;exportOpen?:(open:boolean)=>void;viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void};
   compact?:boolean;
   explanation?:"available"|"offline"|"hidden";
   explain?:(nodeId:string,term:string)=>void;

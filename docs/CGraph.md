@@ -1,6 +1,6 @@
 # CGraph 5 file format
 
-[简体中文](CGraph.zh-CN.md) · [English sample](../examples/rain-garden.en.cgraph) · [Chinese sample](../examples/rain-garden.zh-CN.cgraph)
+[简体中文](CGraph.zh-CN.md) · [English sample](../examples/rain-garden.en.cgraph) · [Chinese sample](../examples/rain-garden.zh-CN.cgraph) · [Export to other tools](Graph-export.md#export-from-a-canvas)
 
 A `.cgraph` file is a ZIP archive you can open and edit offline. It can hold several connected components and isolated cards. Opening a file requires no account and does not import it into a workspace. **Copy** creates an independent canvas. **Sync** updates a linked canvas when you save the file and pauses if the target has changed.
 

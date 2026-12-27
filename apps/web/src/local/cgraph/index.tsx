@@ -6,7 +6,7 @@ import {reopen,transferDraft,visit,updateFile,type Entry} from "./space";
 import {ArrowLeft,ArrowLeftRight,HardDrive} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
-import {Check,ChevronDown,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
+import {Check,ChevronDown,Download,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
 import {KnowledgeCanvas} from "../../KnowledgeCanvas";
 import type {CanvasAccess,CanvasHost} from "../../features/canvas-workspace";
 import type {CanvasDraft} from "../../types";
@@ -125,7 +125,7 @@ function FileWindows({exit,children}:{exit:()=>Promise<boolean>;children:ReactNo
   },[exit]);
   return <>{children}</>;
 }
-export function FileMenu({access}:{access:CanvasAccess|null}){
+export function FileMenu({access,allowExport}:{access:CanvasAccess|null;allowExport:boolean}){
   useUiLanguage();
   const files=useGraphFiles(),menu=useRef<HTMLDetailsElement>(null),picker=useRef<HTMLInputElement>(null);
   const [note,tell]=useState(""),[placing,preview]=useState<{name:string;data:DocumentData;target:CanvasAccess}>();
@@ -171,6 +171,7 @@ export function FileMenu({access}:{access:CanvasAccess|null}){
         <button onClick={()=>{hide();files.open();}}><FolderOpen/>{t("打开 .cgraph")}</button>
         <button disabled={!access||working} onClick={()=>{hide();picker.current?.click();}}><FileInput/>{t("置入当前画布")}</button>
         <button disabled={!access||working} onClick={()=>void exportCopy()}><SaveAll/>{t("画布另存为 .cgraph")}</button>
+        {allowExport&&<button disabled={!access?.openExport||working} onClick={()=>{hide();access?.openExport?.();}}><Download/>{t("导出为其他格式")}</button>}
         <LanguageButton onOpenChange={hide}/>
       </section>
     </details>
@@ -201,6 +202,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
 }){
   const {doc}=opened;
   const language=useUiLanguage(),choice=useUiLanguagePreference();
+  const [exporting,setExporting]=useState(false);
   const [preferences,configure]=useState(false);
   const {open,account}=useGraphFiles(),access=useRef<CanvasAccess|null>(null);
   const register=useCallback((next:CanvasAccess|null)=>{access.current=next;},[]);
@@ -258,10 +260,10 @@ function DocumentEditor({opened,close,files,focus,editor}:{
     void runtimeRepo().read().then(r=>{if(live)setModules(r.enabled);}).catch(()=>{});
     return ()=>{live=false;};
   },[account.device?.id]);
-  const host:CanvasHost={file:{status,viewport:opened.viewport},
+  const host:CanvasHost={file:{status,viewport:opened.viewport,relationKind:id=>doc.graph.edges.get(id)?.kind,exportOpen:setExporting},
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={modules.includes("ai.local")} guide={modules.includes("guide.tasks")}/>,
     enabled:key=>["canvas.workspace","canvas.interaction"].includes(key)||
-      ["canvas.drawing","canvas.layout","canvas.engineering"].includes(key)&&modules.includes(key),
+      ["canvas.drawing","canvas.layout","canvas.engineering","graph.export"].includes(key)&&modules.includes(key),
     explanation:"hidden",spaceObjects:false,register,collect:()=>tell(t("本地文件不会自动入库。可通过「复制或同步」加入其他空间。"))};
   useEffect(()=>{document.title=(modified?"* ":"")+name+" · Co-Growth";},[modified,name,language,choice]);
   async function save(draft:CanvasDraft){
@@ -296,7 +298,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   }
   function finish(value:boolean){ask(false);answer.current?.(value);answer.current=null;}
   async function beforeExit(){
-    if(answer.current||saving||transfer||working||assets||preferences)return false;
+    if(answer.current||saving||transfer||working||assets||preferences||exporting)return false;
     const state=access.current?.document?.();
     if(state?.saving)return false;
     if(!state?.dirty)return true;
@@ -304,7 +306,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
   }
   useLayoutEffect(()=>{
     editor.current={file:opened,beforeExit,pause(){
-      if(saving||assets||transfer||working||answer.current||preferences)return false;
+      if(saving||assets||transfer||working||answer.current||preferences||exporting)return false;
       const state=access.current?.document?.();
       if(!state||state.saving)return false;
       opened.dirty=state.dirty;
@@ -324,7 +326,7 @@ function DocumentEditor({opened,close,files,focus,editor}:{
         return;
       }
       if(e.key.toLowerCase()!=="s")return;
-      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&!confirming&&!assets&&!transfer&&!preferences)void persist(e.shiftKey);
+      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat&&!confirming&&!assets&&!transfer&&!preferences&&!exporting)void persist(e.shiftKey);
     };
     window.addEventListener("keydown",key,true);return ()=>window.removeEventListener("keydown",key,true);
   });
