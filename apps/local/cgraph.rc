@@ -1,0 +1,2 @@
+// Keep the app first (Tauri uses 32512). Document DefaultIcon uses "Co-Growth.exe",-32513.
+32513 ICON "cgraph.ico"

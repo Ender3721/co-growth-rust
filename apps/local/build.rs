@@ -38,8 +38,15 @@ fn main() {
     source.push_str("_ => None, } }\n");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("assets.rs"), source).unwrap();
+    println!("cargo:rerun-if-changed=cgraph.ico");
+    println!("cargo:rerun-if-changed=cgraph.rc");
     #[cfg(all(windows, feature = "desktop"))]
-    tauri_build::build();
+    {
+        let windows =
+            tauri_build::WindowsAttributes::new().append_rc_content(include_str!("cgraph.rc"));
+        tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+            .expect("Failed to build Windows desktop resources");
+    }
     if !cfg!(feature = "desktop") && env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {
         windows_resources(out);
     }
