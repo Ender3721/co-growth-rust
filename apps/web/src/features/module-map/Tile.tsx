@@ -35,19 +35,19 @@ export const Capability=memo(function Capability({data:d,id,width=dimensions.wid
     data-role={m.role} data-small={compact} data-powered={!!(m.enabled||!m.managed)} data-match={!!drawing}
     className={"mm-tile "+state} style={{width,height}}>
     <div className="mm-label"><span>{m.role}</span><span>{layers[m.layer]}</span></div>
-    <div className="mm-summary"><button className="mm-icon nodrag" onClick={e=>{e.stopPropagation();d.inspect();}} title={"查看"+m.name+"的入口与依赖"}>
+    <div className="mm-summary"><button className="mm-icon" onClick={e=>{e.stopPropagation();d.inspect();}} title={"查看"+m.name+"的入口与依赖"}>
       <Icon/>{m.actions.length>0&&<small>{m.actions.length} 按钮</small>}</button>
-      <div><button className="mm-name nodrag" title={m.name} onClick={e=>{e.stopPropagation();d.choose();}}>{m.name}</button>
+      <div><button className="mm-name" title={m.name} onClick={e=>{e.stopPropagation();d.choose();}}>{m.name}</button>
       <code title={id}>{id}</code></div>
       <span className="mm-state" title={d.status} data-warning={!!missing.length||m.managed&&!m.active}>
         {m.layer==="core"?<LockKeyhole size={12}/>:<i/>}{d.status}</span>
     </div>
-    <div className="mm-ports nodrag nowheel" onClick={e=>e.stopPropagation()}>
+    <div className="mm-ports nowheel" onClick={e=>e.stopPropagation()}>
       {!d.ports.length&&<span>{m.layer==="core"?"常驻规则":m.managed?"无需输入":"固定实现"}</span>}
-      {d.ports.map(p=><button key={p.id} data-socket={p.id} data-match={!!d.output&&p.connectable.includes(d.output)}
+      {d.ports.map(p=><button className="nodrag" key={p.id} data-socket={p.id} data-match={!!d.output&&p.connectable.includes(d.output)}
         aria-label={"选择输入 · "+p.name} title={(p.required?"此功能必需":"可选")+" · "+p.name} onClick={()=>d.attach(p.id)}>
         {p.required?"●":"○"} {p.name}</button>)}
-      {!!outputs.length&&<button title="选择输出" aria-pressed={d.output===id} onClick={()=>d.pick(id)}
+      {!!outputs.length&&<button className="nodrag" title="选择输出" aria-pressed={d.output===id} onClick={()=>d.pick(id)}
         disabled={!m.enabled} data-out={id}><Cable size={13}/>输出</button>}
     </div>
     {d.pins.map(p=>{

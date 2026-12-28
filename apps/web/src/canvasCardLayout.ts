@@ -1,7 +1,8 @@
 // Measure the controls independently of the body. Saved height always describes
 // the expanded card; switching views only changes its displayed height.
 export type CanvasCardLayout = { normal: number; compact: number; body: number; compactOffset?: number };
-export const MIN_CANVAS_CARD_BODY_HEIGHT = 120;
+// One line, its padding and borders. The initial height is independent of this resize limit.
+export const MIN_CANVAS_CARD_BODY_HEIGHT = 44;
 export const STRUCTURE_CARD_WIDTH = 340;
 
 export function canvasCardWidth(node: { type: string; collapsed?: boolean; width?: number }) {

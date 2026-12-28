@@ -198,6 +198,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
       <CanvasSurface<Tile,Wire> grid={{gap:22,size:1.2,color:"#cadeda"}} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
         defaultViewport={initial??{x:10,y:8,zoom:.85}} viewKey={viewKey} minZoom={.12} maxZoom={2.1}
         reconnectRadius={Math.max(9,8/zoom)} selectionOnDrag={marquee} panOnDrag={marquee?[1]:[0,1]} nodesFocusable={false}
+        nodeClickDistance={1}
         onNodesChange={changes=>{
           selection.applyChanges(changes);
           const moved=changes.flatMap(c=>c.type==="position"&&c.position?[[c.id,c.position]]:[]);

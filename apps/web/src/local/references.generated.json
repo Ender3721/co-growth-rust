@@ -39,7 +39,7 @@
     "from": "canvas.workspace",
     "to": "canvas.drawing",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 66
+    "line": 67
   },
   {
     "from": "canvas.workspace",
@@ -63,7 +63,7 @@
     "from": "canvas.workspace",
     "to": "graph.export",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 135
+    "line": 136
   },
   {
     "from": "device.login",

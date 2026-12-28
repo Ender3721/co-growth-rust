@@ -1,4 +1,5 @@
 import {checkMap} from "./module-space/map-smoke.mjs";
+import {checkCardDrag} from "./card-drag-smoke.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import { once } from "node:events";
@@ -162,6 +163,10 @@ try{
   const stage=await page.locator(".react-flow__pane").first().boundingBox();
   assert(bounds&&stage&&Math.abs(bounds.x+bounds.width/2-stage.x-stage.width/2)<80&&Math.abs(bounds.y+bounds.height/2-stage.y-stage.height/2)<80);
   await shot("search-canvas");
+  await checkCardDrag(page,page.locator(".react-flow__node").first());
+  await shot("card-drag");
+  await page.locator('[data-tour="save-canvas"]').click();
+  await page.locator('[data-tour="save-canvas"]:disabled',{hasText:"已保存"}).waitFor();
   await click("返回工作台");
   await page.locator("#app-sidebar").getByRole("button",{name:"卡片",exact:true}).click();
   await click("打开卡片 第一张本地卡片");

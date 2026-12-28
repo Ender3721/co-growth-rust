@@ -39,6 +39,7 @@ import { useCanvasFileDrop } from "./CanvasFileDrop";
 import { MULTIMODAL_ACCEPT, prepareCanvasFiles, canvasFileNodes, validateCanvasFileDraft, formatStructureSize } from "./canvasFiles";
 import { CanvasTeamCopy } from "./CanvasTeamCopy";
 import type { Workspace, Card } from "./types";
+import { cardPreviewGestures } from "./canvasCardDrag";
 import { measureCanvasCardLayout, scheduleCanvasCardLayout, canvasCardWidth, STRUCTURE_CARD_WIDTH, MIN_CANVAS_CARD_BODY_HEIGHT, type CanvasCardLayout } from "./canvasCardLayout";
 import { CanvasEdgeCutTrail, canvasEdgeTypes } from "./CompactCanvasEdge";
 import { RelationDialog } from "./RelationControls";
@@ -3556,18 +3557,18 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         {node.collapsed&&node.agentRecipient&&<b className="canvas-agent-addressee">{recipientTitle(node.agentRecipient)}</b>}
         {node.collapsed && <strong data-annotation-title="" title={node.title}>{node.title}</strong>}
         {node.collapsed && generating && canUseAi && <button type="button" className="nodrag" onClick={() => onStop(node.id)}>{t("停止生成")}</button>}
-        <div className="node-header-actions nodrag">
-          {fitted && !node.collapsed && !readOnly && <button className="node-icon-button basic-card-media" data-attached={node.media?.some(m => !m.canvasPresentation) || undefined} title={t("管理附件")} aria-label={t("管理附件")} onClick={() => performCardAction("media")}><Paperclip size={13}/></button>}
-          <button className="node-icon-button card-inspect" title="全屏查看" aria-label="全屏查看" onMouseDown={event=>event.preventDefault()} onClick={()=>{commitEditorDrafts();onInspect(node.id);}}><Expand size={13}/></button>
-          <button className="node-icon-button card-zoom" title={node.maximized ? t("还原卡片大小") : t("放大卡片：固定为默认卡片宽度的 2.7 倍，高度最多 8192px")} aria-label={node.maximized ? t("还原卡片大小") : t("放大卡片")} disabled={generating} onClick={toggleMaximized}>
+        <div className="node-header-actions">
+          {fitted && !node.collapsed && !readOnly && <button className="nodrag node-icon-button basic-card-media" data-attached={node.media?.some(m => !m.canvasPresentation) || undefined} title={t("管理附件")} aria-label={t("管理附件")} onClick={() => performCardAction("media")}><Paperclip size={13}/></button>}
+          <button className="nodrag node-icon-button card-inspect" title="全屏查看" aria-label="全屏查看" onMouseDown={event=>event.preventDefault()} onClick={()=>{commitEditorDrafts();onInspect(node.id);}}><Expand size={13}/></button>
+          <button className="nodrag node-icon-button card-zoom" title={node.maximized ? t("还原卡片大小") : t("放大卡片：固定为默认卡片宽度的 2.7 倍，高度最多 8192px")} aria-label={node.maximized ? t("还原卡片大小") : t("放大卡片")} disabled={generating} onClick={toggleMaximized}>
             {node.maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
           </button>
-          <button className="node-icon-button card-collapse" title={node.collapsed ? t("展开卡片") : t("缩略卡片")} aria-label={node.collapsed ? t("展开卡片") : t("缩略卡片")} onClick={() => onUpdate(node.id, { collapsed: !node.collapsed })}>
+          <button className="nodrag node-icon-button card-collapse" title={node.collapsed ? t("展开卡片") : t("缩略卡片")} aria-label={node.collapsed ? t("展开卡片") : t("缩略卡片")} onClick={() => onUpdate(node.id, { collapsed: !node.collapsed })}>
             {node.collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
-          {active("canvas.engineering") && isEngineeringFileNode(node) && node.collapsed && !readOnly && <button className="node-icon-button" title={t("读取文件本体")} aria-label={t("读取文件本体")} disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={13}/> : <File size={13}/>}</button>}
-          {active("canvas.engineering") && node.type === "folder" && !readOnly && <button className="node-icon-button" title={t("导入下级目录")} aria-label={t("导入下级目录")} onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/></button>}
-          {!readOnly && <BodyEditLock locked={bodyLocked} disabled={generating || readingImages} onToggle={() => { if (editorComposingRef.current) return; commitEditorDrafts(); if (bodyLocked) { setBodyMode(previous => ({ source: false, revision: previous.revision + 1 })); data.onEditBody(node.id); } else data.onFinishBodyEdit(node.id); }} onSource={() => { if (editorComposingRef.current) return; commitEditorDrafts(); setBodyMode(previous => ({ source: true, revision: previous.revision + 1 })); data.onEditBody(node.id); }}/>}
+          {active("canvas.engineering") && isEngineeringFileNode(node) && node.collapsed && !readOnly && <button className="nodrag node-icon-button" title={t("读取文件本体")} aria-label={t("读取文件本体")} disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={13}/> : <File size={13}/>}</button>}
+          {active("canvas.engineering") && node.type === "folder" && !readOnly && <button className="nodrag node-icon-button" title={t("导入下级目录")} aria-label={t("导入下级目录")} onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/></button>}
+          {!readOnly && <BodyEditLock className="nodrag node-icon-button" locked={bodyLocked} disabled={generating || readingImages} onToggle={() => { if (editorComposingRef.current) return; commitEditorDrafts(); if (bodyLocked) { setBodyMode(previous => ({ source: false, revision: previous.revision + 1 })); data.onEditBody(node.id); } else data.onFinishBodyEdit(node.id); }} onSource={() => { if (editorComposingRef.current) return; commitEditorDrafts(); setBodyMode(previous => ({ source: true, revision: previous.revision + 1 })); data.onEditBody(node.id); }}/>}
         </div>
       </header>
       {!node.collapsed && <div className="node-card-body">
@@ -3576,41 +3577,41 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         {shouldShowNodeSubtitle(node) && (readOnly
           ? <div className="node-subtitle-static">{node.subtitle}</div>
           : <input className="node-subtitle-input nodrag" value={subtitleDraft} onChange={(event) => changeEditorDraft("subtitle", event.target.value)} onBlur={commitEditorDrafts} onCompositionStart={beginEditorComposition} onCompositionEnd={endEditorComposition} onKeyDown={(event) => event.stopPropagation()} placeholder={t("副标题")} />)}
-        <div className="node-main-content">{generating && node.content ? <div className="node-content locked nodrag nowheel"><MarkdownContent media={node.media} content={node.content} /><div className="node-stream-status" role="status"><LoaderCircle className="spin" size={14} /> {t("正在生成…")}</div></div>
-          : generating ? <div className="node-generation-loading nodrag" role="status" aria-live="polite"><LoaderCircle className="spin" size={22} /><strong>{node.type === "qa" ? t("正在生成回答") : t("正在生成详细解释")}</strong><span>{node.type === "qa" ? t("问题已记录，回答会显示在这张卡片中。") : t("划线词已记录，其他解释请求可以同时进行。")}</span></div>
-          : bodyLocked ? <div ref={contentRef} data-canvas-selection-content={node.content ? "" : undefined} className={`node-content locked${compact ? "" : " nodrag"} nopan nowheel${node.sourceTerm?.startsWith("page:") ? " source-summary-content" : ""}`} onMouseUp={captureSelection}>{node.content ? <MarkdownContent {...linkActions} htmlPreviewMode="live" media={node.media} content={displayContent} renderText={renderHighlightedText} /> : t("暂无正文，双击正文即可编辑。")}<AttachmentPreviews media={node.media} content={displayContent} files={false}/></div> : <ImageMarkdownEditor visual floatingToolbar imageTools={false} modeRequest={bodyMode} onValueChange={value => changeEditorDraft("content", value)} media={node.media} onBusyChange={setReadingImages} onPending={onPendingImage} onInsert={(value, added) => {
+        <div className="node-main-content">{generating && node.content ? <div className="node-content locked nowheel" {...cardPreviewGestures}><MarkdownContent media={node.media} content={node.content} /><div className="node-stream-status" role="status"><LoaderCircle className="spin" size={14} /> {t("正在生成…")}</div></div>
+          : generating ? <div className="node-generation-loading" role="status" aria-live="polite"><LoaderCircle className="spin" size={22} /><strong>{node.type === "qa" ? t("正在生成回答") : t("正在生成详细解释")}</strong><span>{node.type === "qa" ? t("问题已记录，回答会显示在这张卡片中。") : t("划线词已记录，其他解释请求可以同时进行。")}</span></div>
+          : bodyLocked ? <div ref={contentRef} data-canvas-selection-content={node.content ? "" : undefined} {...cardPreviewGestures} className={`node-content locked nopan nowheel${node.sourceTerm?.startsWith("page:") ? " source-summary-content" : ""}`} onMouseUp={captureSelection}>{node.content ? <MarkdownContent {...linkActions} htmlPreviewMode="live" media={node.media} content={displayContent} renderText={renderHighlightedText} /> : t("暂无正文，双击正文即可编辑。")}<AttachmentPreviews media={node.media} content={displayContent} files={false}/></div> : <ImageMarkdownEditor visual floatingToolbar imageTools={false} modeRequest={bodyMode} onValueChange={value => changeEditorDraft("content", value)} media={node.media} onBusyChange={setReadingImages} onPending={onPendingImage} onInsert={(value, added) => {
             changeEditorDraft("content", value);
             onUpdate(node.id, { content: value, media: [...(node.media || []), ...added] });
           }} className="node-content-editor nodrag nowheel" value={contentDraft} onChange={(event) => changeEditorDraft("content", event.target.value)} onBlur={commitEditorDrafts} onCompositionStart={beginEditorComposition} onCompositionEnd={endEditorComposition} onMouseUp={captureSelection} placeholder={t("写入原文、笔记或解释内容")} />}</div>
-        {canUseAi && retryHint && !collected && <div className="node-generation-retry nodrag nopan">
-          {generating ? <button type="button" onClick={() => onStop(node.id)}>{t("停止生成")}</button> : <>
-            <button type="button" disabled={retryHint === "missing-source"} onClick={() => { onRetry(node.id, retryQuestion ?? undefined); setRetryQuestion(null); }}><RotateCcw size={14} />{t("重新生成")}</button>
-            {node.generation && <button type="button" onClick={() => setRetryQuestion(String(node.generation?.request[node.generation.kind === "explain" ? "selected_text" : node.generation.kind === "follow-up" ? "user_question" : "question"] || ""))}>{t("修改问题")}</button>}
+        {canUseAi && retryHint && !collected && <div className="node-generation-retry nopan">
+          {generating ? <button className="nodrag" type="button" onClick={() => onStop(node.id)}>{t("停止生成")}</button> : <>
+            <button className="nodrag" type="button" disabled={retryHint === "missing-source"} onClick={() => { onRetry(node.id, retryQuestion ?? undefined); setRetryQuestion(null); }}><RotateCcw size={14} />{t("重新生成")}</button>
+            {node.generation && <button className="nodrag" type="button" onClick={() => setRetryQuestion(String(node.generation?.request[node.generation.kind === "explain" ? "selected_text" : node.generation.kind === "follow-up" ? "user_question" : "question"] || ""))}>{t("修改问题")}</button>}
             {retryQuestion !== null && <textarea aria-label={t("重试问题")} className="nodrag nopan nowheel" style={{flexBasis:"100%"}} value={retryQuestion} onChange={event => setRetryQuestion(event.target.value)} />}
           </>}
           {!generating && retryHint === "legacy-branch" && <small>{t("按当前分支上下文重试")}</small>}
           {!generating && retryHint === "legacy-source" && <small>{t("使用原卡片的当前内容")}</small>}
           {!generating && retryHint === "missing-source" && <small>{t("原卡片或问题已缺失，无法恢复上下文")}</small>}
         </div>}
-        {!fitted && !readOnly && !isStructureNode && !generating && <div className="node-quick-actions nodrag">
-          {extensions?.explanation!=="hidden"&&<button title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
-          {active("favorites") && <button data-tour="collect-node" title={favorites ? collected ? t("取消空间收藏") : t("加入空间收藏") : collected ? t("已经收藏") : t("收藏为个人卡片")} onClick={() => onCollect(node.id)} disabled={busy || generating || (collected && !favorites)}><Star size={14} fill={collected ? "currentColor" : "none"} /><span>{collected ? t("已收藏") : t("收藏")}</span></button>}
-          {active("canvas.drawing") && <button title={t("创建草图")} onClick={() => setCreatingSketch(true)}>✎<span>{t("草图")}</span></button>}
-          <button title={t("管理附件")} onClick={() => setShowMedia((value) => !value)}><Paperclip size={14} /><span>{t("附件")}</span></button>
-          <button className="danger icon-only" title={t("删除节点")} aria-label={t("删除节点")} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>
+        {!fitted && !readOnly && !isStructureNode && !generating && <div className="node-quick-actions">
+          {extensions?.explanation!=="hidden"&&<button className="nodrag" title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14} /><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
+          {active("favorites") && <button className="nodrag" data-tour="collect-node" title={favorites ? collected ? t("取消空间收藏") : t("加入空间收藏") : collected ? t("已经收藏") : t("收藏为个人卡片")} onClick={() => onCollect(node.id)} disabled={busy || generating || (collected && !favorites)}><Star size={14} fill={collected ? "currentColor" : "none"} /><span>{collected ? t("已收藏") : t("收藏")}</span></button>}
+          {active("canvas.drawing") && <button className="nodrag" title={t("创建草图")} onClick={() => setCreatingSketch(true)}>✎<span>{t("草图")}</span></button>}
+          <button className="nodrag" title={t("管理附件")} onClick={() => setShowMedia((value) => !value)}><Paperclip size={14} /><span>{t("附件")}</span></button>
+          <button className="nodrag danger icon-only" title={t("删除节点")} aria-label={t("删除节点")} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>
         </div>}
-        {isStructureNode && <div className="node-quick-actions structure-node-actions nodrag">
+        {isStructureNode && <div className="node-quick-actions structure-node-actions">
           {node.type === "file" && !readOnly && <>
-            {active("canvas.engineering") && <button disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={14}/> : <File size={14}/>}<span>{t("读取文件本体")}</span></button>}
-            {extensions?.explanation!=="hidden"&&<button title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14}/><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
+            {active("canvas.engineering") && <button className="nodrag" disabled={data.readingFileBody} onClick={() => data.onReadFileBody(node.id)}>{data.readingFileBody ? <LoaderCircle className="spin" size={14}/> : <File size={14}/>}<span>{t("读取文件本体")}</span></button>}
+            {extensions?.explanation!=="hidden"&&<button className="nodrag" title={extensions?.explanation==="offline"?"当前解词模型需要联网":selectedText ? t("解释“{0}”", selectedText.slice(0, 24)) : t("先在正文中划词")} onMouseDown={event => event.preventDefault()} onClick={() => onExplain(node.id, selectedText, selectionAnchorY, textSelection?.image, textSelection?.field, textSelection?.anchorX)} disabled={!canExplain || !selectedText || generating}><Sparkles size={14}/><span>{selectedText ? t("解释划词") : t("划词解释")}</span>{extensions?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
           </>}
-          {active("canvas.engineering") && node.type === "folder" && !readOnly && <button onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/><span>{t("导入下级目录")}</span></button>}
-          {node.type === "folder" && directoryChildCount > 0 && <button title={directoryExpanded ? t("收起这个目录的全部后代") : t("显示这个目录的下一层")} onClick={() => onToggleDirectory(node.id)}>
+          {active("canvas.engineering") && node.type === "folder" && !readOnly && <button className="nodrag" onClick={() => onImportDirectory(node.id)}><FolderTree size={14}/><span>{t("导入下级目录")}</span></button>}
+          {node.type === "folder" && directoryChildCount > 0 && <button className="nodrag" title={directoryExpanded ? t("收起这个目录的全部后代") : t("显示这个目录的下一层")} onClick={() => onToggleDirectory(node.id)}>
             {directoryExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             <span>{directoryExpanded ? t("收起目录") : t("展开目录 ({0})", directoryChildCount)}</span>
           </button>}
-          {!readOnly && <button title={t("管理附件")} onClick={() => setShowMedia(value => !value)}><Paperclip size={14}/><span>{t("附件")}</span></button>}
-          {!readOnly && <button className="danger icon-only" title={t("删除节点")} aria-label={t("删除节点")} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>}
+          {!readOnly && <button className="nodrag" title={t("管理附件")} onClick={() => setShowMedia(value => !value)}><Paperclip size={14}/><span>{t("附件")}</span></button>}
+          {!readOnly && <button className="nodrag danger icon-only" title={t("删除节点")} aria-label={t("删除节点")} onClick={() => onDelete(node.id)}><Trash2 size={14} /></button>}
         </div>}
         {!fitted && !readOnly && node.type !== "folder" && !generating && questionEditor()}
         {(!fitted || readOnly) && !generating && <MediaList media={(node.media ?? []).filter(item => !item.sketch)} readOnly={readOnly} onInsert={insertAttachment} onRemove={(mediaId) => onRemoveMedia(node.id, mediaId)} />}

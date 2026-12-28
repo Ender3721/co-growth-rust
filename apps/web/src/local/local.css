@@ -16,7 +16,8 @@
 .lc-header .lc-left .lc-switch-space {color:var(--muted); max-width:140px; }
 .lc-header .lc-left .lc-switch-space span,.lc-panel .lc-main span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lc-header .lc-mobile,.lc-header .lc-right .lc-mobile {display:none;}
-.lc-shell .node-question-composer:has(input:disabled) {display:none;}
+/* The detached card used to measure controls must hide the same row. */
+:is(.lc-shell,.canvas-node-card) .node-question-composer:has(input:disabled) {display:none;}
 .lc-welcome {position:absolute;top:45%;left:50%;translate:-50% -50%;display:grid;justify-items:center;gap:10px;text-align:center;pointer-events:none;z-index:1;color:var(--muted);font-size:13px;}
 .lc-welcome svg {color:var(--teal);}
 .lc-welcome strong {font-size:20px;color:var(--ink);font-weight:600;}

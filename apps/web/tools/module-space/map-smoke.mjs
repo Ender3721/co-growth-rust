@@ -8,10 +8,10 @@ export async function checkMap(page,objects){
  const btn=title=>root.locator('[title="'+title+'"]');
  const settle=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))));
  const read=async()=>{await settle();return Promise.all(objects.map(id=>node(id).boundingBox()));};
- const drag=async(locator,dx,dy,cancel=false)=>{
+ const drag=async(locator,dx,dy,cancel=false,at=.5)=>{
    const a=await locator.boundingBox();
    assert(a?.width&&a?.height);
-   const x=a.x+a.width/2,y=a.y+a.height/2;
+   const x=a.x+a.width*at,y=a.y+a.height/2;
    await page.mouse.move(x,y);await page.mouse.down();
    await page.mouse.move(x+dx,y+dy,{steps:8});
    if(cancel)await page.keyboard.press("Escape");
@@ -150,6 +150,24 @@ export async function checkMap(page,objects){
  await custom.locator(".cg-rename").click();await name.fill("自定义对象");await name.press("Enter");
  assert.equal(await custom.locator(".cg-grip span").innerText(),"自定义对象");
  await btn("重置排版").click();await all.click();await settle();
+ const kernel=node("runtime");
+ await kernel.dispatchEvent("dblclick");await settle();
+ await kernel.evaluate(el=>{
+   el.dataset.iconClicks="0";
+   el.querySelector(".mm-icon").addEventListener("click",()=>{el.dataset.iconClicks="1";},{once:true});
+ });
+ for(const [part,at] of [[".mm-icon",.5],[".mm-name",.5],[".mm-ports span",.5],[".mm-ports",.8]]){
+   const start=await kernel.boundingBox();
+   await drag(kernel.locator(part),32,16,false,at);
+   const end=await kernel.boundingBox();
+   assert(Math.abs(end.x-start.x-32)<=5&&Math.abs(end.y-start.y-16)<=4,JSON.stringify({part,start,end}));
+   assert.equal(await kernel.getAttribute("data-icon-clicks"),"0","a drag must not open details");
+   await btn("撤回排版").click();await settle();
+   assert(Math.abs((await kernel.boundingBox()).x-start.x)<2);
+ }
+ await kernel.locator(".mm-icon").click();
+ assert.equal(await kernel.getAttribute("data-icon-clicks"),"1","a click still opens details");
+ await all.click();await settle();
  await root.getByRole("button",{name:"全部依赖",exact:true}).click();await settle();
  const edges=await paths();assert(edges.length>=initial.length);
  assert(edges.every(d=>d&&!d.includes("NaN")));
