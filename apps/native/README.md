@@ -24,6 +24,8 @@ python -X utf8 apps/native/android/build.py --abi both
 
 输出位于 `target/native/android/`。脚本检查 JNI 入口、16 KiB 原生库及 APK 对齐，并输出 SHA-256。包名为 `cn.cogrowth.local`，与在线版独立。安装前需自行签名，升级时保持相同签名。
 
+安卓本地版读取系统的联网状态。进入「卡片」，断开所有网络后，「语义宇宙」应显示「离线」或按偏好隐藏。恢复联网后，当前页面应重新显示网页版入口。打开入口只会跳转到官网，本机卡片仍留在本机。
+
 ### iOS 与 macOS
 
 在已安装 Xcode 的 Mac 上运行。命令会准备对应 Rust 目标、编译网页、链接内核并检查产物架构。iOS 与 Mac 复用项目图标。第一次在 Xcode 打开 iOS 工程前，先运行对应脚本生成资源。

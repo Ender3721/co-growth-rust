@@ -119,6 +119,10 @@ def main():
         manifest = run(aapt, "dump", "badging", result, capture=True)
         if "name='cn.cogrowth.local'" not in manifest or f"versionName='{edition}'" not in manifest:
             raise SystemExit("Unexpected application identity")
+        # Without network state access WebView can report online even with both radios off.
+        for permission in ("INTERNET", "ACCESS_NETWORK_STATE"):
+            if f"uses-permission: name='android.permission.{permission}'" not in manifest:
+                raise SystemExit(f"Missing WebView permission: {permission}")
         with ZipFile(result) as archive:
             if archive.testzip() or len(archive.namelist()) != len(set(archive.namelist())):
                 raise SystemExit("Invalid APK archive")
