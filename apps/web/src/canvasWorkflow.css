@@ -180,6 +180,13 @@
 .react-flow[data-overview="fading"] :is(.canvas-node-card,.canvas-node-overview).is-collapsed {
   --collapsed-handoff: clamp(0, 100 * (var(--canvas-title-opacity) - .125), 1);
 }
+/* Once the cover spans half the card, swap the whole row in one step.
+   Older WebViews retain the short crossfade above. */
+@supports (opacity: round(down, .5, 1)) {
+  .react-flow[data-overview="fading"] :is(.canvas-node-card,.canvas-node-overview).is-collapsed {
+    --collapsed-handoff: round(down, min(1, var(--canvas-title-opacity) / .15), 1);
+  }
+}
 .react-flow[data-overview="fading"] .canvas-node-card.is-collapsed:not(:focus-within) > header,
 .react-flow[data-overview="fading"] .canvas-node-overview.is-collapsed > strong {
   opacity: calc(1 - var(--collapsed-handoff));
