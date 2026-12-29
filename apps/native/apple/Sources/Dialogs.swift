@@ -3,6 +3,12 @@ import WebKit
 
 extension LocalHost {
     #if os(iOS)
+    func importFailed() {
+        ask(localize("Could not import the document. Choose a local .cgraph or .cgraphx file of up to 32 MB.",
+                     "无法导入文档。请选择不超过 32 MB 的本地 .cgraph 或 .cgraphx 文件。"),
+            initial: nil, cancellable: false) { _ in }
+    }
+
     var presenter: UIViewController? {
         var top = web.window?.rootViewController
         while let shown = top?.presentedViewController { top = shown }

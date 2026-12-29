@@ -37,6 +37,8 @@ final class LocalHost: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     var downloads = [ObjectIdentifier: URL]()
     #if os(iOS)
     var exportDirectory: URL?
+    private var pendingFiles: [URL] = []
+    private let imports = DispatchQueue(label: "cn.cogrowth.local.imports", qos: .userInitiated)
     #endif
 
     override init() {
@@ -87,6 +89,40 @@ final class LocalHost: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         }
     }
 
+    #if os(iOS)
+    func resume() {
+        guard state == .ready else { return }
+        web.evaluateJavaScript("window.dispatchEvent(new Event('cg-native-resume'))")
+        receivePending()
+    }
+
+    func receive(_ url: URL) {
+        guard url.isFileURL, ["cgraph", "cgraphx"].contains(url.pathExtension.lowercased()),
+              pendingFiles.count < 16 else { return }
+        pendingFiles.append(url)
+        receivePending()
+    }
+
+    private func receivePending() {
+        guard state == .ready, !pendingFiles.isEmpty else { return }
+        let urls = pendingFiles
+        pendingFiles.removeAll()
+        for url in urls {
+            imports.async { [weak self] in
+                let accepted = importGraph(url)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if accepted {
+                        self.web.evaluateJavaScript("window.dispatchEvent(new Event('cg-document-open'))")
+                    } else {
+                        self.importFailed()
+                    }
+                }
+            }
+        }
+    }
+    #endif
+
     private func local(_ url: URL) -> Bool {
         port != nil && url.scheme == "http" && url.host == "127.0.0.1" && url.port == port
             && url.user == nil && url.password == nil && url.query == nil
@@ -127,6 +163,9 @@ final class LocalHost: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let current = webView.url, local(current) else { state = .failed; return }
         state = .ready
+        #if os(iOS)
+        receivePending()
+        #endif
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

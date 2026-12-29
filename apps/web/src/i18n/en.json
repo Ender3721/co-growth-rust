@@ -7270,5 +7270,9 @@
   "无法保存本地副本，请检查剩余存储空间。": "Could not save a local copy. Check the free space on this device.",
   "无法导出文件，请检查存储空间和文件权限。": "Could not export this file. Check available storage and file permissions.",
   "已打开本地副本。编辑不会改动原文件，可使用「导出副本」保存到其他位置。": "Opened a local copy. Edits do not change the original file. Choose Export a copy to save elsewhere.",
-  "导出副本": "Export a copy"
+  "导出副本": "Export a copy",
+  "暂时连不上云端。内容保存在本机，联网后会重试。": "Cloud disconnected. Changes are saved here and will retry when you reconnect.",
+  "暂时无法登录，请检查网络。你可以先使用本机库。": "Cannot sign in right now. Check your connection or use the local library.",
+  "确认已过期，请重新登录。": "Confirmation expired. Sign in again.",
+  "正在等待联网，确认码在有效期内可以继续使用。": "Waiting for a connection. You can use this code until it expires."
 }

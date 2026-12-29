@@ -66,6 +66,24 @@ extension LocalHost: WKDownloadDelegate {
 }
 
 #if os(iOS)
+// Keep the provider's security scope and coordinated read open until Rust
+// has persisted a separate local copy. No bookmark or provider URL is saved.
+func importGraph(_ url: URL) -> Bool {
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    let coordinator = NSFileCoordinator(filePresenter: nil)
+    var problem: NSError?
+    var accepted = false
+    coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &problem) { source in
+        guard let values = try? source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true, values.isSymbolicLink != true,
+              let file = try? FileHandle(forReadingFrom: source) else { return }
+        defer { try? file.close() }
+        accepted = url.lastPathComponent.withCString { cg_local_offer($0, file.fileDescriptor) == 1 }
+    }
+    return problem == nil && accepted
+}
+
 extension LocalHost: UIDocumentPickerDelegate {
     private func finishExport() {
         if let directory = exportDirectory { try? FileManager.default.removeItem(at: directory) }

@@ -6,6 +6,7 @@
     <string name="retry">Try again</string>
     <string name="no_browser">No browser is available to open this page.</string>
     <string name="no_files">No file picker is available.</string>
+    <string name="import_failed">Could not import this document. Open a local .cgraph or .cgraphx file of up to 32 MB from within the app.</string>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:colorAccent">#236052</item>

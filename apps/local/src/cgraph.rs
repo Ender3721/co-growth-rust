@@ -205,7 +205,7 @@ pub fn argument() -> io::Result<Option<PathBuf>> {
         .map(std::path::absolute)
         .transpose()
 }
-#[cfg(all(windows, feature = "embedded"))]
+#[cfg(any(feature = "native", all(windows, feature = "embedded")))]
 pub fn notify(folder: &Path, path: &Path) -> io::Result<()> {
     let dir = folder.join("cgraph-inbox");
     fs::create_dir_all(&dir)?;
@@ -219,6 +219,37 @@ pub fn notify(folder: &Path, path: &Path) -> io::Result<()> {
     Ok(())
 }
 impl Documents {
+    // A system "Open in" supplies a read-only descriptor, never a pathname.
+    // Stage a complete private copy before notifying the editor. A failed
+    // launch may be retried without keeping the original descriptor open.
+    #[cfg(all(feature = "native", any(unix, test)))]
+    pub(crate) fn offer(&self, name: &str, file: fs::File) -> Option<()> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let name = Path::new(name);
+        let format = file_format(name)?;
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() || metadata.len() > MAX || name.components().count() != 1 {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX + 1).read_to_end(&mut bytes).ok()?;
+        if bytes.len() as u64 > MAX || !bytes.starts_with(b"PK\x03\x04") {
+            return None;
+        }
+        let stem = STANDARD.encode(name.file_stem()?.to_str()?);
+        let path = self.import_path(stem.as_bytes(), format).ok()?;
+        if write(&path, &bytes, None).is_err() {
+            let _ = fs::remove_dir(path.parent()?);
+            return None;
+        }
+        if notify(self.folder.parent()?, &path).is_err() {
+            let _ = fs::remove_file(&path);
+            let _ = fs::remove_dir(path.parent()?);
+            return None;
+        }
+        Some(())
+    }
+
     // The display name is untrusted. The destination is always a fresh,
     // app-owned directory, even when two imports have the same name.
     #[cfg(feature = "native")]
@@ -474,6 +505,28 @@ pub fn routes(d: Documents) -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "native")]
+    #[test]
+    fn a_system_offer_is_single_use_and_the_source_remains_untouched() {
+        let data = tempfile::tempdir().unwrap();
+        let d = Documents::new(data.path(), None);
+        let source = data.path().join("原文档.cgraph");
+        let body = b"PK\x03\x04unchanged";
+        fs::write(&source, body).unwrap();
+        let input = || fs::File::open(&source).unwrap();
+        assert!(d.offer("../unsafe.cgraph", input()).is_none());
+        assert!(d.offer("unsupported.txt", input()).is_none());
+        assert!(d.pending().is_none());
+        d.offer("原文档.cgraph", input()).unwrap();
+        let reopened = Documents::new(data.path(), None);
+        let copy = reopened.pending().unwrap();
+        assert_ne!(copy, source);
+        assert_eq!(copy.file_name(), source.file_name());
+        assert_eq!(read(&copy).unwrap(), body);
+        assert!(reopened.pending().is_none());
+        write(&copy, b"PK\x03\x04changed", Some(&revision(body))).unwrap();
+        assert_eq!(fs::read(source).unwrap(), body);
+    }
     #[cfg(feature = "native")]
     #[test]
     fn imported_documents_are_private_versioned_copies() {

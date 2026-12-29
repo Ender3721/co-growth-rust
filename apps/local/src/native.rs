@@ -12,6 +12,8 @@ use std::{
 
 struct Host {
     home: PathBuf,
+    #[cfg(unix)]
+    documents: cgraph::Documents,
     host: String,
     accounts: Arc<account::Accounts>,
     // Stop workers before releasing the library lock.
@@ -57,14 +59,17 @@ impl Host {
         if port != addr.port() {
             let _ = fs::write(preferred, addr.port().to_string());
         }
+        let documents = cgraph::Documents::new(&data, None);
         let router = http::router(http::App {
             accounts: accounts.clone(),
-            documents: cgraph::Documents::new(&data, None),
+            documents: documents.clone(),
             host: host.clone(),
         });
         runtime.spawn(async move { axum::serve(socket, router).await });
         Ok(Self {
             home,
+            #[cfg(unix)]
+            documents,
             host,
             accounts,
             _runtime: runtime,
@@ -139,6 +144,29 @@ pub unsafe extern "C" fn cg_local_external(url: *const c_char) -> c_int {
         let value = unsafe { CStr::from_ptr(url) };
         c_int::from(value.to_str().is_ok_and(account::cloud::allows_external))
     })
+    .unwrap_or(0)
+}
+
+/// # Safety
+/// Provide a NUL-terminated UTF-8 display name and a freshly opened
+/// read-only descriptor. Both belong to the caller until we return.
+#[cfg(unix)]
+#[no_mangle]
+pub unsafe extern "C" fn cg_local_offer(name: *const c_char, descriptor: c_int) -> c_int {
+    use std::os::fd::BorrowedFd;
+    if name.is_null() || descriptor < 0 {
+        return 0;
+    }
+    std::panic::catch_unwind(|| {
+        let name = unsafe { CStr::from_ptr(name) }.to_str().ok()?;
+        let fd = unsafe { BorrowedFd::borrow_raw(descriptor) };
+        let file = File::from(fd.try_clone_to_owned().ok()?);
+        let documents = INSTANCE.lock().ok()?.as_ref()?.documents.clone();
+        documents.offer(name, file)?;
+        Some(1)
+    })
+    .ok()
+    .flatten()
     .unwrap_or(0)
 }
 

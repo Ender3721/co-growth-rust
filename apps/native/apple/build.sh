@@ -27,6 +27,10 @@ case "${1:-}" in
   *) echo "Usage: bash apps/native/apple/build.sh ios|simulator|macos" >&2; exit 2 ;;
 esac
 rustup target add "${targets[@]}"
+if [ "$sdk" != macosx ]; then
+  xcrun --sdk macosx swift "$here/package-ios-icons.swift" \
+    "$root/apps/web/src/assets/co-growth-logo.png" "$here/iOS.xcassets"
+fi
 pnpm install --frozen-lockfile
 pnpm build:core
 pnpm --filter @co-growth/web build

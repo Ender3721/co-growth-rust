@@ -6,4 +6,5 @@
     <string name="retry">重试</string>
     <string name="no_browser">未找到可打开此页面的浏览器。</string>
     <string name="no_files">无法打开系统文件选择器。</string>
+    <string name="import_failed">无法导入文档。请在应用内打开不超过 32 MB 的本地 .cgraph 或 .cgraphx 文件。</string>
 </resources>

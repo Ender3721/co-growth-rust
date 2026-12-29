@@ -49,7 +49,7 @@ def build_lib(abi, out, llvm):
         "-Wl,-soname,libcogrowth_local.so", "-Wl,-z,defs,-z,relro,-z,now,-z,max-page-size=16384",
         "-Wl,--gc-sections,--exclude-libs,ALL,--strip-all", "-llog", "-ldl", "-landroid", "-lm")
     symbols = run(llvm / ("llvm-nm" + EXE), "-D", "--defined-only", shared, capture=True)
-    for name in ("startLocal", "allowExternal"):
+    for name in ("startLocal", "allowExternal", "offerFile"):
         if "Java_cn_cogrowth_local_MainActivity_" + name not in symbols:
             raise SystemExit("Missing JNI entry point " + name)
     segments = run(llvm / ("llvm-readelf" + EXE), "--program-headers", "--wide", shared, capture=True)

@@ -51,6 +51,12 @@ export function FileHost({children}:{children:ReactNode}){
   },[account.page,active,landing]);
   const [started,ready]=useState(!session.token),[files,setFiles]=useState<Opened[]>([]);
   const [error,tell]=useState(""),leave=useRef<(()=>Promise<boolean>)|null>(null);
+  const copyNotice=t("已打开本地副本。编辑不会改动原文件，可使用「导出副本」保存到其他位置。");
+  useEffect(()=>{
+    if(error!==copyNotice)return;
+    const timeout=setTimeout(()=>tell(""),4800);
+    return ()=>clearTimeout(timeout);
+  },[error,copyNotice]);
   const editor=useRef<Editor|null>(null),exiting=useRef(false);
   const busy=useRef(false),pending=useRef(false);
   function focus(file:Opened){
@@ -90,7 +96,7 @@ export function FileHost({children}:{children:ReactNode}){
       if(exiting.current||(editor.current?!editor.current.pause():leave.current&&!await leave.current())){
         await closeFile(ref);return;
       }
-      tell(nativePlatform&&mode==="pick"?t("已打开本地副本。编辑不会改动原文件，可使用「导出副本」保存到其他位置。"):"");
+      tell(nativePlatform&&(mode==="pick"||mode==="pending")?copyNotice:"");
       try{next.entry=await visit(next.ref,next.doc);}
       catch(e){tell(t("文件已打开，本地空间记录未更新。{0}",t(failure(e))));}
       setFiles(current=>[...current,next]);activate(next);
@@ -501,6 +507,32 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
   });
   const currentTab=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>{currentTab.current?.scrollIntoView({block:"nearest",inline:"nearest"});},[files.length]);
+  useEffect(()=>{
+    if(!nativePlatform)return;
+    const back=(event:Event)=>{
+      if(event.defaultPrevented)return;
+      event.preventDefault();
+      const dialogs=document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+      const dialog=dialogs[dialogs.length-1];
+      if(dialog){
+        if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
+        return;
+      }
+      void beforeExit().then(ok=>{if(ok)close();});
+    };
+    // On native hosts only the app-private copy can be written. A system
+    // picker, app switch or screen lock must never write back to the source.
+    const saveOnPause=()=>{
+      if(!working&&!saving&&!confirming&&!preferences&&!transfer&&!exporting&&
+         (modified||access.current?.document?.().dirty))void persist();
+    };
+    window.addEventListener("cg-native-save",saveOnPause);
+    window.addEventListener("cg-native-back",back);
+    return ()=>{
+      window.removeEventListener("cg-native-save",saveOnPause);
+      window.removeEventListener("cg-native-back",back);
+    };
+  });
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
       if(!(e.ctrlKey||e.metaKey)||e.altKey)return;

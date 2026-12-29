@@ -4,24 +4,33 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.*;
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Only the in-process Rust service may provide WebView content. */
 public final class MainActivity extends Activity {
     private static final int PICK = 20;
     private static native String startLocal(String dataRoot);
     private static native boolean allowExternal(String url);
+    private static native boolean offerFile(byte[] displayName, int descriptor);
+    private final ExecutorService imports = Executors.newSingleThreadExecutor();
+    private boolean running;
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> selection;
@@ -46,6 +55,46 @@ public final class MainActivity extends Activity {
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
         start();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (running) receiveDocument();
+    }
+
+    private void receiveDocument() {
+        Intent intent = getIntent();
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        Uri uri = intent.getData();
+        if (uri == null || !"content".equals(uri.getScheme())
+                || (intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
+            notifyUser(R.string.import_failed);
+            return;
+        }
+        imports.execute(() -> {
+            boolean accepted = false;
+            try (Cursor rows = getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (rows != null && rows.moveToFirst()) {
+                    String name = rows.getString(0);
+                    if (name != null && name.length() <= 255
+                            && name.matches("(?i)[^/\\\\\\p{Cntrl}]+\\.cgraphx?")) {
+                        try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+                            if (file != null) accepted = offerFile(name.getBytes(StandardCharsets.UTF_8), file.getFd());
+                        }
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException ignored) { }
+            final boolean ok = accepted;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (!ok) notifyUser(R.string.import_failed);
+                else if (web != null) web.evaluateJavascript(
+                        "window.dispatchEvent(new Event('cg-document-open'))", null);
+            });
+        });
     }
 
     private void message(int text, boolean retry) {
@@ -86,6 +135,8 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (url == null) { fail(); return; }
+                running = true;
+                receiveDocument();
                 try { open(url); } catch (RuntimeException unavailable) { fail(); }
             });
         }, "CoGrowth-Local").start();
@@ -204,6 +255,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() { back(); }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('cg-native-resume'))", null);
+    }
+
     @Override protected void onPause() {
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('cg-native-save'))", null);
         super.onPause();
@@ -218,6 +274,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy() {
+        imports.shutdownNow();
         disposeWeb();
         super.onDestroy();
     }

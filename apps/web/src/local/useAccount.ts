@@ -48,7 +48,7 @@ export function useAccount(){
   function lost(){
     if(manual.current)return;
     setOffline(true);
-    tell("暂时连不上云端。内容保存在本机，联网后会重试。");
+    tell(t("暂时连不上云端。内容保存在本机，联网后会重试。"));
   }
   const [syncing,setSyncing]=useState(false);
   const [progress,observe]=useState<TransferProgress>();
@@ -183,7 +183,7 @@ export function useAccount(){
       const next=await post<Pair>("/session/login");
       setPair(next);show("authorizing");
     }catch(e){
-      tell((e as {status?:number}).status===503?"暂时无法登录，请检查网络。你可以先使用本机库。":failure(e));
+      tell((e as {status?:number}).status===503?t("暂时无法登录，请检查网络。你可以先使用本机库。"):t(failure(e)));
     }finally{wait(false);}
   }
   async function cancel(){
@@ -195,12 +195,22 @@ export function useAccount(){
   useEffect(()=>{
     if(page!=="authorizing"||!pair)return;
     let active=true;
-    let timer=0;
-    const later=(seconds:number)=>{timer=window.setTimeout(check,Math.max(1,seconds)*1000);};
+    let timer=0,due=0;
+    const later=(seconds:number)=>{
+      const delay=Math.max(1,seconds)*1000;
+      due=Date.now()+delay;
+      clearTimeout(timer);
+      timer=window.setTimeout(check,delay);
+    };
+    const resume=()=>{
+      if(!active||polling.current||Date.now()<due)return;
+      clearTimeout(timer);
+      void check();
+    };
     async function check(){
       if(!active||!pair)return;
       if(Date.now()>=pair.expires){
-        setPair(undefined);show("welcome");tell("确认已过期，请重新登录。");return;
+        setPair(undefined);show("welcome");tell(t("确认已过期，请重新登录。"));return;
       }
       if(polling.current){later(1);return;}
       polling.current=true;wait(true);
@@ -212,12 +222,13 @@ export function useAccount(){
       }catch(e){
         if(!active)return;
         if((e as {status?:number}).status===503){
-          tell("正在等待联网，确认码在有效期内可以继续使用。");later(5);
+          tell(t("正在等待联网，确认码在有效期内可以继续使用。"));later(5);
         }else{setPair(undefined);show("welcome");tell(failure(e));}
       }finally{polling.current=false;wait(false);}
     }
     later(pair.interval);
-    return ()=>{active=false;clearTimeout(timer);};
+    window.addEventListener("cg-native-resume",resume);
+    return ()=>{active=false;clearTimeout(timer);window.removeEventListener("cg-native-resume",resume);};
   },[page,pair]);
   useEffect(()=>{
     if(!device||page!=="work")return;

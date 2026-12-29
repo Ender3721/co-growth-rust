@@ -24,7 +24,14 @@ private struct LibraryView: View {
             Browser(web: host.web)
                 .opacity(host.state == .ready ? 1 : 0)
             if host.state == .starting {
+                #if os(iOS)
+                VStack(spacing: 24) {
+                    Image("Brand").resizable().scaledToFit().frame(width: 76, height: 76)
+                    ProgressView(localize("Opening this device’s library…", "正在打开本机库…"))
+                }
+                #else
                 ProgressView(localize("Opening this device’s library…", "正在打开本机库…"))
+                #endif
             } else if host.state == .failed {
                 VStack(spacing: 18) {
                     Text(localize("Unable to open the local library. Check available storage and try again.",
@@ -36,8 +43,14 @@ private struct LibraryView: View {
         }
         .tint(Color(red: 0.06, green: 0.47, blue: 0.40))
         .onAppear { host.startIfNeeded() }
+        #if os(iOS)
+        .onOpenURL { url in host.receive(url) }
+        #endif
         .onChange(of: phase) { next in
             if next != .active { host.flush() }
+            #if os(iOS)
+            if next == .active { host.resume() }
+            #endif
         }
     }
 }
