@@ -50,7 +50,7 @@ node apps/web/tools/native-smoke.mjs
 
 浏览器验收需要 Playwright Chromium 和 WebKit，可在 `apps/web` 中运行 `pnpm exec playwright install chromium webkit`。也可用 `CG_CHROMIUM_BIN` 和 `CG_WEBKIT_BIN` 指定已安装的浏览器。测试只使用新建的独立资料库。
 
-在装有 iOS Simulator 的 Mac 上，构建 simulator 后执行 `bash apps/native/apple/smoke.sh`。脚本新建一个独立 iPhone 模拟器，两次启动比对同一画布记录、核验匿名请求被拒绝，在对应输出目录保存 `initial.png` 与 `reopen.png`，最后清理本次创建的模拟器。请另在设备上核对以下操作。
+在装有 iOS Simulator 的 Mac 上，构建 simulator 后执行 `bash apps/native/apple/smoke.sh`。脚本只使用新建的临时 iPhone 模拟器。它核验匿名请求被拒绝，将仓库示例送入该模拟器的应用私有文件队列，检查 WebKit 解析后的文档摘要、缩略图和重开后的画布记录。对应目录保留 `initial.png`、`import.png` 与 `reopen.png`，随后清理本次创建的模拟器。系统文件提供方的授权另在设备上核对。
 
 1. 断网进入访客库，新建卡片和画布。编辑多行正文时展开和收起键盘，确认当前输入可见，关闭应用后重开检查内容。
 2. 打开仓库中的 `examples/mentoring.zh-CN.cgraph` 和 `.cgraphx`，未经编辑导出时文件摘要应一致。编辑、保存、重开并确认外部原件未改变。

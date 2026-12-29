@@ -51,6 +51,11 @@ if [ "$sdk" = macosx ]; then
 else
   binary="$app/CoGrowthLocal"
   plist="$app/Info.plist"
+  # Apple silicon simulator and device builds are both arm64. Inspect the
+  # packaged platform and resources before giving the archive its label.
+  test "$(plutil -extract DTPlatformName raw "$plist")" = "$sdk"
+  test -s "$app/Assets.car"
+  test ! -f "$app/embedded.mobileprovision"
 fi
 test -s "$binary"
 plutil -lint "$plist"
