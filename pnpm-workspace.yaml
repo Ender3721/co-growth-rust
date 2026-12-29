@@ -3,6 +3,9 @@ packages:
   - "packages/*"
 overrides:
   esbuild: 0.25.12
+  # Keep one prosemirror-model instance shared with the editor schema.
+  # transform 1.13.1 requires 1.26 while this editor uses 1.25.13.
+  prosemirror-transform: 1.12.5
 onlyBuiltDependencies:
   - esbuild
 allowBuilds:
