@@ -104,13 +104,17 @@ class DisposableApp:
         return until("macOS launch", self.state, seconds=25)
 
     def close(self):
-        self.state("quit")
-        until("Quit with saved data", lambda: not self.state(), seconds=20)
+        # Issue one ordinary Quit, never a repeated request that could mask a
+        # delivery race. The force-quit path is for failed-test cleanup only.
+        status = self.state("quit")
+        require(status in ("requested", "refused"), "App stopped before Quit")
+        until(f"Quit with saved data ({status})", lambda: not self.state(), seconds=20)
 
     def receipt(self, sample, count=1):
         row = ios["check"](self.library, sample, "import")
         copies = ios["query"](self.library / "cgraph-files.sqlite3",
-                              "SELECT count(DISTINCT path) FROM documents WHERE revision=? AND nodes>0",
+                              "SELECT count(DISTINCT d.path) FROM documents d JOIN previews p "
+                              "ON p.file_id=d.id AND p.file_revision=d.revision WHERE d.revision=? AND d.nodes>0",
                               (digest(sample),))
         return row if copies and copies[0] >= count else None
 

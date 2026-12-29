@@ -23,6 +23,8 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var picker: MacRoomPicker?
     private var titleObservation: NSKeyValueObservation?
     private var stateObservation: AnyCancellable?
+    private enum CloseRequest { case window, quit }
+    private var closeAfterDelivery: CloseRequest?
     private var checkingClose = false
     private var allowTermination = false
     private var pending: [URL] = []
@@ -137,6 +139,8 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @discardableResult
     private func receive(_ urls: [URL]) -> Bool {
+        // A new Finder request supersedes a close queued for an earlier file.
+        closeAfterDelivery = nil
         var accepted = false
         for url in urls {
             guard url.isFileURL, (url.host ?? "").isEmpty || url.host == "localhost",
@@ -172,11 +176,14 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
             command(.pending) { [weak self] ok in
                 guard let self else { return }
                 self.receiving = false
-                if ok {
-                    self.pending.removeFirst()
-                    self.staged = false
-                    self.receiveNext()
-                } else { self.retryDelivery() }
+                let close = self.closeAfterDelivery
+                self.closeAfterDelivery = nil
+                guard ok else { self.retryDelivery(); return }
+                self.pending.removeFirst()
+                self.staged = false
+                if let close, self.pending.isEmpty, !self.rejected, self.host.state == .ready {
+                    self.checkClose(close)
+                } else { self.receiveNext() }
             }
             return
         }
@@ -234,7 +241,7 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        checkClose(quit: false)
+        checkClose(.window)
         return false
     }
 
@@ -242,7 +249,7 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if allowTermination || host.state != .ready || window?.isVisible != true { return .terminateNow }
         // Keep the normal event loop available for the editor's Save,
         // Discard or Cancel sheet, then request termination again on success.
-        checkClose(quit: true)
+        checkClose(.quit)
         return .terminateCancel
     }
 
@@ -250,11 +257,19 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         picker?.end()
     }
 
-    private func checkClose(quit: Bool) {
+    private func checkClose(_ request: CloseRequest) {
         guard let window, !checkingClose, window.attachedSheet == nil else { return }
         if window.isMiniaturized { showLibrary() }
         if host.state != .ready { window.close(); return }
-        guard !receiving && pending.isEmpty && host.downloads.isEmpty else { NSSound.beep(); return }
+        guard host.downloads.isEmpty else { NSSound.beep(); return }
+        // The library can already contain the new preview while WebKit is
+        // still mounting the last tab. Resume the same unsaved-changes check
+        // once, only for this delivery. Never retry a cancelled prompt.
+        if receiving && staged && pending.count == 1 && !rejected {
+            closeAfterDelivery = request
+            return
+        }
+        guard !receiving && pending.isEmpty else { NSSound.beep(); return }
         checkingClose = true
         command(.closeWindow) { [weak self] ok in
             guard let self else { return }
@@ -263,7 +278,7 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.receiveNext()
                 return
             }
-            if quit {
+            if request == .quit {
                 self.picker?.end()
                 self.allowTermination = true
                 NSApp.terminate(nil)

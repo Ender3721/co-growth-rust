@@ -13,7 +13,7 @@ if apps.isEmpty { exit(0) }
 guard apps.count == 1, let app = apps.first else { exit(3) }
 switch action {
 case "pid": print(app.processIdentifier)
-case "quit": _ = app.terminate()
+case "quit": print(app.terminate() ? "requested" : "refused")
 case "cleanup": _ = app.forceTerminate()
 default: exit(2)
 }
