@@ -10,26 +10,46 @@ const presets: Array<{name:string;skin:Skin}> = [
   { name:"暖纸色", skin:{...DEFAULT_SKIN,enabled:true,accent:"#975a32",background:"#f5f0e7",paper:"#fffdf8",font:"serif",radius:4} },
   { name:"淡紫色", skin:{...DEFAULT_SKIN,enabled:true,accent:"#7854bd",background:"#f6f3fb",paper:"#ffffff",radius:12} }
 ];
-export function SkinView({onBack,embedded=false}:{onBack:()=>void;embedded?:boolean}) {
+type Props={onBack:()=>void;embedded?:boolean;persist?:(draft:Skin,baseline:Skin)=>Promise<boolean>};
+export function SkinView({onBack,embedded=false,persist}:Props) {
   useUiLanguage();
   const [draft,setDraft]=useState(getSavedSkin), [baseline,setBaseline]=useState(getSavedSkin), [status,setStatus]=useState("");
   const dirty = JSON.stringify(draft)!==JSON.stringify(baseline);
-  useEffect(()=>{applySkin(draft);},[draft]);
+  const saving=status==="saving";
+  useEffect(()=>{applySkin(draft);},[draft,saving]);
   useEffect(()=>()=>applySkin(getSavedSkin()),[]);
   const change=(patch:Partial<Skin>)=>{setDraft(s=>normalizeSkin({...s,...patch,enabled:true}));setStatus("");};
-  const save=()=>{try{saveSkin(draft);setBaseline({...draft});setStatus("saved");}catch{setStatus("error");}};
-  const message=status==="saved"
-    ? embedded?t("皮肤已保存，仅在当前客户端生效。"):t("皮肤已保存到当前浏览器。")
-    : status==="error"
-      ? embedded?t("无法保存外观，请检查本机存储空间后重试。"):t("浏览器无法保存设置，请允许本地存储后重试。")
-      : dirty?t("预览中，尚未保存"):t("当前已保存的外观");
+  const save=async()=>{
+    if(saving||!dirty)return;
+    setStatus("saving");
+    try{
+      let accepted=true;
+      if(persist)accepted=await persist(draft,baseline);
+      else saveSkin(draft);
+      setBaseline(getSavedSkin());
+      setStatus(accepted?"saved":"conflict");
+    }catch{setStatus("error");}
+  };
+  const message=()=>{
+    switch(status){
+      case "saving":return t("正在保存外观…");
+      case "saved":return embedded?t("皮肤已保存，仅在当前客户端生效。"):t("皮肤已保存到当前浏览器。");
+      case "conflict":return t("其他窗口已更新外观。撤销预览可查看新设置，也可再次保存当前预览。");
+      case "error":return embedded?t("外观尚未保存。预览已保留，请稍后重试。"):t("浏览器无法保存设置，请允许本地存储后重试。");
+      default:return dirty?t("预览中，尚未保存"):t("当前已保存的外观");
+    }
+  };
   return <section className="skin-view" aria-label={embedded?t("客户端皮肤"):undefined} aria-labelledby={embedded?undefined:"skin-title"}>
     {!embedded && <header><div><button className="secondary-button" onClick={onBack}><ArrowLeft size={16}/>{t("其他功能")}</button><h1 id="skin-title">{t("客户端皮肤")}</h1></div></header>}
     <div className="skin-toolbar">
-      <div className="skin-actions"><button className="primary-button inline" onClick={save} disabled={!dirty}><Save size={16}/>{t("保存皮肤")}</button><button className="secondary-button" onClick={()=>{setDraft(getSavedSkin());setStatus("");}} disabled={!dirty}>{t("撤销预览")}</button><button className="secondary-button" onClick={()=>{setDraft({...DEFAULT_SKIN});setStatus("");}}><RotateCcw size={16}/>{t("恢复默认外观")}</button></div>
-      <p className="skin-status" role="status">{message}</p>
+      <div className="skin-actions">
+        <button className="primary-button inline" onClick={save} disabled={saving||!dirty}><Save size={16}/>{t("保存皮肤")}</button>
+        <button className="secondary-button" onClick={()=>{const latest=getSavedSkin();setDraft(latest);setBaseline(latest);setStatus("");}} disabled={saving||!dirty}>{t("撤销预览")}</button>
+        <button className="secondary-button" onClick={()=>{setDraft({...DEFAULT_SKIN});setStatus("");}} disabled={saving}><RotateCcw size={16}/>{t("恢复默认外观")}</button>
+      </div>
+      <p className="skin-status" role="status">{message()}</p>
     </div>
-    <div className="skin-layout"><div className="skin-controls">
+    <div className="skin-layout" inert={saving}><div className="skin-controls">
       <section className="skin-panel"><h2>{t("从一套配色开始")}</h2><div className="skin-presets">{presets.map(p=><button key={p.name} className="skin-preset" onClick={()=>{setDraft({...p.skin});setStatus("");}} aria-pressed={JSON.stringify(draft)===JSON.stringify(p.skin)}><span className="skin-swatches">{[p.skin.accent,p.skin.background,p.skin.paper].map((c,i)=><i key={i} style={{background:c}}/>)}</span>{t(p.name)}</button>)}</div></section>
       <section className="skin-panel"><h2>{t("细调外观")}</h2><div className="skin-fields">{([ ["accent",t("主题色")], ["background",t("页面背景")], ["paper",t("面板颜色")]] as const).map(([key,label])=><label key={key}><span>{label}</span><span className="skin-color"><input aria-label={label} type="color" value={draft[key]} onChange={e=>change({[key]:e.target.value})}/><code>{draft[key].toUpperCase()}</code></span></label>)}
         <label><span>{t("字体")}</span><select aria-label={t("字体")} value={draft.font} onChange={e=>change({font:e.target.value as Skin["font"]})}><option value="system">{t("系统默认")}</option><option value="sans">{t("简洁无衬线")}</option><option value="serif">{t("阅读衬线")}</option></select></label>

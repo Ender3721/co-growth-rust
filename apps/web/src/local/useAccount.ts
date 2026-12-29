@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {api,post,session} from "../api";
 import {t} from "../i18n";
 import {failure} from "./repository";
+import {restoreDeviceSkin} from "./deviceSkin";
 
 export type Direction="both"|"upload"|"download";
 export type Device={manualOffline?:boolean;id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
@@ -173,6 +174,10 @@ export function useAccount(){
     let current=true;
     if(!session.token){locked();return;}
     void api<Identity>("/session").then(async value=>{
+      if(!current)return;
+      // The session check can rotate the local token when a grant has expired.
+      if(value.session)session.token=value.session;
+      await restoreDeviceSkin();
       if(!current)return;
       enableRooms(!!value.localRooms);
       if(value.localRooms&&!value.device&&!value.session){

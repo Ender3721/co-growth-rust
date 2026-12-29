@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::sync::OnceLock;
 
 mod audience;
+pub(crate) mod skin;
 pub use audience::Audience;
 
 #[derive(Deserialize)]
@@ -204,6 +205,11 @@ pub(crate) fn attach(db: &Connection, folder: &std::path::Path) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS module_host.ui_preferences(
         device INTEGER PRIMARY KEY CHECK(device=1),
         hide_offline INTEGER NOT NULL CHECK(hide_offline IN (0,1))
+    );
+    CREATE TABLE IF NOT EXISTS module_host.device_skin(
+        device INTEGER PRIMARY KEY CHECK(device=1),
+        revision INTEGER NOT NULL CHECK(revision>0),
+        value TEXT NOT NULL CHECK(length(value)<=512)
     );",
     )?;
     tx.commit()?;

@@ -329,6 +329,19 @@ async fn visibility(
     a.run(move |db| crate::runtime::set_visibility(db, value))
         .await
 }
+async fn skin(Extension(a): Extension<Active>) -> Reply {
+    let audience = a.audience();
+    a.run(move |db| crate::runtime::skin::read(db, audience))
+        .await
+}
+async fn save_skin(
+    Extension(a): Extension<Active>,
+    Json(change): Json<crate::runtime::skin::Change>,
+) -> Reply {
+    let audience = a.audience();
+    a.run(move |db| crate::runtime::skin::save(db, audience, change))
+        .await
+}
 async fn model_access(Extension(active): Extension<Active>) -> Reply {
     let vault = active.models;
     tokio::task::spawn_blocking(move || vault.status().map(Json))
@@ -418,6 +431,10 @@ pub fn router(a: App) -> Router {
                 .layer(DefaultBodyLimit::max(8192)),
         )
         .route("/api/runtime/visibility", post(visibility))
+        .route(
+            "/api/runtime/skin",
+            get(skin).post(save_skin).layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/api/spaces/{space}/views/{view}", get(detail))
         .route("/api/spaces/{space}/commands/{key}", post(mutate))
         .route("/api/spaces/{space}/objects", get(list))

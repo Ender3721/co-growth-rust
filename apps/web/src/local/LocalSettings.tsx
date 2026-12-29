@@ -3,6 +3,7 @@ import {useState,type ReactNode} from "react";
 import {ArrowRight,Blocks,Database,Monitor,Network,Palette,Search,SlidersHorizontal,Sparkles} from "lucide-react";
 import {setChildToParentArrows,useChildToParentArrows} from "../graphArrowPreference";
 import {SkinView} from "../SkinView";
+import {saveDeviceSkin} from "./deviceSkin";
 import {LanguageChoice} from "./LanguageChoice";
 import type {Layout} from "../workbench-ui/layout";
 import {mobileModel,phase,type Runtime} from "./runtime";
@@ -66,7 +67,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
           <div className="lc-switch" role="group" aria-label={t("文字大小")}>
             {(["normal","large"] as const).map((s,i)=><button key={s} aria-pressed={size===s} onClick={()=>resize(s)}>{t(["标准","大"][i])}</button>)}
           </div></div>
-          <details className="lc-subtool"><summary>{t("客户端皮肤")}</summary><SkinView embedded onBack={()=>{}}/></details>
+          <details className="lc-subtool"><summary>{t("客户端皮肤")}</summary><SkinView embedded persist={saveDeviceSkin} onBack={()=>{}}/></details>
         </>:<button className="lc-configure" onClick={()=>configure("ui.custom")}>{t("恢复排版方案")}</button>}
         {provider("baseUI",t("画布工作栏"))}
         <label className="lc-choice"><input type="checkbox" checked={r.hideOffline} disabled={disabled}

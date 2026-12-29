@@ -3,6 +3,7 @@ import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,Hard
 import {UniverseLink} from "./UniverseLink";
 import {documentText} from "./documentText";
 import {SkinView} from "../SkinView";
+import {saveDeviceSkin} from "./deviceSkin";
 import {intlLocale,t,useUiLanguage} from "../i18n";
 import {buildTextPointCanvas,splitTextPoints,type TextPointMode,TEXT_POINT_INPUT_LIMIT} from "../textPoints";
 import type {CanvasDraft} from "../types";
@@ -85,7 +86,7 @@ export function MoreTools(props:Props){
   }
   return <section className="lc-subtool">
     <div className="lc-row"><button disabled={blocked} onClick={()=>select()}><ArrowLeft size={16}/>{t("所有功能")}</button><h3>{name}</h3></div>
-    {tool==="skin"?<SkinView embedded onBack={()=>select()}/>:<>
+    {tool==="skin"?<SkinView embedded persist={saveDeviceSkin} onBack={()=>select()}/>:<>
       <p>{notes?t("保存到「{0}」",space):t("确认后新建画布到「{0}」",space)}</p>
       <label className="lc-field">{t("标题")}<input value={title} maxLength={120} placeholder={name} disabled={blocked} onChange={e=>rename(e.target.value)}/></label>
       {points?<><p>{points.length===1?t("共 1 张卡片"):t("共 {0} 张卡片",points.length)}</p>

@@ -57,9 +57,13 @@ export function applySkin(skin: Skin) {
   const values: Record<string,string> = { "--ink":ink,"--muted":`color-mix(in srgb, ${ink} 68%, ${skin.paper})`,"--line":`color-mix(in srgb, ${ink} 18%, ${skin.paper})`,"--line-strong":`color-mix(in srgb, ${ink} 30%, ${skin.paper})`,"--paper":skin.paper,"--surface":`color-mix(in srgb, ${skin.paper} 94%, ${ink})`,"--teal":skin.accent,"--teal-soft":`color-mix(in srgb, ${skin.accent} 12%, ${skin.paper})`,"--skin-background":skin.background,"--skin-on-accent":readableInk(skin.accent),"--skin-radius":`${skin.radius}px`,"--skin-font":font };
   Object.entries(values).forEach(([key,value]) => root.style.setProperty(key,value));
 }
+export function adoptSkin(skin: Skin) {
+  saved = normalizeSkin(skin);
+  applySkin(saved);
+}
 export function saveSkin(skin: Skin) {
   const normalized = normalizeSkin(skin);
   if (normalized.enabled) localStorage.setItem(SKIN_KEY, JSON.stringify(normalized)); else localStorage.removeItem(SKIN_KEY);
-  saved = normalized; applySkin(saved);
+  adoptSkin(normalized);
 }
 if (typeof document !== "undefined") applySkin(saved);

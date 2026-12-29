@@ -59,6 +59,8 @@ try {
   }
   assert(url,"Local server did not start");
   const origin=new URL(url).origin;
+  const endpoint=origin+"/api/runtime/skin";
+  const headers={authorization:"Bearer "+new URL(url).hash.slice(8),"content-type":"application/json"};
   browser=await chromium.launch(process.platform==="win32"?{channel:"msedge"}:{});
   for(const [width,height] of [[320,640],[393,800],[640,320],[1366,800]])for(const [name,skin] of Object.entries(themes)){
     const mobile=width<1000,id=name+"-"+width;
@@ -75,8 +77,15 @@ try {
     const sample=async (selector,bg)=>ratios.push(await check(page,selector,bg));
     try {
       await page.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-      if(skin)await page.addInitScript(theme=>localStorage.setItem("cg.web-skin.v1",
-        JSON.stringify({version:1,enabled:true,font:"system",radius:6,...theme})),skin);
+      // The isolated device database outlives each page, including a reset to classic.
+      const current=await fetch(endpoint,{headers});
+      assert.equal(current.status,200);
+      const {revision}=await current.json();
+      const selected={version:1,enabled:!!skin,font:"system",radius:6,
+        accent:"#0f7b67",paper:"#ffffff",background:"#f3f5f3",...skin};
+      const applied=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({revision,skin:selected})});
+      assert.equal(applied.status,200);
+      assert.equal((await applied.json()).revision,revision+1);
       await page.goto(url);
       const home=page.getByRole("button",{name:"构建空间",exact:true}).first();
       await page.getByRole("button",{name:/暂不登录/}).click();

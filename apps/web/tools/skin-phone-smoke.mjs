@@ -84,6 +84,10 @@ for(const [engine,platform,executablePath] of [
     const skin=panel.locator(".skin-view");
     const presets=skin.locator(".skin-preset"),actions=skin.locator(".skin-actions button");
     const [save,undo,reset]=[0,1,2].map(i=>actions.nth(i));
+    const commit=async()=>{
+      await tap(save);
+      await skin.locator(".skin-status").filter({hasText:/皮肤已保存|Skin saved for this app only/}).waitFor();
+    };
     const colors=skin.locator("input[type=color]"),font=skin.locator("select"),range=skin.locator("input[type=range]");
     const shot=async (name,focus)=>{
       await center(focus);
@@ -114,9 +118,9 @@ for(const [engine,platform,executablePath] of [
       await page.setViewportSize({width:393,height:852});
       await language.selectOption(locale);
       if(await save.isDisabled()){
-        await tap(presets.nth(3));await tap(save);await tap(presets.nth(2));
+        await tap(presets.nth(3));await commit();await tap(presets.nth(2));
       }
-      await tap(save);
+      await commit();
       const status=await skin.locator(".skin-status").innerText();
       assert.match(status,locale==="en"?/saved for this app only/i:/已保存，仅在当前客户端生效/);
       assert.doesNotMatch(await skin.innerText(),/浏览器|browser/i);
@@ -140,8 +144,8 @@ for(const [engine,platform,executablePath] of [
     }
     await font.selectOption("serif");await range.fill("15");
     assert.equal(await skin.locator("output").innerText(),"15px");
-    await tap(save);await tap(reset);await tap(undo);
-    // Same origin, fresh document. A new random test port would have unrelated storage.
+    await commit();await tap(reset);await tap(undo);
+    // Same-origin reload here. device-skin-smoke.mjs also restarts Rust on a new port.
     await page.goto("about:blank");await open();
     for(const [i,value] of custom.entries())assert.equal(await colors.nth(i).inputValue(),value);
     assert.equal(await font.inputValue(),"serif");assert.equal(await range.inputValue(),"15");
@@ -161,7 +165,7 @@ for(const [engine,platform,executablePath] of [
       }),"module controls "+width);
     }
     await tap(page.locator(".lc-settings .settings-category-tabs button").first());
-    await tap(reset);await tap(save);
+    await tap(reset);await commit();
     await page.goto("about:blank");await open();
     assert.equal(await presets.first().getAttribute("aria-pressed"),"true");
     await page.setViewportSize({width:1280,height:860});
