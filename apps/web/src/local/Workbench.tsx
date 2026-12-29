@@ -574,6 +574,7 @@ export function Workbench({account}:{account:AccountControls}){
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
       </section>}
       {projectPage&&!localPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
+        offline={offline} hideOffline={runtime.hideOffline}
         reading={reading} read={key=>{setSearchFocus(undefined);readProject(key);}}
         searchFocus={searchFocus?.id===reading?searchFocus:undefined} syncAvailable={accessPolicy.usable("device.sync")} personal={!!account.device?.personal&&space==="personal"}
         stars={projectStars} canEdit={projectEditor}

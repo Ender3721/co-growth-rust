@@ -9,6 +9,9 @@
   container: projects / inline-size;
   min-height: 0;
 }
+.lc-projects .lc-universe-link { text-decoration: none; min-height: 38px; max-width: 100%; }
+.lc-universe-link em { font-size: var(--ui-caption); font-style: normal; color: var(--muted); white-space: nowrap; }
+.lc-universe-link[aria-disabled="true"] { opacity: .62; cursor: default; }
 /* Match the web project's compact labels while keeping the user's size adjustment. */
 .lc-projects .card-view-selector,
 .lc-projects .canvas-project-copy p { font-size: calc(var(--ui-caption) - 0.25rem); }

@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,HardDrive,Layers,ListOrdered,MessageSquareText,Palette,Pencil,Radar} from "lucide-react";
+import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,HardDrive,ListOrdered,MessageSquareText,Palette,Pencil,Radar} from "lucide-react";
+import {UniverseLink} from "./UniverseLink";
 import {documentText} from "./documentText";
 import {SkinView} from "../SkinView";
 import {t,useUiLanguage} from "../i18n";
@@ -68,7 +69,7 @@ export function MoreTools(props:Props){
       {option("experience",<BriefcaseBusiness/>,"记录做法、结果和下次要改进的事")}
     </>}
     {online("file-reverse-rag",<FileSearch/>,"文件逆 RAG","按内容分类并提交到卡片库")}
-    {online("information",<Layers/>,"玩信息","查看分类和提问时调用的资料")}
+    <UniverseLink offline={offline} hideOffline={props.hideOffline}/>
     {online("model-reviews",<Radar/>,"模型评价广场","查看公开评分，评价用过的模型")}
     <button aria-label="自定义模块" onClick={props.build}><Blocks/>自定义模块<small>进入构建空间，调整功能和接线</small></button>
     {enabled("ui.custom")&&option("skin",<Palette/>,"预览并保存配色、字体和圆角")}

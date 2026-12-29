@@ -268,7 +268,10 @@ async function check(signedIn){
       for(const label of ["文本分点","玩转聊天记录","文档解","写日记","写经验","客户端皮肤","自定义模块","打开图文档"]){
         await page.getByRole("button",{name:label,exact:true}).waitFor();
       }
-      for(const label of ["文件逆 RAG","模型评价广场","玩信息"])assert(await page.getByLabel(label,{exact:true}).count());
+      for(const label of ["文件逆 RAG","模型评价广场"])assert(await page.getByLabel(label,{exact:true}).count());
+      const universe=page.getByRole("link",{name:"语义宇宙 · 网页版"});
+      assert.equal(await universe.getAttribute("href"),"https://co-growth.cn/#information");
+      assert.equal(await universe.getAttribute("rel"),"noopener noreferrer");
       await shot("tools");
       await click("客户端皮肤");await click("黑灰");await click("保存皮肤");
       await click("恢复默认外观");await click("保存皮肤");await click("所有功能");

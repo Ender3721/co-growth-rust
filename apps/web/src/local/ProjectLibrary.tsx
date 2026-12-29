@@ -8,6 +8,7 @@ import {setObjectFavorite} from "../features/space-objects";
 import {failure,type Repository} from "./repository";
 import {ProjectReader} from "./ProjectReader";
 import {ProjectComposer} from "./ProjectComposer";
+import {UniverseLink} from "./UniverseLink";
 import "./projects.css";
 
 export const projectNames={canvas:"画布",graph:"联图",card:"卡片"};
@@ -26,6 +27,7 @@ type Props={
   busy:boolean; revision:number; position:ProjectPosition; move:(next:ProjectPosition)=>void;
   searchFocus?:{node?:string;unplaced?:boolean};
   reading?:string;read:(key?:string)=>void;personal:boolean;syncAvailable:boolean;
+  offline:boolean; hideOffline:boolean;
   createCanvas:()=>void; created:()=>void; inspect:(id:string)=>void; open:(view:string)=>void;
 };
 
@@ -41,7 +43,7 @@ function summary(item:ProjectSummary,kind:ObjectKind){
   return item.count+" 个节点"+(kind==="graph"?" · "+item.lines+" 条连线":"");
 }
 
-export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable}:Props){
+export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable,offline,hideOffline}:Props){
   const label=projectNames[kind];
   const category=!stars&&position.category==="starred"?"all":position.category;
   const {offset}=position;
@@ -129,6 +131,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
             {(Object.keys(options) as ProjectCategory[]).filter(k=>k!=="starred"||stars).map(k=><option value={k} key={k}>{options[k]}</option>)}
           </select>
         </label>
+        {kind==="card"&&space==="personal"&&<UniverseLink compact offline={offline} hideOffline={hideOffline}/>}
         {canCreate&&<button className="primary-button inline" disabled={blocked} onClick={()=>kind==="canvas"?createCanvas():compose(true)}>
           <Plus size={17}/><span>{kind==="canvas"?"新建空白画布":"新建"+label}</span>
         </button>}
