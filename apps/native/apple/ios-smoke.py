@@ -98,18 +98,21 @@ def check(folder, sample, phase):
                 "SELECT id FROM objects WHERE kind='canvas' AND space='personal' ORDER BY created LIMIT 1")
     if not row:
         raise ValueError("No guest canvas")
-    if phase != "initial":
-        # The authenticated WebKit app must have consumed the inbox, parsed
-        # this exact document and committed its metadata and node geometry.
-        digest = hashlib.sha256(sample.read_bytes()).hexdigest()
+    # A previous preview alone cannot prove that WebKit launched this time.
+    # Keep verifying the original and require a second, distinct import after restart.
+    samples = [] if phase == "initial" else [sample]
+    if phase == "reopen":
+        samples.append(sample.with_name("mentoring.zh-CN.cgraph"))
+    for fixture in samples:
+        digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
         opened = query(folder / "cgraph-files.sqlite3",
                        "SELECT d.path FROM documents d JOIN previews p ON p.file_id=d.id "
                        "AND p.file_revision=d.revision WHERE d.revision=? AND d.nodes>0",
                        (digest,))
         if not opened:
-            raise ValueError("WebKit has not registered the fixture")
+            raise ValueError("WebKit has not registered " + fixture.name)
         file = Path(opened[0]).resolve(strict=True)
-        if not file.is_relative_to(folder.resolve() / "documents") or file.read_bytes() != sample.read_bytes():
+        if not file.is_relative_to(folder.resolve() / "documents") or file.read_bytes() != fixture.read_bytes():
             raise ValueError("Local graph copy changed")
     return row[0]
 
@@ -121,8 +124,8 @@ def main():
         return
     folder = library(sys.argv[2], sys.argv[3])
     sample = Path(__file__).resolve().parents[3] / "examples/rain-garden.en.cgraph"
-    if command == "stage":
-        stage(folder, sample)
+    if command in ("stage", "stage-reopen"):
+        stage(folder, sample if command == "stage" else sample.with_name("mentoring.zh-CN.cgraph"))
         return
     if command not in ("initial", "import", "reopen"):
         raise SystemExit("Unknown iOS check")

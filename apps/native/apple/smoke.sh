@@ -33,6 +33,8 @@ for pass in initial import reopen; do
   xcrun simctl terminate "$device" "$bundle"
   if [ "$pass" = initial ]; then
     python3 "$here/ios-smoke.py" stage "$home" "$device"
+  elif [ "$pass" = import ]; then
+    python3 "$here/ios-smoke.py" stage-reopen "$home" "$device"
   fi
 done
-echo "WebKit imported the graph and reopened the same guest library. Inspect initial.png, import.png and reopen.png."
+echo "WebKit imported distinct graphs before and after reopening the same guest library. Inspect initial.png, import.png and reopen.png."
