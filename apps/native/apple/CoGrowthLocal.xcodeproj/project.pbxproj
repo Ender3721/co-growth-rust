@@ -1,0 +1,167 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AAAAAAAAAAAAAAAAAAAAAA78 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA14;};
+		AAAAAAAAAAAAAAAAAAAAAA79 = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA15;};
+		AAAAAAAAAAAAAAAAAAAAAA7A = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA16;};
+		AAAAAAAAAAAAAAAAAAAAAA7B = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA17;};
+		AAAAAAAAAAAAAAAAAAAAAADC = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA14;};
+		AAAAAAAAAAAAAAAAAAAAAADD = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA15;};
+		AAAAAAAAAAAAAAAAAAAAAADE = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA16;};
+		AAAAAAAAAAAAAAAAAAAAAADF = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA17;};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		AAAAAAAAAAAAAAAAAAAAAA14 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CoGrowthApp.swift"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAA15 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LocalHost.swift"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAA16 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Dialogs.swift"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAA17 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Downloads.swift"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA5 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "iOS.plist"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA6 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "macOS.plist"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA7 = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Local.entitlements"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA8 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "../include/co_growth.h"; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAA65 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoGrowthLocal.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		AAAAAAAAAAAAAAAAAAAAAAC9 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoGrowthLocal.app; sourceTree = BUILT_PRODUCTS_DIR;};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAA68 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAACC = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA4, AAAAAAAAAAAAAAAAAAAAAAA5, AAAAAAAAAAAAAAAAAAAAAAA6, AAAAAAAAAAAAAAAAAAAAAAA7, AAAAAAAAAAAAAAAAAAAAAAA8, AAAAAAAAAAAAAAAAAAAAAAA3, ); sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA65, AAAAAAAAAAAAAAAAAAAAAAC9, ); name = Products; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA14, AAAAAAAAAAAAAAAAAAAAAA15, AAAAAAAAAAAAAAAAAAAAAA16, AAAAAAAAAAAAAAAAAAAAAA17, ); path = Sources; sourceTree = "<group>";};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AAAAAAAAAAAAAAAAAAAAAA64 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA70; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA66, AAAAAAAAAAAAAAAAAAAAAA67, AAAAAAAAAAAAAAAAAAAAAA68, AAAAAAAAAAAAAAAAAAAAAA69, ); buildRules = (); dependencies = (); name = "CoGrowth-iOS"; productName = CoGrowthLocal; productReference = AAAAAAAAAAAAAAAAAAAAAA65; productType = "com.apple.product-type.application";};
+		AAAAAAAAAAAAAAAAAAAAAAC8 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAD4; buildPhases = (AAAAAAAAAAAAAAAAAAAAAACA, AAAAAAAAAAAAAAAAAAAAAACB, AAAAAAAAAAAAAAAAAAAAAACC, AAAAAAAAAAAAAAAAAAAAAACD, ); buildRules = (); dependencies = (); name = "CoGrowth-macOS"; productName = CoGrowthLocal; productReference = AAAAAAAAAAAAAAAAAAAAAAC9; productType = "com.apple.product-type.application";};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AAAAAAAAAAAAAAAAAAAAAAA1 = {isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; }; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAAC; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, "zh-Hans", Base); mainGroup = AAAAAAAAAAAAAAAAAAAAAAA2; productRefGroup = AAAAAAAAAAAAAAAAAAAAAAA3; projectDirPath = ""; projectRoot = ""; targets = (AAAAAAAAAAAAAAAAAAAAAA64, AAAAAAAAAAAAAAAAAAAAAAC8, );};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAA69 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAACD = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAA66 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build local Rust service"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/libco_growth_local.a", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "bash \"$SRCROOT/build-rust.sh\"\n";};
+		AAAAAAAAAAAAAAAAAAAAAACA = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build local Rust service"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/libco_growth_local.a", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "bash \"$SRCROOT/build-rust.sh\"\n";};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AAAAAAAAAAAAAAAAAAAAAA67 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAAA78, AAAAAAAAAAAAAAAAAAAAAA79, AAAAAAAAAAAAAAAAAAAAAA7A, AAAAAAAAAAAAAAAAAAAAAA7B, ); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAACB = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAAADC, AAAAAAAAAAAAAAAAAAAAAADD, AAAAAAAAAAAAAAAAAAAAAADE, AAAAAAAAAAAAAAAAAAAAAADF, ); runOnlyForDeploymentPostprocessing = 0;};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AAAAAAAAAAAAAAAAAAAAAAAA = {isa = XCBuildConfiguration; buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				SWIFT_VERSION = 5.0;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+				DEAD_CODE_STRIPPING = YES;
+				ONLY_ACTIVE_ARCH = YES;
+			}; name = Debug;};
+		AAAAAAAAAAAAAAAAAAAAAAAB = {isa = XCBuildConfiguration; buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				SWIFT_VERSION = 5.0;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = s;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEAD_CODE_STRIPPING = YES;
+				ONLY_ACTIVE_ARCH = NO;
+			}; name = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA6E = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = CoGrowthLocal;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.cogrowth.local;
+				MARKETING_VERSION = 0.3.27;
+				CURRENT_PROJECT_VERSION = 1;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iOS.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = "../include/co_growth.h";
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)", );
+				OTHER_LDFLAGS = ("$(inherited)", "-lco_growth_local", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-framework", WebKit, "-liconv", "-lz", "-lc++", );
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+			}; name = Debug;};
+		AAAAAAAAAAAAAAAAAAAAAA6F = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = CoGrowthLocal;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.cogrowth.local;
+				MARKETING_VERSION = 0.3.27;
+				CURRENT_PROJECT_VERSION = 1;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = iOS.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = "../include/co_growth.h";
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)", );
+				OTHER_LDFLAGS = ("$(inherited)", "-lco_growth_local", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-framework", WebKit, "-liconv", "-lz", "-lc++", );
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+			}; name = Release;};
+		AAAAAAAAAAAAAAAAAAAAAAD2 = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = CoGrowthLocal;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.cogrowth.local;
+				MARKETING_VERSION = 0.3.27;
+				CURRENT_PROJECT_VERSION = 1;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = macOS.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = "../include/co_growth.h";
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)", );
+				OTHER_LDFLAGS = ("$(inherited)", "-lco_growth_local", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-framework", WebKit, "-liconv", "-lz", "-lc++", );
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				CODE_SIGN_ENTITLEMENTS = Local.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
+			}; name = Debug;};
+		AAAAAAAAAAAAAAAAAAAAAAD3 = {isa = XCBuildConfiguration; buildSettings = {
+				PRODUCT_NAME = CoGrowthLocal;
+				PRODUCT_BUNDLE_IDENTIFIER = cn.cogrowth.local;
+				MARKETING_VERSION = 0.3.27;
+				CURRENT_PROJECT_VERSION = 1;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = macOS.plist;
+				SWIFT_OBJC_BRIDGING_HEADER = "../include/co_growth.h";
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)", );
+				OTHER_LDFLAGS = ("$(inherited)", "-lco_growth_local", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-framework", WebKit, "-liconv", "-lz", "-lc++", );
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				CODE_SIGN_ENTITLEMENTS = Local.entitlements;
+				ENABLE_HARDENED_RUNTIME = YES;
+			}; name = Release;};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AAAAAAAAAAAAAAAAAAAAAAAC = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAAAA, AAAAAAAAAAAAAAAAAAAAAAAB, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		AAAAAAAAAAAAAAAAAAAAAA70 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA6E, AAAAAAAAAAAAAAAAAAAAAA6F, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		AAAAAAAAAAAAAAAAAAAAAAD4 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAAD2, AAAAAAAAAAAAAAAAAAAAAAD3, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+/* End XCConfigurationList section */
+	};
+	rootObject = AAAAAAAAAAAAAAAAAAAAAAA1;
+}
