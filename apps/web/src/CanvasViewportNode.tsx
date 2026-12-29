@@ -122,7 +122,7 @@ export function viewportNode<T extends Node>(Card: ComponentType<NodeProps<T>>) 
         aria-hidden={!preview} style={{height:Math.max(0,height-2),width:"100%",pointerEvents:preview ? "auto" : "none"}}>
         {preview && <><strong>{data.node?.title || t("未命名卡片")}</strong>
           {!data.node?.collapsed && <p>{data.node?.content?.slice(0,180)}</p>}
-          <CanvasOverviewTitle title={data.node?.title || ""} width={props.width} height={height}/></>}
+          <CanvasOverviewTitle id={props.id} title={data.node?.title || ""}/></>}
         {handles.current ? (["source","target"] as const).flatMap(type=>(handles.current?.[type]||[]).map((handle,index)=><Handle key={type+index} id={handle.id ?? undefined} type={type} position={handle.position} isConnectable={false}
           style={{left:handle.x-1,top:handle.y-1,width:handle.width,height:handle.height,transform:"none",visibility:"hidden"}}/>)) : <>
           <Handle type="target" position={Position.Left}/><Handle type="source" position={Position.Right}/>

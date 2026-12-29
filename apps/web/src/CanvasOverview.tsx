@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { OverviewTypography, type OverviewFace, type OverviewLink } from "./canvasOverviewTypography";
+import { memo, useEffect, useLayoutEffect, useRef, useState, createContext, useContext, type ReactNode, type RefObject } from "react";
 import { useStoreApi } from "@xyflow/react";
 import { createPortal } from "react-dom";
 import { changeOverview, refreshOverview, useOverviewPreferences } from "./canvasOverviewPreference";
@@ -84,17 +85,21 @@ export function CanvasZoomDisplay({ surface, notices, fixedPercent }: { surface:
   </div>, notices.current);
 }
 
-export const CanvasOverviewTitle = memo(function CanvasOverviewTitle({ title, width = 330, height = 220 }: {
-  title: string; width?: number; height?: number;
+const OverviewContext = createContext<OverviewTypography | null>(null);
+export function CanvasOverviewScene({ faces, edges, sceneWidth, children }: {
+  faces: OverviewFace[]; edges: OverviewLink[]; sceneWidth?: number; children: ReactNode;
 }) {
+  const [typography] = useState(() => new OverviewTypography());
+  useLayoutEffect(() => {
+    typography.update(faces.map(face => ({ ...face, title: face.title.trim() || t("未命名卡片") })), edges, sceneWidth);
+  }, [typography, faces, edges, sceneWidth]);
+  return <OverviewContext.Provider value={typography}>{children}</OverviewContext.Provider>;
+}
+
+export const CanvasOverviewTitle = memo(function CanvasOverviewTitle({ id, title }: { id: string; title: string }) {
   const label = title.trim() || t("未命名卡片");
-  // Estimate line count in ems. The CSS sizes against the actual card face,
-  // including compact and collapsed cards, without measuring text on zoom.
-  const length = Array.from(label).reduce((sum, char) => sum + (/^[\x20-\x7e]$/.test(char) ? 0.58 : 1), 0);
-  const rows = Math.max(1, Math.round(Math.sqrt(length * Math.max(1, height) / (1.12 * Math.max(1, width)))));
-  const style = {
-    "--overview-width-fit": `${88 / Math.max(1, Math.ceil(length / rows))}cqw`,
-    "--overview-height-fit": `${76 / rows}cqh`,
-  } as CSSProperties;
-  return <div className="canvas-overview-title" aria-hidden="true" title={label} style={style}><span>{label}</span></div>;
+  const element = useRef<HTMLDivElement>(null);
+  const typography = useContext(OverviewContext);
+  useLayoutEffect(() => typography?.watch(element.current!, id), [typography, id, label]);
+  return <div ref={element} className="canvas-overview-title" aria-hidden="true" title={label}><span>{label}</span></div>;
 });

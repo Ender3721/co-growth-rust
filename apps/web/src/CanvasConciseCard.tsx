@@ -16,7 +16,7 @@ type Data={
   onEditingActivity:()=>void;onRegisterEditorCommit:(id:string,commit:(()=>void)|null)=>void;
 };
 
-export const CanvasConciseCard=memo(function CanvasConciseCard({data,selected,width,height}:NodeProps<Node<Data>>){
+export const CanvasConciseCard=memo(function CanvasConciseCard({data,selected}:NodeProps<Node<Data>>){
   const concise=conciseOf(data.node)!;
   const [draft,setDraft]=useState(concise.summary);
   const value=useRef(draft),changed=useRef(false),composing=useRef(false),finishRequested=useRef(false);
@@ -58,6 +58,6 @@ export const CanvasConciseCard=memo(function CanvasConciseCard({data,selected,wi
       onCompositionStart={()=>{composing.current=true;clearTimer();}}
       onCompositionEnd={()=>{composing.current=false;if(finishRequested.current)finish();else if(changed.current)schedule();}}
       onBlur={finish} onKeyDown={event=>{if(event.key==="Escape"&&!event.nativeEvent.isComposing){event.preventDefault();event.stopPropagation();finish();editor.current?.blur();}}}/>
-    <CanvasOverviewTitle title={data.node.title || draft} width={width} height={height} />
+    <CanvasOverviewTitle id={data.node.id} title={data.node.title || draft} />
   </section>;
 });

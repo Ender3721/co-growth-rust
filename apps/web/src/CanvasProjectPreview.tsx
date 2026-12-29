@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { GraphPreviewLinks } from "./GraphPreviewLinks";
-import { CanvasOverviewTitle } from "./CanvasOverview";
+import { CanvasOverviewScene, CanvasOverviewTitle } from "./CanvasOverview";
 import { ObjectPicture } from "./CanvasObjectPicture";
 import { validDrawing } from "./canvasObjects";
 import { Network } from "lucide-react";
@@ -22,7 +22,13 @@ function GeometryPreview({ nodes, edges, labels }: {
     const a=byId.get(edge.source), b=byId.get(edge.target);
     if (a!==undefined && b!==undefined) lines.push([a,b,edge.directed!==false]);
   }
-  return <div className="canvas-preview-geometry" aria-hidden="true">
+  // The preview contract carries ancestry through preview_edges only.
+  const faces = nodes.flatMap(({ id, title, width, height, drawing }) => {
+    const shape = validDrawing(drawing);
+    return shape && shape.kind !== "text" ? [] : [{ id, title, width, height }];
+  });
+  return <CanvasOverviewScene faces={faces} edges={edges} sceneWidth={sceneWidth}>
+    <div className="canvas-preview-geometry" aria-hidden="true">
     <div className="canvas-preview-scene" style={{ width: `min(100%, ${100 * sceneWidth / sceneHeight}cqh)`, aspectRatio: sceneWidth / sceneHeight }}>
       <svg className="canvas-preview-links" viewBox={`${left - margin} ${top - margin} ${sceneWidth} ${sceneHeight}`}>
         <GraphPreviewLinks nodes={nodes.map(n=>[n.x,n.y,n.width,n.height])} edges={lines}/>
@@ -34,12 +40,13 @@ function GeometryPreview({ nodes, edges, labels }: {
         const style = { left: `${100 * (n.x - left + margin) / sceneWidth}%`, top: `${100 * (n.y - top + margin) / sceneHeight}%`,
           width: `${100 * w / sceneWidth}%`, height: `${100 * h / sceneHeight}%`, transform: drawing && shape.rotation ? `rotate(${shape.rotation}deg)` : undefined };
         return <div key={n.id} className={drawing ? "canvas-preview-drawing" : "canvas-preview-title-face"} style={style} title={n.title}>
-          {drawing ? <ObjectPicture object={shape}/> : labels ? <CanvasOverviewTitle title={n.title} width={w} height={h}/> :
+          {drawing ? <ObjectPicture object={shape}/> : labels ? <CanvasOverviewTitle id={n.id} title={n.title}/> :
             <div className="canvas-overview-title" aria-hidden="true"/>}
         </div>;
       })}
     </div>
-  </div>;
+    </div>
+  </CanvasOverviewScene>;
 }
 
 export const CanvasProjectPreview = memo(function CanvasProjectPreview({ canvas, graph = false, file }: {

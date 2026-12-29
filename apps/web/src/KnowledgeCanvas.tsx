@@ -32,7 +32,7 @@ import "./canvasHtml.css";
 import { canvasImageCardSize, readCanvasImageDimensions } from "./canvasImageSizing";
 import { CanvasMiddlePan } from "./CanvasMiddlePan";
 import type { QuickLaunch } from "./DashboardQuickStart";
-import { CANVAS_MIN_ZOOM, CanvasOverviewTitle, CanvasZoomDisplay } from "./CanvasOverview";
+import { CANVAS_MIN_ZOOM, CanvasOverviewScene, CanvasOverviewTitle, CanvasZoomDisplay } from "./CanvasOverview";
 import { CanvasPeerCursors } from "./CanvasPeerCursors";
 import type { CollaborationState } from "./CanvasCollaboration";
 import { useCanvasFileDrop } from "./CanvasFileDrop";
@@ -1933,6 +1933,20 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     return nextNodes;
   }, [fileCanvas, virtualize, deferFirstDetail, growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
 
+  // Keep the whole visible family, including offscreen cards sleeping in the
+  // viewport cache. Positions and camera transforms never enter text sizing.
+  const overviewFaces = useMemo(() => flowNodes.flatMap(({ id, data, type, hidden, style }) => {
+    if (hidden || type === "freeformNode") return [];
+    const node = data.node;
+    const concise = type === "conciseCard" ? conciseOf(node) : undefined;
+    return [{
+      id, title: data.foldedGroup ? data.groupTitle : node.title || concise?.summary || "",
+      parentNodeId: data.foldedGroup ? undefined : node.parentNodeId || concise?.sourceNodeId,
+      width: Number(style?.width) || 330,
+      height: Number(style?.height) || (node.collapsed ? 46 : node.height || 240)
+    }];
+  }), [flowNodes]);
+
   const conciseCandidates = useMemo(()=>new Map(conciseChildren(canvasNodes,canvasEdges,selectedNodeIds).map(({node,source})=>[node.id,source.id])),[canvasNodes,canvasEdges,selectedNodeIds]);
   const deleteEdges = useCallback((deletedEdges: Pick<Edge,"id">[]) => {
     if (!canEdit || !deletedEdges.length) return;
@@ -2816,6 +2830,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       <div className="canvas-top-notices" ref={noticeAreaRef}>
         {notice && <div className="canvas-notice" role={noticeKind === "error" ? "alert" : "status"}>{notice}</div>}
       </div>
+      <CanvasOverviewScene faces={overviewFaces} edges={canvasEdges}>
       <CanvasSurface<CanvasFlowNode,Edge>
         elevateNodesOnSelect={false}
         ref={canvasSurfaceRef}
@@ -2977,6 +2992,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         <Controls showInteractive={false} />
         {fileDrop.overlay}
       </CanvasSurface>
+      </CanvasOverviewScene>
 
       {!inspectingNodeId && <CanvasMenu state={canvasMenu} view={menuView} actions={menuActions} />}
       {canEdit && editingObjectId && canvasNodes.some(node=>node.id===editingObjectId&&objectOf(node)&&objectOf(node)?.kind!=="text"&&!node.locked) && <CanvasObjectProperties key={editingObjectId} node={canvasNodes.find(node=>node.id===editingObjectId)!} onApply={patch=>updateNode(editingObjectId,patch)} onClose={()=>setEditingObjectId(null)}/>}
@@ -3068,7 +3084,7 @@ function sameCanvasFlowNode(a: CanvasFlowNode, b: CanvasFlowNode) {
     && (Object.keys(b.data) as (keyof CanvasFlowData)[]).every(key => a.data[key] === b.data[key]);
 }
 
-const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, height }: NodeProps<CanvasFlowNode>) {
+const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProps<CanvasFlowNode>) {
   useUiLanguage();
   const { node, compact, onLayout, highlightTerms, highlightAnchors, readOnly, canUseAi, busyNodeId, generating, retryHint, onRetry, onStop, instantExplain, onUpdate, onInspect, onEditingActivity, onRegisterEditorCommit, onDelete, onExplain, onAsk, htmlGenerating, onGenerateHtml, onStopHtml, onCollect, directoryExpanded, directoryChildCount, onToggleDirectory, onImportDirectory, onPendingImage, onAddMedia, onRemoveMedia } = data;
   const [textSelection, setTextSelection] = useState<CanvasTextSelection | null>(null);
@@ -3617,7 +3633,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected, width, hei
         {(!fitted || readOnly) && !generating && <MediaList media={(node.media ?? []).filter(item => !item.sketch)} readOnly={readOnly} onInsert={insertAttachment} onRemove={(mediaId) => onRemoveMedia(node.id, mediaId)} />}
         {!fitted && !readOnly && !generating && showMedia && mediaEditor}
       </div>}
-      <CanvasOverviewTitle title={titleDraft} width={width} height={height} />
+      <CanvasOverviewTitle id={node.id} title={titleDraft} />
     </article></CanvasImageTextContext.Provider>
     {!node.collapsed && !generating && (node.media || []).filter(item => item.sketch).map((item, index) => <CanvasSketch reference={{ title: titleDraft, content: contentDraft }} key={item.id} item={item} index={index} cardWidth={node.width || 320} readOnly={readOnly} onActivity={onEditingActivity} onRemove={() => onRemoveMedia(node.id, item.id)} onChange={value => onUpdate(node.id, { media: (node.media || []).map(media => media.id === value.id ? value : media) })} />)}
     {actionPanel && !readOnly && !generating && <CanvasCardActionDialog title={actionPanel === "question" ? (questionExcerpt ? t("对此提问") : t("继续提问")) : actionPanel === "html" ? t("HTML 展示") : t("管理附件与链接")} onClose={closeActionPanel}>
@@ -3663,7 +3679,7 @@ function CanvasInitialGroupViewport({ canvasId, folded, restored, nodeIds, reque
   return null;
 }
 
-const CanvasConnectedGroupCard = memo(function CanvasConnectedGroupCard({ data, width, height }: NodeProps<CanvasFlowNode>) {
+const CanvasConnectedGroupCard = memo(function CanvasConnectedGroupCard({ data }: NodeProps<CanvasFlowNode>) {
   useUiLanguage();
   const group = data.foldedGroup!;
   const [editing, setEditing] = useState(false);
@@ -3692,7 +3708,7 @@ const CanvasConnectedGroupCard = memo(function CanvasConnectedGroupCard({ data, 
         onMouseEnter={event => showTitle(event.currentTarget, card.title || t("未命名卡片"))}
         onFocus={event => showTitle(event.currentTarget, card.title || t("未命名卡片"))} onBlur={() => setTooltip(null)}/>) }
     </div>
-    <CanvasOverviewTitle title={draft} width={width} height={height} />
+    <CanvasOverviewTitle id={data.node.id} title={draft} />
     {tooltip && createPortal(<div role="tooltip" className="canvas-group-point-tooltip" style={{ left: tooltip.x, top: tooltip.y }}>{tooltip.title}</div>, document.body)}
   </section>;
 });
