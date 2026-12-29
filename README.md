@@ -2,6 +2,8 @@
 
 用卡片记录内容，用联图整理关系，在画布上安排它们。这个仓库提供本地版的 Rust 内核、WebAssembly 接口、画布、联图编辑器、工作台和本地模块源码。
 
+[Windows 下载](#windows-下载) · [Android、iOS 和 macOS 本地预览](apps/native/README.md) · [调整功能与替换模块](docs/modules.md)
+
 ## 编辑设备上的图文档
 
 **在画布上按结构运行**　进入「画布 → 本地空间 → 新建活图示例」，保存[周会复盘](examples/weekly-review.zh-CN.cgraphx)或[整理报名名单](examples/roster.zh-CN.cgraphx)。在「活图」视图，点起点卡片上方的「运行」，点线看关系和传值。切回「梳理」可剪线。还可以试试[从标签提取主题](examples/topic-flow.zh-CN.cgraphx)和[推演文稿流程](examples/signal-flow.zh-CN.cgraphx)。[中文说明](docs/CGraph.zh-CN.md#运行一张活图) · [English guide](docs/CGraph.md#run-a-live-graph)
@@ -45,6 +47,12 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 小地图上方可选「极速」「引领」「工程」。极速问答和生成学习步骤需要已连接的本机模型。未配置模型也能手动填写步骤并放入画布。
 
 画布工具栏和「文件 → 导出为其他格式」可以打开[图导出面板](docs/Graph-export.md)。可预览并下载 JSON Canvas、GraphML、DOT、Draw.io 或 CSV，支持仅导出选区与隐藏正文。
+
+## 画布覆字、语义宇宙和会话协作
+
+- 开启「覆字」后缩小画布。直接隶属同一个父节点的卡片会一起选用能容纳整组标题的最大字号。优先使用 112、72、48、32 和 24 五档。极长标题放不下时会让同组继续缩小。放大或进入编辑即可回到原卡。手机先点「视图」。
+- 在「卡片」或「更多功能」点「语义宇宙」，用网页账号看个人知识卡的 2D 或 3D 聚类。这个入口只打开固定网址，不传送本机卡片。断网时可在设置中隐藏在线功能。
+- 在 [官网下载区](https://co-growth.cn/#vision)取得本地协作插件，按包内说明连接 Codex 或 DeepSeek Harness。桌面端打开要共享的画布，在「会话协作」核对项目后选「只读」或「允许协作」。协作模式允许该项目的会话收发消息、添加卡片和连线、编辑独立节点。可以随时点「断开」。仅在你信任的项目中开启。
 
 ## Windows 下载
 
