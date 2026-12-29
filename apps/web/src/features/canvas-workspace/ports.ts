@@ -9,7 +9,7 @@ export type CanvasAccess = {
   viewport():{x:number;y:number;zoom:number}|undefined;
   locate(ids:readonly string[]):void;
   /** Fit visible cards without changing the selection, folding or document. */
-  frame?(ids:readonly string[]):void;
+  frame?(ids:readonly string[],options?:{avoidTools?:boolean}):void;
   select(ids:readonly string[]):void;
   create():void;
   openEngineering?():void;

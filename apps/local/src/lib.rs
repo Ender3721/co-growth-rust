@@ -22,6 +22,8 @@ mod plans;
 mod progress;
 mod projects;
 mod reuse;
+#[cfg(not(feature = "native"))]
+mod room;
 mod sync;
 use information_core::placement as projection;
 mod runtime;

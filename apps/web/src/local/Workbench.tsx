@@ -1,6 +1,9 @@
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
 import {Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
 import {KnowledgeCanvas} from "../KnowledgeCanvas";
+import {rebaseCanvasDraft} from "../features/canvas-persistence";
+import {RoomButton} from "./room/RoomButton";
+import {useRoom} from "./room/useRoom";
 import {t,useUiLanguage,useUiLanguagePreference} from "../i18n";
 import {session} from "../api";
 import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
@@ -180,6 +183,16 @@ export function Workbench({account}:{account:AccountControls}){
     revision.current=value?.canvas.version??0;
     live.current=value;setDetail(value);
   };
+  const room=useRoom({enabled:!!account.localRooms&&!locked&&editing&&editor,space,view:current?.id,version:detail?.canvas.version,repo,
+    accept:(incoming,apply)=>{
+      if(incoming.canvas.id!==live.current?.canvas.id||incoming.canvas.version<=revision.current)return true;
+      if(busy||conflict||!apply(incoming))return false;
+      accept(incoming);
+      list(data=>data&&({...data,views:data.views.map(v=>v.id===incoming.canvas.id?
+        {...v,version:incoming.canvas.version,count:incoming.nodes.length,title:incoming.canvas.title}:v)}));
+      return true;
+    }});
+  const canvasDetail=useMemo(()=>detail&&({...detail,canvas:{...detail.canvas,agent_bound:room.active}}),[detail,room.active]);
   const load=useCallback(async(target:string,view?:string,node?:string,open?:string)=>{
     const token=++serial.current;
     const source=localLibrary(target);
@@ -219,9 +232,10 @@ export function Workbench({account}:{account:AccountControls}){
   useEffect(()=>{
     if(locked)return;
     const target=parseObjectReference(location.href,location.href);
-    const chosenSpace=target?.teamId||space;
+    const entry=!target&&account.roomView;
+    const chosenSpace=entry?"personal":target?.teamId||space;
     void perform(async()=>{
-      try{await load(chosenSpace,undefined,undefined,target?.id);}
+      try{await load(chosenSpace,entry||undefined,undefined,target?.id);if(entry)screen(true);}
       catch(e){if(chosenSpace!=="personal"&&(e as {status?:number}).status===404)await load("personal");else throw e;}
       if(target)history.replaceState(null,"",location.pathname);
     },false);
@@ -248,16 +262,27 @@ export function Workbench({account}:{account:AccountControls}){
     return ()=>{stale=true;};
   },[account.libraryRevision,account.device?.id,!!catalog,space,repo,editor,locked,busy,build]);
   const save=useCallback(async(draft:CanvasDraft)=>{
-    const view=live.current?.canvas.id;
-    if(!view)return;
+    const base=live.current;
+    if(!base)return;
+    const view=base.canvas.id;
     const command={action:"save",view,version:revision.current,draft} as const;
     const payload=JSON.stringify(command);
     if(pending.current?.payload!==payload)pending.current={payload,key:crypto.randomUUID()};
     try{
-      const result=await repo.send(command,pending.current.key);
+      const result=await repo.send(command,pending.current.key).catch(async error=>{
+        if(!room.active||(error as {status?:number}).status!==409||live.current!==base)throw error;
+        const latest=await repo.read(view);
+        if(live.current!==base||latest.canvas.version<=base.canvas.version)throw error;
+        // A message may arrive between the last notification and this save.
+        // Reuse the canvas merger once; a second collision keeps the draft.
+        const merged=rebaseCanvasDraft(base,draft,latest);
+        const rebased={...command,version:latest.canvas.version,draft:merged};
+        pending.current={payload:JSON.stringify(rebased),key:crypto.randomUUID()};
+        return repo.send(rebased,pending.current.key);
+      });
       const saved=await repo.read(view);
       if(live.current?.canvas.id!==view)return;
-      if(result.version!==saved.canvas.version){preserve(draft);throw Error("此画布又有更新，草稿已保留。");}
+      if(result.version!==saved.canvas.version&&!room.active){preserve(draft);throw Error("此画布又有更新，草稿已保留。");}
       pending.current=null;accept(saved);preserve(undefined);
       document.title=saved.canvas.title+" · Co-Growth";
       list(data=>data&&({...data,views:data.views.map(v=>v.id===view?{...v,title:saved.canvas.title,version:saved.canvas.version,count:saved.nodes.length}:v)}));
@@ -267,7 +292,7 @@ export function Workbench({account}:{account:AccountControls}){
       if((e as {status?:number}).status===409)preserve(draft);
       throw e;
     }
-  },[repo]);
+  },[repo,room.active]);
   const projectPage=!editor&&panel==="library";
   const localPage=projectPage&&projectKind==="canvas"&&local&&enabled("file.cgraph");
   useEffect(()=>{
@@ -612,7 +637,13 @@ export function Workbench({account}:{account:AccountControls}){
         open={view=>selectView(view)} createCanvas={createCanvas} created={()=>void perform(async()=>list(await repo.catalog()),false)}/>}
       {tools}
     </WorkHome>:<section className="canvas-fullscreen lc-shell" data-compact={Chrome===FocusHeader} data-mobile-tools={mobileTools}>
-      <Chrome files={enabled("file.cgraph")?<FileMenu space={space} attachments={detail?.canvas.file_attachments} version={detail?.canvas.version} access={access} allowExport={enabled("graph.export")}/>:null} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
+      <Chrome files={<>
+        {editing&&current&&account.localRooms&&<RoomButton room={room} space={space} view={current.id} title={current.title} access={access}
+          go={node=>{const target=room.current;if(!target)return;
+            if(target.space===space)selectView(target.view,node);
+            else void perform(()=>load(target.space,target.view,node));}}/>}
+        {enabled("file.cgraph")&&<FileMenu space={space} attachments={detail?.canvas.file_attachments} version={detail?.canvas.version} access={access} allowExport={enabled("graph.export")}/>}
+      </>} home={home} space={spaceName} open={open} editing={editing} canRead={canRead}
         offline={offline} more={true}
         create={()=>action.current?.create()} mobile={mobileTools} toggle={()=>toggleTools(v=>!v)}>
         <div className="lc-canvas-heading">
@@ -622,7 +653,8 @@ export function Workbench({account}:{account:AccountControls}){
       </Chrome>
       <div className="canvas-fullscreen-stage">
         {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>{t("从一张卡片开始")}</strong><span>{t("点下面的按钮写下想法")}</span><button onClick={()=>action.current?.create()}>{t("新建第一张卡片")}</button></div>}
-        {editing&&detail&&<KnowledgeCanvas key={stamp} host={host} detail={detail} titleTarget={titleElement} collectionWorkspaceId={space}
+        {editing&&canvasDetail&&<KnowledgeCanvas key={stamp} host={host} detail={canvasDetail} titleTarget={titleElement} collectionWorkspaceId={space}
+          initialOverview={account.roomView===current?.id} onRegisterRemoteUpdate={room.register}
           onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}
         {editing&&access&&access.canvasId===current?.id&&enabled("guide.tasks")&&<GuideTasks key={space+access.canvasId} canvas={access} store={guide} requestOpen={guideOpen}/>}
         {!enabled("canvas.workspace")&&<div className="lc-welcome"><Blocks size={26}/><strong>画布编辑已暂停</strong>

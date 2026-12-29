@@ -118,7 +118,7 @@ impl Active {
         }
     }
     pub fn identity(&self) -> Value {
-        json!({"device":self.device.as_ref().map(Device::visible)})
+        json!({"device":self.device.as_ref().map(Device::visible),"localRooms":!cfg!(feature = "native")})
     }
 }
 struct Pending {
@@ -136,6 +136,15 @@ pub struct Accounts {
     pub transfers: tokio::sync::Mutex<()>,
 }
 impl Accounts {
+    #[cfg(not(feature = "native"))]
+    pub(crate) fn with_current<T>(&self, run: impl FnOnce(&Active, &Path) -> Result<T>) -> Result<T> {
+        let active = self.active.read().map_err(|_| Error::Storage)?;
+        if active.device.as_ref().is_some_and(|device| !device.valid()) {
+            return Err(Error::Revoked);
+        }
+        run(&active, &self.dir)
+    }
+
     pub fn open(dir: PathBuf) -> Result<(Arc<Self>, String)> {
         let device = match vault::restore(&dir) {
             Ok(Some(d)) if d.valid() => Some(d),

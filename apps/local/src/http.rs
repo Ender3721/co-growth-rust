@@ -394,7 +394,10 @@ async fn canvas_reply(
     crate::explain::canvas(&a, request).await.map(Json)
 }
 pub fn router(a: App) -> Router {
-    Router::new()
+    let routes = Router::new();
+    #[cfg(not(feature = "native"))]
+    let routes = routes.merge(crate::room::routes(a.accounts.clone(), &a.host));
+    routes
         .merge(crate::account::routes())
         .merge(crate::cgraph::routes(a.documents.clone()))
         .merge(crate::online::routes())

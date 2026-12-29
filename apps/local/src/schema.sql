@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS refs(
  FOREIGN KEY(space,object) REFERENCES objects(space,id)
 );
 CREATE INDEX IF NOT EXISTS locations ON refs(space,object,view,placement);
+-- Message text lives only on its editable canvas card. Keep a compact cursor
+-- for readers, independent of the delivery receipt and of other views.
+CREATE TABLE IF NOT EXISTS canvas_messages(
+ space TEXT NOT NULL, view TEXT NOT NULL, seq INTEGER NOT NULL, node TEXT NOT NULL, card TEXT NOT NULL,
+ sender TEXT NOT NULL, recipient TEXT, kind TEXT NOT NULL, parent TEXT, sent INTEGER NOT NULL,
+ PRIMARY KEY(space,view,seq), FOREIGN KEY(space,view) REFERENCES views(space,id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS receipts(
  space TEXT NOT NULL REFERENCES spaces(id),id TEXT NOT NULL,digest TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(space,id)
 );

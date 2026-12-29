@@ -5,7 +5,7 @@ import {failure} from "./repository";
 
 export type Direction="both"|"upload"|"download";
 export type Device={manualOffline?:boolean;id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
-type Identity={session?:string;device:Device|null;revoked?:boolean};
+type Identity={session?:string;device:Device|null;revoked?:boolean;localRooms?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
@@ -32,6 +32,8 @@ function describe(report:Report){
 }
 export function useAccount(){
   const [page,show]=useState<Page>("opening");
+  const [localRooms,enableRooms]=useState(false);
+  const [roomView,startRoom]=useState<string>();
   const [device,setDevice]=useState<Device|null>(null);
   const [pair,setPair]=useState<Pair>();
   const [busy,wait]=useState(false);
@@ -87,6 +89,7 @@ export function useAccount(){
   const flight=useRef(false),repeat=useRef(false),polling=useRef(false);
   const guest=()=>{sessionStorage.setItem(direct,"1");tell("");show("work");};
   function apply(value:Identity){
+    startRoom(undefined);
     if(value.session)session.token=value.session;
     early.current=false;probe.current?.abort();grantVersion.current++;
     review("");checking(false);
@@ -169,8 +172,14 @@ export function useAccount(){
   useEffect(()=>{
     let current=true;
     if(!session.token){locked();return;}
-    void api<Identity>("/session").then(value=>{
+    void api<Identity>("/session").then(async value=>{
       if(!current)return;
+      enableRooms(!!value.localRooms);
+      if(value.localRooms&&!value.device&&!value.session){
+        const state=await api<{current?:{dedicated:boolean;view:string}}>("/room").catch(()=>undefined);
+        if(!current)return;
+        if(state?.current?.dedicated){startRoom(state.current.view);guest();return;}
+      }
       if(!value.device&&!value.session&&sessionStorage.getItem(direct))guest();
       else void enter(value);
     },()=>{if(current)locked();});
@@ -326,7 +335,7 @@ export function useAccount(){
   const manualOffline=!!device?.manualOffline;
   const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":
     syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?describe(report):"");
-  return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),
+  return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),localRooms,roomView,
     guest,login,cancel,logout,manualOffline,changingMode,setManualOffline,
     sync:(direction:Direction="both")=>refresh(false,true,direction),skip:()=>{early.current=true;show("work");}};
 }

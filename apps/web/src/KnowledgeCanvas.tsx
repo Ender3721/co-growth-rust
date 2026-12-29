@@ -2390,9 +2390,14 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     },
     selection:()=>[...canvasSelection.ids],
     viewport:()=>flowInstanceRef.current?.getViewport(),
-    frame:ids=>{
+    frame:(ids,options)=>{
       const nodes=ids.filter(id=>visibleNodeIds.has(id)).map(id=>({id}));
-      if(nodes.length)void flowInstanceRef.current?.fitView({nodes,padding:.21,maxZoom:1.25,
+      const surface=canvasSurfaceRef.current;
+      const dock=options?.avoidTools&&surface?.querySelector(".canvas-left-dock");
+      const inset=dock&&surface?dock.getBoundingClientRect().right-surface.getBoundingClientRect().left:0;
+      const padding=inset>0&&surface&&inset<surface.clientWidth/3
+        ?{left:`${Math.ceil(inset)+18}px` as const,right:"32px" as const,y:.36}:.21;
+      if(nodes.length)void flowInstanceRef.current?.fitView({nodes,padding,maxZoom:1.25,
         duration:window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:200});
     },
     locate:ids=>locateNode(ids.filter(k=>canvasNodesById.has(k))),
@@ -2419,7 +2424,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       insertDocument:draft=>{if(!active)throw Error("画布已切换。");access().insertDocument!(draft);},
       selection:()=>active?access().selection():[],viewport:()=>active?access().viewport():undefined,
       select:ids=>{if(active)access().select(ids);},locate:ids=>{if(active)access().locate(ids);},
-      frame:ids=>{if(active)access().frame?.(ids);},
+      frame:(ids,options)=>{if(active)access().frame?.(ids,options);},
       openExport:()=>{if(active)access().openExport?.();},
       create:()=>{if(active)access().create();},openEngineering:()=>{if(active)access().openEngineering?.();},cards:()=>active?access().cards():[]
     });
