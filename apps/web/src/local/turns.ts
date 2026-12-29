@@ -11,11 +11,11 @@ function speaker(line:string) {
   return {title:name,content:body};
 }
 
-export function turns(input:string):Piece[]{
+export function turns(input:string,contextTitle="对话背景"):Piece[]{
   const items:Piece[]=[];
   const lines=input.replace(/\r\n?/g,"\n").split("\n");
   let block:string[]=[];
-  let title="对话背景";
+  let title=contextTitle;
   function flush(){
     const content=block.join("\n").trim();
     if(content)items.push({title,content});

@@ -3,7 +3,7 @@ import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,Hard
 import {UniverseLink} from "./UniverseLink";
 import {documentText} from "./documentText";
 import {SkinView} from "../SkinView";
-import {t,useUiLanguage} from "../i18n";
+import {intlLocale,t,useUiLanguage} from "../i18n";
 import {buildTextPointCanvas,splitTextPoints,type TextPointMode,TEXT_POINT_INPUT_LIMIT} from "../textPoints";
 import type {CanvasDraft} from "../types";
 import {turns} from "./turns";
@@ -34,16 +34,17 @@ export function MoreTools(props:Props){
   const blocked=busy||reading;
   function select(next?:Tool){
     controller.current?.abort();wait(false);preview(undefined);report("");write("");
-    rename(next==="diary"?new Date().toLocaleDateString("zh-CN")+" 日记":"");
+    rename(next==="diary"?t("{0} 日记",new Date().toLocaleDateString(intlLocale())):"");
     split(next==="documents"?"paragraphs":"auto");choose(next);
   }
   function option(id:Tool,icon:ReactNode,detail:string){
-    return <button aria-label={names[id]} onClick={()=>select(id)}>{icon}{names[id]}<small>{detail}</small></button>;
+    const name=t(names[id]);
+    return <button aria-label={name} onClick={()=>select(id)}>{icon}{name}<small>{t(detail)}</small></button>;
   }
   function online(path:string,icon:ReactNode,label:string,detail:string){
     if(offline&&props.hideOffline)return null;
-    return <a href={offline?undefined:"https://co-growth.cn/#"+path} aria-label={label} aria-disabled={offline}
-      rel="noreferrer noopener" target="_blank">{icon}<span>{label} <em>{offline?"离线":"网页版"} <ExternalLink size={12}/></em></span><small>{detail}</small></a>;
+    return <a href={offline?undefined:"https://co-growth.cn/#"+path} aria-label={t(label)} aria-disabled={offline}
+      rel="noreferrer noopener" target="_blank">{icon}<span>{t(label)} <em>{offline?t("离线"):t("网页版")} <ExternalLink size={12}/></em></span><small>{t(detail)}</small></a>;
   }
   async function load(file:File){
     const abort=new AbortController();
@@ -71,39 +72,39 @@ export function MoreTools(props:Props){
     {online("file-reverse-rag",<FileSearch/>,"文件逆 RAG","按内容分类并提交到卡片库")}
     <UniverseLink offline={offline} hideOffline={props.hideOffline}/>
     {online("model-reviews",<Radar/>,"模型评价广场","查看公开评分，评价用过的模型")}
-    <button aria-label="自定义模块" onClick={props.build}><Blocks/>自定义模块<small>进入构建空间，调整功能和接线</small></button>
+    <button aria-label={t("自定义模块")} onClick={props.build}><Blocks/>{t("自定义模块")}<small>{t("进入构建空间，调整功能和接线")}</small></button>
     {enabled("ui.custom")&&option("skin",<Palette/>,"预览并保存配色、字体和圆角")}
     {enabled("file.cgraph")&&<button aria-label={t("打开图文档")} onClick={props.openFiles}><HardDrive/>{t("打开图文档")}<small>{t("在本地空间打开 .cgraph 或 .cgraphx 文件")}</small></button>}
   </div>;
-  const notes=tool==="diary"||tool==="experience",chat=tool==="chats";
+  const notes=tool==="diary"||tool==="experience",chat=tool==="chats",name=t(names[tool]);
   function parse(){
     report("");
-    const next=chat?turns(source).map(t=>t.title+"："+t.content):splitTextPoints(source,mode);
+    const next=chat?turns(source,t("对话背景")).map(turn=>t("{0}：{1}",turn.title,turn.content)):splitTextPoints(source,mode);
     if(next.length===0||next.length>1000||next.some(p=>p.length>100000)){report("请将材料分成 1 至 1000 张卡片，每张不超过 10 万字。");return;}
     preview(next);
   }
   return <section className="lc-subtool">
-    <div className="lc-row"><button disabled={blocked} onClick={()=>select()}><ArrowLeft size={16}/>所有功能</button><h3>{names[tool]}</h3></div>
+    <div className="lc-row"><button disabled={blocked} onClick={()=>select()}><ArrowLeft size={16}/>{t("所有功能")}</button><h3>{name}</h3></div>
     {tool==="skin"?<SkinView embedded onBack={()=>select()}/>:<>
-      <p>{notes?"保存到":"确认后新建画布到"}「{space}」</p>
-      <label className="lc-field">标题<input value={title} maxLength={120} placeholder={names[tool]} disabled={blocked} onChange={e=>rename(e.target.value)}/></label>
-      {points?<><p>共 {points.length} 张卡片</p>
-        <div className="lc-buttons"><button disabled={blocked} onClick={()=>preview(undefined)}>修改材料</button>
-          <button className="lc-primary" disabled={blocked} onClick={()=>{try{props.create(buildTextPointCanvas(title.trim()||names[tool],points,undefined,mode));}catch(e){report(failure(e));}}}>新建画布</button></div>
+      <p>{notes?t("保存到「{0}」",space):t("确认后新建画布到「{0}」",space)}</p>
+      <label className="lc-field">{t("标题")}<input value={title} maxLength={120} placeholder={name} disabled={blocked} onChange={e=>rename(e.target.value)}/></label>
+      {points?<><p>{points.length===1?t("共 1 张卡片"):t("共 {0} 张卡片",points.length)}</p>
+        <div className="lc-buttons"><button disabled={blocked} onClick={()=>preview(undefined)}>{t("修改材料")}</button>
+          <button className="lc-primary" disabled={blocked} onClick={()=>{try{props.create(buildTextPointCanvas(title.trim()||name,points,undefined,mode));}catch(e){report(failure(e));}}}>{t("新建画布")}</button></div>
         <ol>{points.map((p,i)=><li key={i}>{p}</li>)}</ol>
       </>:<>
-        {!notes&&<label className="lc-field">读取本机文件<input type="file" accept=".pdf,.docx,.txt,.md,.markdown,.json" disabled={blocked} onChange={e=>{
+        {!notes&&<label className="lc-field">{t("读取本机文件")}<input type="file" accept=".pdf,.docx,.txt,.md,.markdown,.json" disabled={blocked} onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";if(file)void load(file);
         }}/></label>}
-        {!notes&&!chat&&<label className="lc-field">分点方式<select value={mode} disabled={blocked} onChange={e=>split(e.target.value as TextPointMode)}>
-          <option value="auto">自动识别序号</option><option value="lines">按行</option><option value="paragraphs">按空行</option><option value="markdown">按 Markdown 标题</option>
+        {!notes&&!chat&&<label className="lc-field">{t("分点方式")}<select value={mode} disabled={blocked} onChange={e=>split(e.target.value as TextPointMode)}>
+          <option value="auto">{t("自动识别序号")}</option><option value="lines">{t("按行")}</option><option value="paragraphs">{t("按空行")}</option><option value="markdown">{t("按 Markdown 标题")}</option>
         </select></label>}
-        <label className="lc-field">{notes?"正文":"原文"}<textarea value={source} rows={10} disabled={blocked} maxLength={notes?100000:TEXT_POINT_INPUT_LIMIT}
-          placeholder={chat?"每轮用「发言人：内容」开头":tool==="experience"?"发生了什么？你怎么做？结果如何？下次怎么改？":notes?"写下今天想记住的事":"输入或粘贴文本"}
+        <label className="lc-field">{notes?t("正文"):t("原文")}<textarea value={source} rows={10} disabled={blocked} maxLength={notes?100000:TEXT_POINT_INPUT_LIMIT}
+          placeholder={chat?t("每轮用「发言人：内容」开头"):tool==="experience"?t("发生了什么？你怎么做？结果如何？下次怎么改？"):notes?t("写下今天想记住的事"):t("输入或粘贴文本")}
           onChange={e=>write(e.target.value)}/></label>
-        <button className="lc-primary" disabled={!source.trim()||blocked} onClick={()=>notes?props.note(title.trim()||names[tool],source):parse()}>{reading?"正在读取…":notes?"保存卡片":"预览卡片"}</button>
+        <button className="lc-primary" disabled={!source.trim()||blocked} onClick={()=>notes?props.note(title.trim()||name,source):parse()}>{reading?t("正在读取…"):notes?t("保存卡片"):t("预览卡片")}</button>
       </>}
-      {error&&<p role="alert">{error}</p>}
+      {error&&<p role="alert">{t(error)}</p>}
     </>}
   </section>;
 }

@@ -536,7 +536,7 @@ export function Workbench({account}:{account:AccountControls}){
       title={projectPage?projectNames[projectKind]+"详情":panel==="settings"?<>{t("设置")} <small className="lc-app-version">{t("本地版")} · v{runtime.appVersion}</small></>:undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<MoreTools enabled={enabled} offline={offline} hideOffline={runtime.hideOffline} busy={busy}
-        space={spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
+        space={space==="personal"&&spaceName==="个人空间"?t("个人空间"):spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
         create={draft=>run({action:"newCanvas",title:draft.title,draft})}
         note={(title,content)=>void perform(async()=>{
           const created=await repo.send({action:"newCard",title,content});
@@ -544,7 +544,7 @@ export function Workbench({account}:{account:AccountControls}){
         })}>
         {editing&&explanation!=="hidden"&&<button disabled={explanation==="offline"} onClick={()=>explain(action.current?.selection()[0]??"","")}><Sparkles/><span>{t("AI 解词")} {explanation==="offline"&&<OfflineLabel/>}</span><small>{explanation==="offline"?t("当前解词服务需联网，可在设置中切换为本机模型。"):drafts.explain.read()?t("继续本画布的问答草稿"):t("解释所选词句并预览草稿")}</small></button>}
         {editing&&enabled("graph.generate")&&<button onClick={()=>setPanel("generate")}><Network/>{t("联图生成")}<small>{drafts.generate.read()?t("继续本画布的联图草稿"):t("把文章或对话整理成卡片")}</small></button>}
-        {enabled("study.session")&&<button onClick={()=>setPanel("study")}><BookOpen/>交互学习<small>回想、对照并记录学习进度</small></button>}
+        {enabled("study.session")&&<button onClick={()=>setPanel("study")}><BookOpen/>{t("交互学习")}<small>{t("回想、对照并记录学习进度")}</small></button>}
       </MoreTools>}
       {panel==="study"&&enabled("study.session")&&<Study space={space} repo={repo} practice={enabled("study.practice")} configure={()=>enterBuilder("study.session")}/>}
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>

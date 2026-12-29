@@ -89,6 +89,35 @@ for(const [engine,platform,locale,width,executablePath] of [
     const restored=await body.boundingBox();
     assert(Math.abs(before.y-restored.y)<3,"keyboard changed canvas coordinates");
     await page.evaluate(()=>window.dispatchEvent(new Event("cg-native-save")));
+    await page.getByRole("button",{name:en?"More tools":"更多功能",exact:true}).tap();
+    const tools=page.locator("dialog.lc-tools");
+    const options=tools.locator(".lc-options");
+    await options.waitFor();
+    const labels=el=>[el.innerText,...Array.from(el.querySelectorAll("[aria-label],[placeholder]"),
+      field=>field.getAttribute("aria-label")||field.getAttribute("placeholder"))].join("\n");
+    if(en)assert.doesNotMatch(await tools.evaluate(labels),/[\u3400-\u9fff]/,"mixed tool labels");
+    await shot("more-tools");
+    for(const name of en?["Text to cards","Explore chat history","Documents","Write a journal","Record an experience"]:["文本分点","写日记"]){
+      await options.getByRole("button",{name,exact:true}).tap();
+      const form=tools.locator(".lc-subtool");
+      await form.locator("textarea").waitFor();
+      if(en)assert.doesNotMatch(await form.evaluate(labels),/[\u3400-\u9fff]/,name);
+      if(name==="Text to cards"||name==="文本分点"){
+        await form.locator("textarea").fill("1. 标题\n2. Second");
+        await form.locator(".lc-primary").tap();
+        assert.equal(await form.locator("li").first().innerText(),"标题","preserve source content");
+        await form.getByRole("button",{name:en?"Edit source":"修改材料"}).tap();
+      }
+      if(name==="Explore chat history"){
+        await form.locator("textarea").fill("Intro\n对话背景：标题");
+        await form.locator(".lc-primary").tap();
+        await form.locator("li").first().waitFor();
+        assert.deepEqual(await form.locator("li").allInnerTexts(),["Context: Intro","对话背景: 标题"],"translate only the generated title");
+        await form.getByRole("button",{name:"Edit source"}).tap();
+      }
+      await form.getByRole("button",{name:en?"All tools":"所有功能"}).tap();
+    }
+    await tools.locator("header .lc-icon").tap();
     await back();
     await home.waitFor();
     await page.goto("about:blank");
