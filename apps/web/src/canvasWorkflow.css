@@ -145,6 +145,9 @@
   font-size:var(--overview-font-size,24px); pointer-events:none;
 }
 .canvas-overview-title > span, .canvas-overview-probe {
+  /* Reduced motion sets a tiny global duration. Even that would interpolate
+     the font-size while several candidates are measured in a single frame. */
+  transition-property:none !important; animation:none !important;
   display:block; white-space:normal; text-wrap:balance; overflow-wrap:anywhere;
   font-weight:700; line-height:1.34; letter-spacing:normal; word-spacing:normal;
 }

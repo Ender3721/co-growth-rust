@@ -39,7 +39,12 @@ const nodes = [
 const edges = nodes.filter(n => n.parentNodeId).map(n => ({ id: n.id + "-link", source: n.parentNodeId, target: n.id }));
 const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 async function show(mode, cards, links = edges) {
+  const previous = await page.locator("#root > div").first().elementHandle({ timeout: 500 }).catch(() => null);
   await page.evaluate(args => window.showOverview(...args), [mode, cards, links]);
+  if (previous) {
+    await page.waitForFunction(el => !el.isConnected, previous);
+    await previous.dispose();
+  }
   if (mode === "editor") {
     await page.locator(".react-flow__controls-fitview").click();
     await page.waitForTimeout(400);
@@ -139,7 +144,21 @@ try {
   assert.equal(afterFont[1].size, afterFont[2].size);
   assert(afterFont[1].size < beforeFont[1].size, "a wider font must shrink both siblings");
   await delayed.evaluate(style => style.remove());
-  await page.setViewportSize({ width: 390, height: 790 });
+  // Match the two 268 x 190 title faces in the mentoring example. styles.css
+  // shortens global transitions in reduced-motion mode. Fonts must stay instant.
+  await page.setViewportSize({ width: 390, height: 752 });
+  const mentoring = [card("A", "A · 导师", 0, 0, undefined, 272, 194),
+    card("B", "B · 学生", 360, 0, undefined, 272, 194)];
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await show("map", mentoring, []);
+  const standard = await snapshot();
+  assert(standard.every(item => item.size >= 24 && item.fits));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show("map", mentoring, []);
+  const reduced = await snapshot();
+  assert.deepEqual(reduced, standard);
+  console.log("reduced motion", JSON.stringify(reduced));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await show("editor", nodes);
   check(await snapshot());
   await page.screenshot({ path: path.join(output, "mobile.png") });
@@ -152,6 +171,7 @@ try {
   await page.screenshot({ path: path.join(output, "mobile-lightweight.png") });
   await page.getByRole("button", { name: "覆字", exact: true }).click();
   await page.locator('.react-flow[data-overview="reading"]').waitFor();
+  await settle();
   const placeholders = page.locator("[data-canvas-node-overview] .canvas-overview-title");
   assert(await placeholders.evaluateAll(titles => titles.length > 0 && titles.every(el =>
     el.clientWidth > 0 && getComputedStyle(el).visibility === "hidden" && getComputedStyle(el).pointerEvents === "none")));
