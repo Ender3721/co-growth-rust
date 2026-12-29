@@ -224,6 +224,9 @@ try{
   });
   await exercise(en,"cgraphx",async({page,labels,modal,save})=>{
     await page.setViewportSize({width:780,height:650});
+    const fileMenu=page.locator(".cg-file-more");
+    await fileMenu.click();
+    assert.equal(await fileMenu.getAttribute("aria-expanded"),"true");
     await page.getByRole("button",{name:"Save as",exact:true}).click();
     const as=page.getByRole("dialog",{name:"Save as",exact:true});
     assert.equal(await as.getByLabel("Copy format").inputValue(),"cgraphx");
