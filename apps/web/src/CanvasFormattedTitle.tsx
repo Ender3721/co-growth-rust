@@ -47,7 +47,24 @@ export function CanvasFormattedTitle({node, onUpdate, children, active, onBegin,
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("focusin", outside, true);
-    return () => { document.removeEventListener("pointerdown", outside, true); document.removeEventListener("focusin", outside, true); };
+    // A transformed canvas can leave the caret offscreen after native horizontal scrolling.
+    const revealCaret = () => {
+      const field = document.activeElement, selection = window.getSelection();
+      if (!(field instanceof HTMLElement) || !root.current?.contains(field) || !field.matches(".node-title-input")
+        || !selection?.isCollapsed || !selection.rangeCount || !field.contains(selection.focusNode)
+        || field.scrollWidth <= field.clientWidth) return;
+      const box = field.getBoundingClientRect(), caret = selection.getRangeAt(0).getBoundingClientRect();
+      const scale = box.width / field.offsetWidth;
+      if (!scale || !caret.height) return;
+      const delta = caret.left < box.left ? caret.left - box.left : caret.right > box.right ? caret.right - box.right : 0;
+      if (delta) field.scrollLeft += delta / scale + Math.sign(delta) * 3;
+    };
+    document.addEventListener("selectionchange", revealCaret);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside, true);
+      document.removeEventListener("selectionchange", revealCaret);
+    };
   }, [editing, active, owner]);
   const begin = () => {
     if (!onUpdate || editing) return;

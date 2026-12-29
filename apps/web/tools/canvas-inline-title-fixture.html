@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><div id="root"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { BottomNoticeProvider } from "/src/BottomNotice.tsx";
+import { KnowledgeCanvas } from "/src/KnowledgeCanvas.tsx";
+import { apiServerIdentity, session } from "/src/api.ts";
+import "/src/styles.css";
+import "/src/skin.css";
+
+const root = createRoot(document.getElementById("root"));
+session.token = "pw1." + "w".repeat(43);
+localStorage.setItem("cg.user", JSON.stringify({ id: "title-test" }));
+localStorage.setItem("cg.canvas.reading-mode", "false");
+window.openTitleTest = ({ scale, width, body }) => {
+  const canvas = { id: "title-" + width + "-" + scale, canvas_type: "knowledge_discovery", title: "标题输入测试", version: 1 };
+  const viewport = { x: 210, y: 160, zoom: scale };
+  const key = [apiServerIdentity, "title-test", canvas.id].map(encodeURIComponent).join(":");
+  localStorage.setItem("cg.canvas-viewport.v1:" + key, JSON.stringify(viewport));
+  const nodes = [{ id: "inline-title", type: "note", title: "标题", content: body, x: 0, y: 0, width, height: 305, locked: true, media: [] }];
+  const onSave = async draft => (window.saved = { canvas: { ...canvas, version: 2 }, nodes: draft.nodes, edges: draft.edges });
+  root.render(React.createElement(BottomNoticeProvider, null, React.createElement("section", {
+    className: "knowledge-canvas-wrap", style: { height: "100vh" }
+  }, React.createElement(KnowledgeCanvas, { detail: { canvas, nodes, edges: [] }, onSave }))));
+};
+</script></html>
