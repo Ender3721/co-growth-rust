@@ -62,6 +62,55 @@ for(const [engine,platform,locale,width,height,executablePath] of [
   const bar=page.locator(".cg-touch-bar button");
   const more=page.locator(".cg-file-more:visible");
   const save=page.locator(".lc-right>.cg-primary");
+  const editor=card.locator(".node-content-editor:visible").last();
+  const caretVisible=()=>page.waitForFunction(async()=>{
+    // Wait for both WebKit selection updates and React Flow's resize observer.
+    for(let i=0;i<3;i++)await new Promise(resolve=>requestAnimationFrame(resolve));
+    const selection=window.getSelection(),active=document.activeElement;
+    if(!selection?.rangeCount||!active?.contains(selection.focusNode))return false;
+    const caret=selection.getRangeAt(0).getBoundingClientRect();
+    const line=selection.focusNode instanceof Element?selection.focusNode:selection.focusNode?.parentElement;
+    const r=caret.height?caret:line?.getBoundingClientRect();
+    const view=active.closest(".react-flow")?.getBoundingClientRect();
+    if((window.visualViewport?.height??innerHeight)<=220&&view?.height<95)return false;
+    return r?.height>0&&view&&r.bottom<=view.bottom&&r.top>=view.top&&r.left>=view.left&&r.right<=view.right;
+  });
+  const shortKeyboard=async width=>{
+    const zoom=()=>editor.evaluate(e=>new DOMMatrix(getComputedStyle(e.closest(".react-flow__viewport")).transform).a);
+    const before=await zoom();
+    await page.setViewportSize({width,height:150});
+    await bar.first().waitFor({state:"hidden"});
+    await caretVisible();
+    assert(await editor.evaluate(e=>e===document.activeElement),"rotation lost keyboard focus");
+    assert((await page.locator(".react-flow").boundingBox()).height>=95,"short keyboard needs room to type");
+    assert(await save.isVisible()&&await page.locator(".lc-header .lc-left>button").first().isVisible(),"file actions hidden");
+    for(const line of ["Line 4","Line 5","Last line"]){
+      await page.keyboard.press("Enter");
+      await caretVisible();
+      await page.keyboard.type(line);
+      if(engine===chromium&&line==="Line 5"){
+        const ime=await page.context().newCDPSession(page);
+        await ime.send("Input.imeSetComposition",{text:"shuru",selectionStart:5,selectionEnd:5});
+        await ime.send("Input.insertText",{text:"中文输入"});
+        await ime.detach();
+      }
+      await caretVisible();
+    }
+    await shot("short-keyboard");
+    assert(Math.abs(await zoom()-before)<.01,"rotation shrank the active editor");
+    await page.setViewportSize({width,height:360});
+    await bar.first().waitFor();
+    await caretVisible();
+    await page.waitForFunction(()=>{
+      const e=document.activeElement.closest(".react-flow__node"),r=e?.getBoundingClientRect();
+      const v=e?.closest(".react-flow").getBoundingClientRect();
+      return r&&v&&Math.abs((r.top+r.bottom-v.top-v.bottom)/2)<4;
+    });
+    assert(await editor.evaluate(e=>e===document.activeElement),"closing keyboard lost focus");
+    assert.equal(await page.locator(".react-flow__viewport[style*='--lc-keyboard-offset']").count(),0);
+    await page.locator(".contextual-toolbar-toggle svg:visible").first().waitFor();
+    await shot("keyboard-closed");
+  };
   const fit=async()=>{
     await page.waitForFunction(()=>{
       const nodes=[...document.querySelectorAll(".react-flow__node")];
@@ -135,26 +184,30 @@ for(const [engine,platform,locale,width,height,executablePath] of [
     await fit();
     await card.tap();
     await actions.last().tap();
-    const editor=card.locator(".node-content-editor:visible").last();
     await editor.waitFor();
     assert(await editor.evaluate(e=>e===document.activeElement),"editor focus");
     const marker="Local change "+platform;
-    await editor.fill("首行\nSecond line\n"+marker);
+    await editor.fill("首行");
+    for(const line of ["Second line",marker]){
+      await page.keyboard.press("Enter");
+      await page.keyboard.type(line);
+    }
     await page.setViewportSize({width,height:height-300});
-    await page.waitForFunction(()=>{
-      const r=window.getSelection()?.getRangeAt(0)?.getBoundingClientRect();
-      const view=document.activeElement.closest(".react-flow")?.getBoundingClientRect();
-      return r?.height>0&&view&&r.bottom<=view.bottom&&r.top>=view.top;
-    });
+    await caretVisible();
+    assert(await bar.first().isVisible(),"portrait controls should stay available");
     await shot("keyboard");
     assert(await editor.evaluate(e=>e===document.activeElement),"keyboard resize lost focus");
+    await shortKeyboard(750);
     await page.setViewportSize({width,height});
     await save.tap();
     await save.locator(".lucide-check").waitFor();
     const copies=(await readdir(data,{recursive:true})).filter(path=>path.endsWith(".cgraph"));
     assert.equal(copies.length,1,"one private native copy");
     const bytes=await readFile(join(data,copies[0]));
-    assert(strFromU8(unzipSync(bytes)["graph.txt"]).includes(marker),"stored edit");
+    const stored=strFromU8(unzipSync(bytes)["graph.txt"]);
+    assert(stored.includes(marker),"stored edit");
+    assert(stored.includes("Last line"),"stored edits after rotation");
+    if(engine===chromium)assert(stored.includes("中文输入")&&!stored.includes("shuru"),"stored IME commit");
     assert((await readFile(source)).equals(original),"modified source file");
     await back();
     await page.locator(".cg-reopen").first().tap();
@@ -162,6 +215,7 @@ for(const [engine,platform,locale,width,height,executablePath] of [
     await card.tap();
     await actions.first().tap();
     await reader.getByText(marker,{exact:false}).first().waitFor();
+    await reader.getByText("Last line",{exact:true}).first().waitFor();
     await back();
     await page.setViewportSize({width:430,height:880});
     await bar.last().tap();
@@ -183,13 +237,44 @@ for(const [engine,platform,locale,width,height,executablePath] of [
     await player.locator(".cg-stop").tap();
     await back();
     await page.locator(".cg-file-name").getByText(name,{exact:true}).waitFor();
-    await page.setViewportSize({width:780,height:360});
+    await page.emulateMedia({reducedMotion:"no-preference"});
     await fit();
     await card.tap();
+    await actions.first().waitFor();
+    await page.setViewportSize({width:780,height:360});
+    await fit();
+    assert(await card.evaluate(e=>e.classList.contains("selected")),"rotation cleared the selected card");
     await actions.first().tap();
     await reader.locator(".card-reader-toolbar>button").first().tap();
+    // The reader animates the canvas back to the selected card.
+    await page.waitForFunction(async()=>{
+      const v=document.querySelector(".react-flow__viewport");
+      const before=v.style.transform;
+      await new Promise(resolve=>setTimeout(resolve,100));
+      return v.style.transform===before;
+    });
     await actions.last().tap();
     await editor.waitFor();
+    // Opening a keyboard in landscape changes just height. Save directly
+    // from the short view and confirm we didn't replace the user's viewport.
+    const position=()=>page.locator(".react-flow__viewport").evaluate(async e=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return getComputedStyle(e).transform;
+    });
+    const initial=await position();
+    await page.setViewportSize({width:780,height:150});
+    await bar.first().waitFor({state:"hidden"});
+    await page.keyboard.type("Landscape ");
+    await caretVisible();
+    await page.setViewportSize({width:780,height:360});
+    await bar.first().waitFor();
+    assert.equal(await position(),initial,"keyboard resize changed the viewport");
+    await page.setViewportSize({width:780,height:150});
+    await bar.first().waitFor({state:"hidden"});
+    await save.tap();
+    await save.locator(".lucide-check").waitFor();
+    await page.setViewportSize({width:780,height:360});
+    await bar.first().waitFor();
     await bar.first().tap();
     await page.waitForFunction(()=>{
       const node=document.activeElement?.closest(".react-flow__node");
@@ -199,7 +284,7 @@ for(const [engine,platform,locale,width,height,executablePath] of [
     });
     await shot("landscape");
     assert.deepEqual(errors,[]);
-    console.log(platform,"touch controls, reader, keyboard, file round trip, live graph and rotation passed");
+    console.log(platform,"touch tools, reader, short keyboard, multiline save, live graph and rotation passed");
   }catch(error){
     await shot("problem").catch(()=>{});
     console.error(platform,String(error.stack??error).replace(/unlock=[^\s]+/g,"[private]").slice(0,900));

@@ -3,6 +3,7 @@ import {useReactFlow,useStore} from "@xyflow/react";
 import {Focus,Hand,MousePointer2,Pencil,Plus,Search,SlidersHorizontal} from "lucide-react";
 import type {CanvasHost} from "../../features/canvas-workspace";
 import {t} from "../../i18n";
+import {shortFileInput} from "../keyboard";
 import "./touchTools.css";
 
 const query="(max-width:960px), (max-height:520px) and (max-width:1180px)";
@@ -70,17 +71,31 @@ export function TouchBar({tools,actions}:{tools:Tools;actions:Actions}){
   const {panel,show,toggle,root,closeSearch}=tools;
   const flow=useReactFlow();
   const width=useStore(state=>state.width);
+  const height=useStore(state=>state.height);
   const previous=useRef(width);
   const fit=()=>void flow.fitView({padding:.2,maxZoom:1.15});
-  // A keyboard can change only the available height. Refitting then would
-  // displace the cursor and lose the zoom selected for editing.
+  // Don't zoom out to fit the entire graph above a landscape keyboard.
+  // Retry a pending rotation once there is room for the normal controls.
   useLayoutEffect(()=>{
     const before=previous.current;
-    previous.current=width;
-    if(!before||!width||Math.abs(width-before)<64)return;
-    const frame=requestAnimationFrame(fit);
+    if(!before||!width||Math.abs(width-before)<64){previous.current=width;return;}
+    const frame=requestAnimationFrame(()=>{
+      const shell=root.current;
+      if(!shell||shortFileInput()===shell||shell.hasAttribute("data-short-input"))return;
+      // The toolbar returns before the flow finishes measuring its stage.
+      // Don't center in the extra space that now belongs to the toolbar.
+      const stage=shell.querySelector<HTMLElement>(".canvas-fullscreen-stage");
+      if(stage&&height>stage.clientHeight-parseFloat(getComputedStyle(stage).paddingBottom)+1)return;
+      previous.current=width;
+      const active=document.activeElement;
+      const id=active?.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+      if(id&&shell.contains(active)&&active?.matches("input,textarea,[contenteditable=true]")){
+        const box=flow.getNodesBounds([id]);
+        void flow.setCenter(box.x+box.width/2,box.y+box.height/2,{zoom:Math.min(flow.getZoom(),width/(box.width*1.1))});
+      }else fit();
+    });
     return ()=>cancelAnimationFrame(frame);
-  },[width]);
+  },[width,height]);
   const find=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>{
     if(!searching)return;

@@ -46,7 +46,11 @@
 .cg-file-editor[data-touch-file] .lc-right .cg-view-switch button {flex:1;min-height:40px}
 .cg-file-editor[data-touch-file] .cg-run-setup {min-width:44px;min-height:44px}
 
-.cg-file-editor[data-touch-file] .canvas-fullscreen-stage {box-sizing:border-box;padding-bottom:var(--cg-touch-bottom)}
+.cg-file-editor[data-touch-file] .canvas-fullscreen-stage {
+  box-sizing:border-box;padding-bottom:var(--cg-touch-bottom);
+  /* Restore the stage and the bar in one layout, including reduced motion. */
+  transition-property:none;
+}
 .cg-touch-bar {
   display:flex;position:absolute;inset:auto 0 0;height:var(--cg-touch-bottom);z-index:32;box-sizing:border-box;
   justify-content:center;gap:2px;padding:3px max(4px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
@@ -141,6 +145,14 @@
   .cg-file-editor[data-touch-file] .object-tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
   .cg-file-editor[data-touch-file] .cg-structure-tools .cg-run span {display:none}
 }
+
+/* The file header still provides close, save and file actions. */
+.cg-file-editor[data-touch-file][data-short-input] {
+  --cg-touch-bottom:0px;
+  grid-template-rows:auto minmax(0,1fr);
+}
+.cg-file-editor[data-touch-file][data-short-input] :is(.cg-touch-bar,.cg-file-tabs) {display:none}
+body:has(.cg-file-editor[data-short-input])>.contextual-editor-toolbar[data-canvas-editor-node] {visibility:hidden!important}
 
 .canvas-reading-dialog[data-touch-reader] .card-reader-toolbar {
   gap:4px;justify-content:flex-start;padding:max(5px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-right)) 5px max(7px,env(safe-area-inset-left));
