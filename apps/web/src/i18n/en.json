@@ -6962,6 +6962,7 @@
   "保存内容不是有效的图文档。": "The data to save is not a valid graph document.",
   "保存对文件的修改？": "Save changes to this file?",
   "保存并关闭": "Save and close",
+  "保存文件 (⌘S)": "Save file (⌘S)",
   "保存文件 (Ctrl+S)": "Save file (Ctrl+S)",
   "保存时沿用原语法。要更换语法，请另存一份。": "Saving keeps the original syntax. To change it, save a copy.",
   "保存未完成，请检查本地存储。": "Could not save. Check your local storage.",

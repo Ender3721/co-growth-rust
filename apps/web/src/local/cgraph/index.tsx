@@ -1,6 +1,6 @@
 import {keepEditorVisible} from "../keyboard";
 import {compactDocument,TouchBar,useDocumentTools} from "./TouchTools";
-import {Ellipsis} from "lucide-react";
+import {closeMacLibrary,useMacCommands} from "./macCommands";
 import {downloadFile,nativePlatform} from "../../nativeFiles";
 import {CanvasModes} from "../CanvasModes";
 import type {FlowPlan} from "@co-growth/contracts/graph";
@@ -19,7 +19,7 @@ import {recent,reopen,transferDraft,spaceSnapshot,visit,updateFile,type Entry} f
 import {ArrowLeft,ArrowLeftRight,HardDrive,Settings2,Workflow,BookOpen} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
-import {Check,ChevronDown,Download,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
+import {Check,ChevronDown,Download,Ellipsis,FileInput,FolderOpen,Paperclip,Save,SaveAll,X} from "lucide-react";
 import {KnowledgeCanvas} from "../../KnowledgeCanvas";
 import type {CanvasAccess,CanvasHost} from "../../features/canvas-workspace";
 import type {CanvasDraft} from "../../types";
@@ -36,8 +36,18 @@ import "./style.css";
 const errorText=(e:unknown)=>e instanceof Error?e.message:t("图文档操作失败。");
 type Opened={entry?:Entry;requestedNode?:string;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
 type Commands={refreshPreview:(id:string)=>Promise<Entry>;account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string,term?:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:ExampleName)=>void;leave:{current:(()=>Promise<boolean>)|null}};
-type Editor={file:Opened;pause:()=>boolean;beforeExit:()=>Promise<boolean>};
+type Editor={
+  file:Opened;ready:()=>boolean;pause:()=>boolean;beforeExit:()=>Promise<boolean>;
+  save:(copy?:boolean)=>Promise<boolean>;exportCopy:()=>Promise<boolean>;
+};
 type Current={current:Editor|null};
+
+// Finder can open two different originals with the same display name. Show
+// their positions in the tab strip and save prompt, never rename either file.
+function documentLabel(file:Opened,files:Opened[],name=file.ref.name){
+  return nativePlatform==="macOS"&&files.some(other=>other!==file&&other.ref.name===name)
+    ? (files.indexOf(file)+1)+" · "+name:name;
+}
 const Context=createContext<Commands|null>(null);
 export function useGraphFiles(){return useContext(Context)!;}
 export function FileHost({children}:{children:ReactNode}){
@@ -101,7 +111,8 @@ export function FileHost({children}:{children:ReactNode}){
       tell(nativePlatform&&(mode==="pick"||mode==="pending")&&!compactDocument()?copyNotice:"");
       try{next.entry=await visit(next.ref,next.doc);}
       catch(e){tell(t("文件已打开，本地空间记录未更新。{0}",t(failure(e))));}
-      setFiles(current=>[...current,next]);activate(next);
+      const show=()=>{setFiles(current=>[...current,next]);activate(next);};
+      if(nativePlatform==="macOS")flushSync(show);else show();
     }catch(e){if(ref)await closeFile(ref);tell(errorText(e));}
     finally{
       busy.current=false;ready(true);
@@ -135,7 +146,8 @@ export function FileHost({children}:{children:ReactNode}){
         if(editor.current?.file!==file||!await editor.current.beforeExit())return false;
       }
       for(const file of files)void closeFile(file.ref);
-      setFiles([]);land(true);activate(undefined);
+      const finish=()=>{setFiles([]);land(true);activate(undefined);};
+      if(nativePlatform==="macOS")flushSync(finish);else finish();
       return true;
     }catch(e){tell(errorText(e));return false;}
     finally{exiting.current=false;}
@@ -145,6 +157,48 @@ export function FileHost({children}:{children:ReactNode}){
     window.addEventListener("cg-document-open",launch);
     if(!started)launch();
     return ()=>window.removeEventListener("cg-document-open",launch);
+  });
+  const menuReady=()=>active?editor.current?.file===active&&editor.current.ready():!landing;
+  useMacCommands(menuReady,async action=>{
+    if(busy.current||exiting.current)return false;
+    const dialogs=document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+    const dialog=dialogs[dialogs.length-1];
+    if(dialog){
+      if(action==="close"){
+        window.dispatchEvent(new Event("cg-native-back",{cancelable:true}));
+        return true;
+      }
+      if(!dialog.matches(".canvas-reading-dialog")||!["save","closeWindow"].includes(action))return false;
+    }
+    if(action==="closeWindow")return active?exit():closeMacLibrary();
+    const current=editor.current;
+    if(!session.token||(active&&!current))return false;
+    if(action==="close"){
+      if(!active||!current||!await current.beforeExit())return false;
+      flushSync(()=>close(active));
+      return true;
+    }
+    if(action==="save"&&!active){
+      window.dispatchEvent(new Event("cg-native-save"));
+      return true;
+    }
+    if(current&&!current.pause())return false;
+    switch(action){
+      case "canOpen":return true;
+      case "new":case "newExtended":case "pending":
+        await choose(action==="new"?"cgraph":action==="newExtended"?"cgraphx":"pending");
+        return true;
+      case "save":case "duplicate":return current?current.save(action==="duplicate"):false;
+      case "export":return current?current.exportCopy():false;
+      case "next":case "previous":{
+        if(!active||files.length<2)return false;
+        // The next native command must not target the tab we just left.
+        const target=files[(files.indexOf(active)+files.length+(action==="next"?1:-1))%files.length];
+        flushSync(()=>focus(target));
+        return true;
+      }
+      default:return false;
+    }
   });
   return <Context.Provider value={{refreshPreview,account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:(id,term)=>void choose("recent",id,term),leave}}>
     {active?<FileWindows exit={exit}>
@@ -436,7 +490,8 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
     enabled:key=>["canvas.workspace","canvas.interaction"].includes(key)||
       ["canvas.drawing","canvas.layout","canvas.engineering","graph.export"].includes(key)&&modules.includes(key),
     explanation:"hidden",spaceObjects:false,register,collect:()=>tell(t("本地文件不会自动入库。可通过「复制或同步」加入其他空间。"))};
-  useEffect(()=>{document.title=(modified?"* ":"")+name+" · Co-Growth";},[modified,name,language,choice]);
+  const tabName=documentLabel(opened,files,name);
+  useEffect(()=>{document.title=(modified?"* ":"")+tabName+" · Co-Growth";},[modified,tabName,language,choice]);
   async function save(draft:CanvasDraft){
     const copy=asCopy.current,previous=opened.ref;
     tell("");
@@ -490,6 +545,12 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       return true;
     }finally{writingFile.current=false;asCopy.current=false;}
   }
+  async function exportCopy(){
+    try{
+      if((modified||access.current?.document?.().dirty)&&!await persist())return false;
+      return await exportFile(opened.ref);
+    }catch(e){tell(errorText(e));return false;}
+  }
   function finish(value:boolean){ask(false);answer.current?.(value);answer.current=null;}
   async function beforeExit(){
     if(answer.current||saving||transfer||working||assets||preferences||exporting||flow)return false;
@@ -499,7 +560,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
     ask(true);return new Promise<boolean>(resolve=>{answer.current=resolve;});
   }
   useLayoutEffect(()=>{
-    editor.current={file:opened,beforeExit,pause(){
+    editor.current={file:opened,beforeExit,save:persist,exportCopy,ready:()=>!!access.current,pause(){
       if(saving||assets||transfer||working||answer.current||preferences||exporting||flow)return false;
       const state=access.current?.document?.();
       if(!state||state.saving)return false;
@@ -585,20 +646,15 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
           <LanguageButton source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
           <SaveCopy source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
-          {nativePlatform&&<button disabled={saving||working} aria-label={t("导出副本")} title={t("导出副本")} onClick={async()=>{
-            try{
-              if((modified||access.current?.document?.().dirty)&&!await persist())return;
-              await exportFile(opened.ref);
-            }catch(e){tell(errorText(e));}
-          }}><Download size={16}/><span>{t("导出副本")}</span></button>}
+          {nativePlatform&&<button disabled={saving||working} aria-label={t("导出副本")} title={t("导出副本")} onClick={()=>void exportCopy()}><Download size={16}/><span>{t("导出副本")}</span></button>}
           </div>
-          <button disabled={saving} className="cg-primary" title={t("保存文件 (Ctrl+S)")} onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}{t("保存")}</button>
+          <button disabled={saving} className="cg-primary" title={nativePlatform==="macOS"?t("保存文件 (⌘S)"):t("保存文件 (Ctrl+S)")} onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}{t("保存")}</button>
         </div>
       </header>
       {files.length>1&&<nav className="cg-file-tabs" aria-label={t("已打开的图文档")} role="tablist">
         {files.map(file=>{
           const selected=file===opened;
-          const label=selected?name:file.ref.name;
+          const label=selected?tabName:documentLabel(file,files);
           return <button key={file.doc.detail.canvas.id} role="tab" ref={selected?currentTab:undefined}
             aria-selected={selected} aria-label={label} title={label+" · "+file.doc.detail.canvas.title}
             onClick={()=>focus(file)}>
@@ -650,7 +706,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
         {!linked&&<button className="cg-primary" disabled={working||saving||modified||!destination} onClick={()=>void send("link")}>{t("设置同步")}</button>}</footer>
     </Prompt>}
     {confirming&&<Prompt title={t("保存对文件的修改？")} cancel={()=>finish(false)}>
-      <p>{t("{0} 有未保存的修改。",name)}</p>
+      <p>{t("{0} 有未保存的修改。",tabName)}</p>
       <footer><button onClick={()=>finish(false)}>{t("取消")}</button><button onClick={()=>finish(true)}>{t("放弃修改")}</button>
         <button className="cg-primary" disabled={saving} onClick={async()=>finish(await persist()&&!access.current?.document?.().dirty)}>{t("保存并关闭")}</button></footer>
     </Prompt>}

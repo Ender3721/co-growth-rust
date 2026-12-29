@@ -2,13 +2,13 @@ import SwiftUI
 import WebKit
 
 extension LocalHost {
-    #if os(iOS)
     func importFailed() {
         ask(localize("Could not import the document. Choose a local .cgraph or .cgraphx file of up to 32 MB.",
                      "无法导入文档。请选择不超过 32 MB 的本地 .cgraph 或 .cgraphx 文件。"),
             initial: nil, cancellable: false) { _ in }
     }
 
+    #if os(iOS)
     var presenter: UIViewController? {
         var top = web.window?.rootViewController
         while let shown = top?.presentedViewController { top = shown }
@@ -55,7 +55,8 @@ extension LocalHost {
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.canChooseFiles = !parameters.allowsDirectories
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.begin { result in completionHandler(result == .OK ? panel.urls : nil) }
+        guard let window = webView.window, window.attachedSheet == nil else { completionHandler(nil); return }
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
     }
     #endif
 

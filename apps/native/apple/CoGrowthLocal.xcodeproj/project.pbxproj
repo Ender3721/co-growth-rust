@@ -15,6 +15,8 @@
 		AAAAAAAAAAAAAAAAAAAAAADD = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA15;};
 		AAAAAAAAAAAAAAAAAAAAAADE = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA16;};
 		AAAAAAAAAAAAAAAAAAAAAADF = {isa = PBXBuildFile; fileRef = AAAAAAAAAAAAAAAAAAAAAA17;};
+		CCAAAAAAAAAAAAAAAAAAAA00 = {isa = PBXBuildFile; fileRef = CCAAAAAAAAAAAAAAAAAAAA01;};
+		CCAAAAAAAAAAAAAAAAAAAA02 = {isa = PBXBuildFile; fileRef = CCAAAAAAAAAAAAAAAAAAAA03;};
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +31,8 @@
 		AAAAAAAAAAAAAAAAAAAAAAA8 = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "../include/co_growth.h"; sourceTree = "<group>";};
 		AAAAAAAAAAAAAAAAAAAAAA65 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoGrowthLocal.app; sourceTree = BUILT_PRODUCTS_DIR;};
 		AAAAAAAAAAAAAAAAAAAAAAC9 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CoGrowthLocal.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		CCAAAAAAAAAAAAAAAAAAAA01 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacApplication.swift"; sourceTree = "<group>";};
+		CCAAAAAAAAAAAAAAAAAAAA03 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MacMenus.swift"; sourceTree = "<group>";};
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -39,12 +43,12 @@
 /* Begin PBXGroup section */
 		AAAAAAAAAAAAAAAAAAAAAAA2 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAAA4, AAAAAAAAAAAAAAAAAAAAAAA5, AAAAAAAAAAAAAAAAAAAAAAA6, AAAAAAAAAAAAAAAAAAAAAAA7, AAAAAAAAAAAAAAAAAAAAAAA8, BBAAAAAAAAAAAAAAAAAAAA02, AAAAAAAAAAAAAAAAAAAAAAA3, ); sourceTree = "<group>";};
 		AAAAAAAAAAAAAAAAAAAAAAA3 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA65, AAAAAAAAAAAAAAAAAAAAAAC9, ); name = Products; sourceTree = "<group>";};
-		AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA14, AAAAAAAAAAAAAAAAAAAAAA15, AAAAAAAAAAAAAAAAAAAAAA16, AAAAAAAAAAAAAAAAAAAAAA17, ); path = Sources; sourceTree = "<group>";};
+		AAAAAAAAAAAAAAAAAAAAAAA4 = {isa = PBXGroup; children = (AAAAAAAAAAAAAAAAAAAAAA14, AAAAAAAAAAAAAAAAAAAAAA15, AAAAAAAAAAAAAAAAAAAAAA16, AAAAAAAAAAAAAAAAAAAAAA17, CCAAAAAAAAAAAAAAAAAAAA01, CCAAAAAAAAAAAAAAAAAAAA03, ); path = Sources; sourceTree = "<group>";};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		AAAAAAAAAAAAAAAAAAAAAA64 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA70; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA66, AAAAAAAAAAAAAAAAAAAAAA67, AAAAAAAAAAAAAAAAAAAAAA68, AAAAAAAAAAAAAAAAAAAAAA69, ); buildRules = (); dependencies = (); name = "CoGrowth-iOS"; productName = CoGrowthLocal; productReference = AAAAAAAAAAAAAAAAAAAAAA65; productType = "com.apple.product-type.application";};
-		AAAAAAAAAAAAAAAAAAAAAAC8 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAD4; buildPhases = (AAAAAAAAAAAAAAAAAAAAAACA, AAAAAAAAAAAAAAAAAAAAAACB, AAAAAAAAAAAAAAAAAAAAAACC, AAAAAAAAAAAAAAAAAAAAAACD, ); buildRules = (); dependencies = (); name = "CoGrowth-macOS"; productName = CoGrowthLocal; productReference = AAAAAAAAAAAAAAAAAAAAAAC9; productType = "com.apple.product-type.application";};
+		AAAAAAAAAAAAAAAAAAAAAAC8 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAAD4; buildPhases = (AAAAAAAAAAAAAAAAAAAAAACA, AAAAAAAAAAAAAAAAAAAAAACB, AAAAAAAAAAAAAAAAAAAAAACC, AAAAAAAAAAAAAAAAAAAAAACD, CCBBBBBBBBBBBBBBBBBBBB04, ); buildRules = (); dependencies = (); name = "CoGrowth-macOS"; productName = CoGrowthLocal; productReference = AAAAAAAAAAAAAAAAAAAAAAC9; productType = "com.apple.product-type.application";};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -59,11 +63,12 @@
 /* Begin PBXShellScriptBuildPhase section */
 		AAAAAAAAAAAAAAAAAAAAAA66 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build local Rust service"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/libco_growth_local.a", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "bash \"$SRCROOT/build-rust.sh\"\n";};
 		AAAAAAAAAAAAAAAAAAAAAACA = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build local Rust service"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/libco_growth_local.a", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "bash \"$SRCROOT/build-rust.sh\"\n";};
+		CCBBBBBBBBBBBBBBBBBBBB04 = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/package-macos-icon.sh", "$(SRCROOT)/package-macos-icon.swift", "$(SRCROOT)/../../web/src/assets/co-growth-logo.png", ); name = "Package Mac icon"; outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CoGrowth.icns", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "bash \"$SRCROOT/package-macos-icon.sh\"\n";};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		AAAAAAAAAAAAAAAAAAAAAA67 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAAA78, AAAAAAAAAAAAAAAAAAAAAA79, AAAAAAAAAAAAAAAAAAAAAA7A, AAAAAAAAAAAAAAAAAAAAAA7B, ); runOnlyForDeploymentPostprocessing = 0;};
-		AAAAAAAAAAAAAAAAAAAAAACB = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAAADC, AAAAAAAAAAAAAAAAAAAAAADD, AAAAAAAAAAAAAAAAAAAAAADE, AAAAAAAAAAAAAAAAAAAAAADF, ); runOnlyForDeploymentPostprocessing = 0;};
+		AAAAAAAAAAAAAAAAAAAAAACB = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAAAAAAAAAAAAAAAAAAAAADC, AAAAAAAAAAAAAAAAAAAAAADD, AAAAAAAAAAAAAAAAAAAAAADE, AAAAAAAAAAAAAAAAAAAAAADF, CCAAAAAAAAAAAAAAAAAAAA00, CCAAAAAAAAAAAAAAAAAAAA02, ); runOnlyForDeploymentPostprocessing = 0;};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */

@@ -48,6 +48,9 @@ app="$out/CoGrowthLocal.app"
 if [ "$sdk" = macosx ]; then
   binary="$app/Contents/MacOS/CoGrowthLocal"
   plist="$app/Contents/Info.plist"
+  test "$(plutil -extract DTPlatformName raw "$plist")" = macosx
+  test -s "$app/Contents/Resources/CoGrowth.icns"
+  test ! -f "$app/Contents/embedded.provisionprofile"
 else
   binary="$app/CoGrowthLocal"
   plist="$app/Info.plist"

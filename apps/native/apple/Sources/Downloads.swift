@@ -49,10 +49,15 @@ extension LocalHost: WKDownloadDelegate {
         picker.delegate = self
         controller.present(picker, animated: true)
         #else
+        guard let window = web.window, window.attachedSheet == nil else {
+            try? FileManager.default.removeItem(at: directory)
+            exportFailed()
+            return
+        }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file.lastPathComponent
         panel.canCreateDirectories = true
-        panel.begin { [weak self] result in
+        panel.beginSheetModal(for: window) { [weak self] result in
             let manager = FileManager.default
             defer { try? manager.removeItem(at: directory) }
             guard result == .OK, let destination = panel.url else { return }
@@ -65,7 +70,6 @@ extension LocalHost: WKDownloadDelegate {
     }
 }
 
-#if os(iOS)
 // Keep the provider's security scope and coordinated read open until Rust
 // has persisted a separate local copy. No bookmark or provider URL is saved.
 func importGraph(_ url: URL) -> Bool {
@@ -84,6 +88,7 @@ func importGraph(_ url: URL) -> Bool {
     return problem == nil && accepted
 }
 
+#if os(iOS)
 extension LocalHost: UIDocumentPickerDelegate {
     private func finishExport() {
         if let directory = exportDirectory { try? FileManager.default.removeItem(at: directory) }

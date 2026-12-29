@@ -1,23 +1,22 @@
 import SwiftUI
 import WebKit
 
+#if os(iOS)
 @main
 struct CoGrowthApp: App {
     var body: some Scene {
-        #if os(macOS)
-        Window("Co-Growth Local", id: "library") {
-            LibraryView().frame(minWidth: 440, minHeight: 500)
-        }
-        .defaultSize(width: 1150, height: 800)
-        #else
         WindowGroup { LibraryView() }
-        #endif
     }
 }
+#endif
 
-private struct LibraryView: View {
+struct LibraryView: View {
+    #if os(iOS)
     @StateObject private var host = LocalHost()
     @Environment(\.scenePhase) private var phase
+    #else
+    @ObservedObject var host: LocalHost
+    #endif
 
     var body: some View {
         ZStack {
@@ -30,7 +29,10 @@ private struct LibraryView: View {
                     ProgressView(localize("Opening this device’s library…", "正在打开本机库…"))
                 }
                 #else
-                ProgressView(localize("Opening this device’s library…", "正在打开本机库…"))
+                VStack(spacing: 18) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(width: 84, height: 84)
+                    ProgressView(localize("Opening this device’s library…", "正在打开本机库…"))
+                }
                 #endif
             } else if host.state == .failed {
                 VStack(spacing: 18) {
@@ -45,13 +47,11 @@ private struct LibraryView: View {
         .onAppear { host.startIfNeeded() }
         #if os(iOS)
         .onOpenURL { url in host.receive(url) }
-        #endif
         .onChange(of: phase) { next in
             if next != .active { host.flush() }
-            #if os(iOS)
             if next == .active { host.resume() }
-            #endif
         }
+        #endif
     }
 }
 

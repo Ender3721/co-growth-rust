@@ -26,7 +26,7 @@ python -X utf8 apps/native/android/build.py --abi both
 
 ### iOS 与 macOS
 
-在已安装 Xcode 的 Mac 上运行。命令会准备对应 Rust 目标、编译网页、链接内核并检查产物架构。iOS 使用项目已有标志生成图标。第一次在 Xcode 打开 iOS 工程前，先运行对应脚本生成资源。
+在已安装 Xcode 的 Mac 上运行。命令会准备对应 Rust 目标、编译网页、链接内核并检查产物架构。iOS 与 Mac 复用项目图标。第一次在 Xcode 打开 iOS 工程前，先运行对应脚本生成资源。
 
 ```sh
 bash apps/native/apple/build.sh ios
@@ -38,6 +38,14 @@ bash apps/native/apple/build.sh macos
 
 需要交互调试时，打开 `apps/native/apple/CoGrowthLocal.xcodeproj` 并选择 `CoGrowth-iOS` 或 `CoGrowth-macOS`。保持主工程的 Web、Rust 版本一致。脚本不读取签名身份。
 
+### Mac 文件和窗口
+
+从访达打开 `.cgraph` 或 `.cgraphx`，也可以按 ⌘O 多选文件。每次打开都会在本机库建立独立副本，修改不会自动写回原文件。重名标签的编号也会显示在保存提示里。
+
+- ⌘N 新建图文档，⇧⌘N 新建活图文档。
+- ⌘S 保存当前内容，⇧⌘S 选择导出位置，⇧⌘D 在本机库中创建副本。
+- ⌘W 关闭当前文档，⇧⌘W 关闭窗口。点程序坞图标可以重新打开。退出前逐页确认未保存的修改。
+
 ## 验收
 
 ```sh
@@ -46,7 +54,13 @@ pnpm --filter @co-growth/web build
 cargo test --locked -p co-growth-local --lib --features native
 cargo build --locked -p co-growth-local --features native
 node apps/web/tools/native-smoke.mjs
+node apps/web/tools/cgraph-touch-smoke.mjs
+node apps/web/tools/mac-commands-smoke.mjs
 ```
+
+在 Mac 构建完成后运行 `bash apps/native/apple/smoke-macos.sh`。脚本从未签名 ZIP 解包，核对程序文件，用独立测试标识和临时本机签名验证冷启动、访达再次打开及重启。窗口测试程序单独编译，复用同一份 Rust 库，核对编辑、取消关闭、保存、重开和已保存内容。测试不使用开发者证书，原 ZIP 保持不变。
+
+证据位于 `target/native/apple/macos/smoke/`，仅收集 `report.json` 和样例窗口的 PNG。报告里的 `package` 与 `window` 分别记录交付程序副本和测试程序的结果。
 
 浏览器验收需要 Playwright Chromium 和 WebKit，可在 `apps/web` 中运行 `pnpm exec playwright install chromium webkit`。也可用 `CG_CHROMIUM_BIN` 和 `CG_WEBKIT_BIN` 指定已安装的浏览器。测试只使用新建的独立资料库。
 

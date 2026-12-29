@@ -8,7 +8,15 @@ private func launchService() -> URL? {
         let manager = FileManager.default
         let support = try manager.url(for: .applicationSupportDirectory,
                                       in: .userDomainMask, appropriateFor: nil, create: true)
-        var root = support.appendingPathComponent("cn.cogrowth.local", isDirectory: true)
+        #if os(macOS)
+        // Keep separately packaged applications isolated even on an unsigned
+        // developer launch without an App Sandbox container.
+        let folder = Bundle.main.bundleIdentifier ?? "cn.cogrowth.local"
+        guard !folder.isEmpty, folder != ".", folder != "..", !folder.contains("/") else { return nil }
+        #else
+        let folder = "cn.cogrowth.local"
+        #endif
+        var root = support.appendingPathComponent(folder, isDirectory: true)
         try manager.createDirectory(at: root, withIntermediateDirectories: true,
                                     attributes: [.posixPermissions: 0o700])
         var flags = URLResourceValues()
@@ -123,7 +131,7 @@ final class LocalHost: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
     #endif
 
-    private func local(_ url: URL) -> Bool {
+    func local(_ url: URL) -> Bool {
         port != nil && url.scheme == "http" && url.host == "127.0.0.1" && url.port == port
             && url.user == nil && url.password == nil && url.query == nil
             && ["/", "/index.html"].contains(url.path)

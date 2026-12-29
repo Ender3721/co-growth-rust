@@ -19,6 +19,40 @@
       <key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
     </dict>
   </dict>
+  <key>CFBundleIconFile</key><string>CoGrowth.icns</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Co-Growth graph document</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array>
+        <string>cn.cogrowth.cgraph</string>
+        <string>cn.cogrowth.cgraphx</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>cn.cogrowth.cgraph</string>
+      <key>UTTypeDescription</key><string>Co-Growth graph document</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
+      <key>UTTypeTagSpecification</key><dict>
+        <key>public.filename-extension</key><array><string>cgraph</string></array>
+        <key>public.mime-type</key><string>application/vnd.cogrowth.cgraph</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>cn.cogrowth.cgraphx</string>
+      <key>UTTypeDescription</key><string>Co-Growth live graph document</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
+      <key>UTTypeTagSpecification</key><dict>
+        <key>public.filename-extension</key><array><string>cgraphx</string></array>
+        <key>public.mime-type</key><string>application/vnd.cogrowth.cgraphx</string>
+      </dict>
+    </dict>
+  </array>
   <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
   <key>NSHumanReadableCopyright</key><string>Co-Growth</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
