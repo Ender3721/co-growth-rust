@@ -151,6 +151,30 @@
   display:block; white-space:normal; text-wrap:balance; overflow-wrap:anywhere;
   font-weight:700; line-height:1.34; letter-spacing:normal; word-spacing:normal;
 }
+/* Grow an opaque title surface from the header before showing its text.
+   Pausing anywhere in the fade never blends two sets of glyphs. Matching
+   X/Y scales preserve the fitted type and wrapping without remeasurement. */
+.react-flow[data-overview="fading"] .canvas-overview-title {
+  --overview-cover: min(1, 2 * var(--canvas-title-opacity));
+  --overview-extent: calc(var(--overview-cover) * (2 - var(--overview-cover)));
+  transform-origin: top;
+  transform: scaleY(var(--overview-extent));
+  opacity: min(1, 10 * var(--overview-cover));
+}
+.react-flow[data-overview="fading"] .canvas-overview-title > span {
+  transform: scaleX(var(--overview-extent));
+  opacity: clamp(0, 9 * var(--overview-cover) - 1.5, .8 + .2 * var(--canvas-title-opacity));
+}
+/* In short cards the original heading may still be below the cover.
+   Hand off at 1/12 progress, when the cover spans 31% of the card. */
+.react-flow[data-overview="fading"] .canvas-node-card:not(:focus-within) :is(.annotation-title-wrap, .node-card-body > h3, .node-card-body > .canvas-title-format),
+.react-flow[data-overview="fading"] .canvas-node-overview > strong {
+  opacity: clamp(0, 3 - 36 * var(--canvas-title-opacity), 1);
+}
+.react-flow[data-overview="fading"] .canvas-node-card:not(:focus-within) > .node-card-body,
+.react-flow[data-overview="fading"] .canvas-node-overview > p {
+  opacity: clamp(0, 1.4 - 4 * var(--canvas-title-opacity), 1);
+}
 .react-flow[data-overview="full"] .canvas-overview-title { pointer-events:auto; }
 .react-flow .react-flow__node:has(:focus-visible:is(button,input,textarea,select,[contenteditable="true"])) .canvas-overview-title { display:none; }
 .canvas-editor-toolbar:not(.is-collapsed) { container:canvas-toolbar / inline-size; }
