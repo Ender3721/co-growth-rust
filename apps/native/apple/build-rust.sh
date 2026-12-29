@@ -19,9 +19,19 @@ for arch in $ARCHS; do
     macosx:x86_64) target=x86_64-apple-darwin ;;
     *) echo "Unsupported platform or architecture: $PLATFORM_NAME/$arch" >&2; exit 1 ;;
   esac
-  # Avoid leaking Xcode's simulator/device sysroot into host build scripts.
   (
-    unset SDKROOT
+    if [ "$PLATFORM_NAME" = macosx ]; then
+      # Xcode puts its bare cc on PATH. Give cc-rs the complete compiler
+      # path so it adds -isysroot when compiling bundled SQLite for each CPU.
+      sdk="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"
+      clang="$(xcrun --sdk macosx --find clang)"
+      test -f "$sdk/usr/include/stdio.h"
+      export SDKROOT="$sdk"
+      export "CC_${target//-/_}=$clang"
+    else
+      # A device/simulator SDK must not be inherited by host build scripts.
+      unset SDKROOT
+    fi
     cargo rustc --locked --release --target "$target" -p co-growth-local \
       --features native --lib --crate-type staticlib
   )

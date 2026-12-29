@@ -50,7 +50,7 @@ def verify(app):
         kind = "cn.cogrowth." + ext
         require(kind in document_types and ext in types[kind]["UTTypeTagSpecification"]["public.filename-extension"],
                 "Missing graph document type")
-    run("xcrun", "lipo", "-verify_arch", "arm64", "x86_64", app / EXE)
+    run("xcrun", "lipo", app / EXE, "-verify_arch", "arm64", "x86_64")
     return info["CFBundleShortVersionString"]
 
 

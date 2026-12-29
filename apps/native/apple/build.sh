@@ -77,7 +77,7 @@ test -s "$binary"
 plutil -lint "$plist"
 test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
 test "$(plutil -extract CFBundleVersion raw "$plist")" = "$build"
-xcrun lipo -verify_arch $arch "$binary"
+xcrun lipo "$binary" -verify_arch $arch
 archive="$out/Co-Growth-Local-$version-preview-$1-unsigned.zip"
 ditto -c -k --keepParent "$app" "$archive"
 shasum -a 256 "$archive"
