@@ -7,6 +7,7 @@ description = "Co-Growth personal workspace, loopback only"
 
 [features]
 embedded = []
+native = ["embedded"]
 desktop = ["embedded", "dep:tauri", "dep:tauri-build"]
 
 [target.'cfg(windows)'.build-dependencies]
@@ -27,7 +28,13 @@ base64 = "0.22"
 flate2 = "1"
 same-file = "1"
 tempfile = "3"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# The Android NDK does not ship an OpenSSL library for apps.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2", optional = true, default-features = false, features = ["wry", "common-controls-v6", "custom-protocol"] }

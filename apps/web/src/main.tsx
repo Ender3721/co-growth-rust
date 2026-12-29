@@ -6,6 +6,7 @@ import "./skin.css";
 import {FileHost} from "./local/cgraph";
 import {LocalApp} from "./local/LocalApp";
 import "./local/local.css";
+import "./local/phone.css";
 
 const link=new URL(location.href);
 if(link.hash.startsWith("#unlock=")){

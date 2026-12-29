@@ -71,7 +71,7 @@ function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:ReactNod
 function Lock({message}:{message:string}){
   return <main className="lc-lock"><section><Brand size={48}/><h1>Co-Growth</h1>
     <h2><LockKeyhole size={18}/> 本地工作台</h2>
-    <p>{message||"双击 Co-Growth.exe 重新打开工作台。"}</p></section></main>;
+    <p>{message||t("请重新打开 Co-Growth 本地版。")}</p></section></main>;
 }
 function loadLayout():Layout {
   const value=localStorage.getItem("cg.local.text-size");
@@ -292,6 +292,32 @@ export function Workbench({account}:{account:AccountControls}){
       }
     });
   }
+  useEffect(()=>{
+    const saveOnPause=()=>{
+      if(editor&&!busy&&!conflict)void flush.current?.().catch(handle);
+    };
+    const back=(event:Event)=>{
+      if(event.defaultPrevented)return;
+      const dialogs=document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+      const dialog=dialogs[dialogs.length-1];
+      if(dialog){
+        event.preventDefault();
+        if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
+      }else if(panel){
+        event.preventDefault();close();
+      }else if(mobileTools){
+        event.preventDefault();toggleTools(false);
+      }else if(editor){
+        event.preventDefault();home();
+      }
+    };
+    window.addEventListener("cg-native-save",saveOnPause);
+    window.addEventListener("cg-native-back",back);
+    return ()=>{
+      window.removeEventListener("cg-native-save",saveOnPause);
+      window.removeEventListener("cg-native-back",back);
+    };
+  });
   const run=(cmd:LocalCommand)=>void perform(async()=>{
     const result=await repo.send(cmd);
     if(cmd.action==="renameSpace"){list(await repo.catalog());return;}
@@ -300,7 +326,7 @@ export function Workbench({account}:{account:AccountControls}){
     else if(!editor&&cmd.action==="newSpace")setPanel("spaces");
     else if(!editor&&["link","archive"].includes(cmd.action)){setPanel("library");refreshProjects(v=>v+1);}
   });
-  const createCanvas=()=>run({action:"newCanvas",title:"画布 "+new Date().toLocaleDateString("zh-CN")});
+  const createCanvas=()=>run({action:"newCanvas",title:t("画布")+" "+new Date().toLocaleDateString(language)});
   function open(next:Panel,key?:string){
     void perform(async()=>{
       if(next==="library"&&!canRead)throw Error("请先在基础设置中恢复对象操作。");
@@ -472,14 +498,14 @@ export function Workbench({account}:{account:AccountControls}){
     })
   };
   if(locked)return <Lock message={error}/>;
-  if(!catalog||!runtime)return <Lock message={error||"正在打开本地库…"}/>;
+  if(!catalog||!runtime)return <Lock message={error||t("正在打开本地库…")}/>;
   const transfer=account.syncing&&account.device?.personal&&!account.offline&&panel!=="settings"&&<SyncProgress compact progress={account.progress}/>;
   const Chrome=runtime.report.bound.baseUI?.[0]==="ui.focus"?FocusHeader:Header;
   const projectSlot=(id:string)=>!!runtime.report.bound[id]?.length;
   const projectStars=enabled("favorites")&&projectSlot("projectStars");
   const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
   const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
-      title={projectPage?projectNames[projectKind]+"详情":panel==="settings"?<>设置 <small className="lc-app-version">本地版 · v{runtime.appVersion}</small></>:undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
+      title={projectPage?projectNames[projectKind]+"详情":panel==="settings"?<>{t("设置")} <small className="lc-app-version">{t("本地版")} · v{runtime.appVersion}</small></>:undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<MoreTools enabled={enabled} offline={offline} hideOffline={runtime.hideOffline} busy={busy}
         space={spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
@@ -592,7 +618,7 @@ export function Workbench({account}:{account:AccountControls}){
         </div>
       </Chrome>
       <div className="canvas-fullscreen-stage">
-        {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>从一张卡片开始</strong><span>双击空白处写下想法，或拖入文件</span><button onClick={()=>action.current?.create()}>新建第一张卡片</button></div>}
+        {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>{t("从一张卡片开始")}</strong><span>{t("点下面的按钮写下想法")}</span><button onClick={()=>action.current?.create()}>{t("新建第一张卡片")}</button></div>}
         {editing&&detail&&<KnowledgeCanvas key={stamp} host={host} detail={detail} titleTarget={titleElement} collectionWorkspaceId={space}
           onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}
         {editing&&access&&access.canvasId===current?.id&&enabled("guide.tasks")&&<GuideTasks key={space+access.canvasId} canvas={access} store={guide} requestOpen={guideOpen}/>}

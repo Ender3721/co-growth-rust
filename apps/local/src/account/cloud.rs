@@ -16,6 +16,23 @@ pub fn site() -> String {
     }
     WEBSITE.into()
 }
+// Only a device confirmation or an explicitly supported web tool may leave
+// the local window. All native platforms use the exact same URL allow-list.
+#[cfg(any(test, feature = "native", all(windows, feature = "desktop")))]
+pub fn allows_external(url: &str) -> bool {
+    let site = site();
+    if ["model-reviews", "information", "file-reverse-rag"]
+        .iter()
+        .any(|tool| url == format!("{site}/#{tool}"))
+    {
+        return true;
+    }
+    let prefix = format!("{site}/#connect-device/");
+    url.strip_prefix(&prefix)
+        .map(|id| id.strip_suffix("/online").unwrap_or(id))
+        .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 pub fn client() -> Result<Client> {
     Client::builder()
         .https_only(site() == WEBSITE)

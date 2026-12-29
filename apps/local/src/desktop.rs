@@ -16,18 +16,7 @@ use tauri::{
 };
 
 fn approval(url: &Url) -> bool {
-    let site = cloud::site();
-    if ["model-reviews", "information", "file-reverse-rag"]
-        .iter()
-        .any(|tool| url.as_str() == format!("{site}/#{tool}"))
-    {
-        return true;
-    }
-    let prefix = format!("{site}/#connect-device/");
-    url.as_str()
-        .strip_prefix(&prefix)
-        .map(|id| id.strip_suffix("/online").unwrap_or(id))
-        .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+    cloud::allows_external(url.as_str())
 }
 
 pub fn create(host: &str, key: &str, data: &Path) -> Result<tauri::App, ()> {

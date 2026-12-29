@@ -33,6 +33,10 @@ async fn start(State(app): State<App>, Extension(a): Extension<Active>) -> Reply
     allow_login(&a).await?;
     let platform = if cfg!(windows) {
         "Windows"
+    } else if cfg!(target_os = "android") {
+        "Android"
+    } else if cfg!(target_os = "ios") {
+        "iOS"
     } else if cfg!(target_os = "macos") {
         "macOS"
     } else {

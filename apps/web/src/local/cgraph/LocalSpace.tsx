@@ -52,7 +52,7 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
   return <section className="canvas-library lc-projects cg-local-space" aria-labelledby="local-space-title">
     <div className="canvas-library-head">
       <div><span>LOCAL FILES</span><h2 id="local-space-title">{t("本地空间")}</h2>
-        <p>{t("文件保存在这台电脑上。打开文件后，可复制或同步到其他空间。")}</p></div>
+        <p>{t("文件保存在这台设备上。打开文件后，可复制或同步到其他空间。")}</p></div>
       <div className="library-header-controls">
         {!!missing?.length&&<button className="secondary-button inline" disabled={building} onClick={()=>void updatePreviews()}
           title={t("读取最近打开的图文档，在本机补齐节点标题，不修改文件。")}><RefreshCw size={16}/>{building?t("正在更新缩略图…"):t("补齐缩略图")}</button>}

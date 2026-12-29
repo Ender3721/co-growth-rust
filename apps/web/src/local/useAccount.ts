@@ -122,7 +122,7 @@ export function useAccount(){
       const value=await post<Report|Identity>("/session/sync"+(direction==="both"?"":"?direction="+direction));
       if("device" in value){
         apply(value);show("welcome");
-        tell("设备授权已到期或被撤销。账号内容仍保存在这台电脑上，重新登录可继续。");
+        tell(t("设备授权已到期或被撤销。账号内容仍保存在这台设备上，重新登录可继续。"));
         return false;
       }
       if(manual.current||revision!==modeRevision.current)return false;

@@ -51,47 +51,47 @@ export function QuickStart({repo,views,detail,enabled,connected,page,createCanva
   },[expanded.cards,showStars,repo,views]);
   return <section className="dashboard-quick" aria-labelledby="dashboard-quick-title">
     <div className="lc-quick-heading">
-      <h2 id="dashboard-quick-title">快速开始</h2>
+      <h2 id="dashboard-quick-title">{t("快速开始")}</h2>
       <div>
         {enabled("file.cgraph")&&<button onClick={files.open} title={t("打开或置入 .cgraph 和 .cgraphx")}><FolderOpen size={16}/>{t("打开图文档")}</button>}
-        <button onClick={build} disabled={busy}><Blocks size={16}/>构建空间</button>
+        <button onClick={build} disabled={busy}><Blocks size={16}/>{t("构建空间")}</button>
       </div>
     </div>
     <div className="dashboard-quick-columns">
-      <QuickColumn label="新的探索与构建" icon={<Compass/>} open={!!expanded.start} reveal={reveal("start")}>
-        <button className="text-button dashboard-all" onClick={()=>page("library","canvas")}>我的画布</button>
+      <QuickColumn label={t("新的探索与构建")} icon={<Compass/>} open={!!expanded.start} reveal={reveal("start")}>
+        <button className="text-button dashboard-all" onClick={()=>page("library","canvas")}>{t("我的画布")}</button>
         <div className="dashboard-start-icons">
-          {edit&&<button onClick={createCanvas}><StartPreview mode="question"/><strong>新建画布</strong></button>}
-          {current&&edit&&enabled("guide.tasks")&&<button onClick={()=>open(current,"guide")}><StartPreview mode="guide"/><strong>引领规划</strong></button>}
-          {current&&edit&&enabled("canvas.engineering")&&<button onClick={()=>open(current,"engineering")}><StartPreview mode="engineering"/><strong>工程模式</strong></button>}
-          {current&&edit&&<button onClick={()=>open(current,"card")}><StartPreview mode="note"/><strong>随心小记</strong></button>}
-          {canRead&&<button onClick={()=>page("library","graph")}><StartPreview mode="gem"/><strong>查看联图</strong></button>}
-          {canRead&&<button onClick={()=>page("library","card")}><StartPreview mode="review"/><strong>回顾卡片</strong></button>}
+          {edit&&<button onClick={createCanvas}><StartPreview mode="question"/><strong>{t("新建画布")}</strong></button>}
+          {current&&edit&&enabled("guide.tasks")&&<button onClick={()=>open(current,"guide")}><StartPreview mode="guide"/><strong>{t("引领规划")}</strong></button>}
+          {current&&edit&&enabled("canvas.engineering")&&<button onClick={()=>open(current,"engineering")}><StartPreview mode="engineering"/><strong>{t("工程模式")}</strong></button>}
+          {current&&edit&&<button onClick={()=>open(current,"card")}><StartPreview mode="note"/><strong>{t("随心小记")}</strong></button>}
+          {canRead&&<button onClick={()=>page("library","graph")}><StartPreview mode="gem"/><strong>{t("查看联图")}</strong></button>}
+          {canRead&&<button onClick={()=>page("library","card")}><StartPreview mode="review"/><strong>{t("回顾卡片")}</strong></button>}
         </div>
       </QuickColumn>
-      <QuickColumn label="最近编辑的画布" icon={<Network/>} open={!!expanded.canvases} reveal={reveal("canvases")}>
-        <button className="text-button dashboard-all" onClick={()=>page("library","canvas")}>查看全部画布</button>
+      <QuickColumn label={t("最近编辑的画布")} icon={<Network/>} open={!!expanded.canvases} reveal={reveal("canvases")}>
+        <button className="text-button dashboard-all" onClick={()=>page("library","canvas")}>{t("查看全部画布")}</button>
         <div className="dashboard-recent-list">{[...views].sort((a,b)=>b.updated-a.updated).slice(0,6).map(item=>{
           const thumb=preview(item,detail);
           return <article className="canvas-project-card" key={item.id}>
             <button className="canvas-project-open" aria-label={item.title} title={item.title}
               onClick={()=>edit?open(item.id):canRead?page("library","canvas",item.object):page("settings")}>
               {thumb?<CanvasProjectPreview canvas={thumb}/>:<div className="canvas-project-preview">
-                <div className="canvas-preview-empty"><Network size={23}/><span>{item.count} 张卡片</span></div>
+                <div className="canvas-preview-empty"><Network size={23}/><span>{item.count} {t("张卡片")}</span></div>
               </div>}
               <div className="canvas-project-copy"><h3>{item.title}</h3></div>
             </button>
           </article>;
         })}</div>
-        {!views.length&&<small>还没有画布</small>}
+        {!views.length&&<small>{t("还没有画布")}</small>}
       </QuickColumn>
-      <QuickColumn label="最近收藏的卡片" icon={<Library/>} open={!!expanded.cards} reveal={reveal("cards")}>
-        {canRead&&<button className="text-button dashboard-all" onClick={()=>page("library","card")}>查看全部卡片</button>}
-        {!showStars?<small>收藏入口已暂停</small>:error?<small>读取收藏失败</small>:!stars?<small>加载中…</small>:
+      <QuickColumn label={t("最近收藏的卡片")} icon={<Library/>} open={!!expanded.cards} reveal={reveal("cards")}>
+        {canRead&&<button className="text-button dashboard-all" onClick={()=>page("library","card")}>{t("查看全部卡片")}</button>}
+        {!showStars?<small>{t("收藏入口已暂停")}</small>:error?<small>{t("读取收藏失败")}</small>:!stars?<small>{t("加载中…")}</small>:
           stars.length?<div className="dashboard-recent-list cards">{stars.map(item=>
             <article className="knowledge-card" key={item.id}><div className="knowledge-card-head"><h3>
               <button title={item.title} onClick={()=>page("library","card",item.id)}>{item.title}</button>
-            </h3></div></article>)}</div>:<small>还没有收藏卡片</small>}
+            </h3></div></article>)}</div>:<small>{t("还没有收藏卡片")}</small>}
       </QuickColumn>
     </div>
   </section>;

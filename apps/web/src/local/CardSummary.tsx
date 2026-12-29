@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {Braces,FileText,Image as Picture,LockKeyhole} from "lucide-react";
-import {t} from "../i18n";
+import {intlLocale,t} from "../i18n";
 import type {ProjectSummary} from "@co-growth/contracts/graph";
 import {safeImageUrl} from "../inlineImages";
 import type {Repository} from "./repository";
@@ -28,7 +28,7 @@ function Cover({item,name,repo}:{item:ProjectSummary;name:string;repo:Repository
   },[item.id,item.version,repo,embedded]);
   return <div className="lc-card-cover" ref={target}>
     {src?<img alt={name} src={src} loading="lazy" decoding="async" onError={()=>show("")}/>:
-      <><Picture size={26}/><span>{embedded?"图片附件":"图片未保存到本机"}</span></>}
+      <><Picture size={26}/><span>{embedded?t("图片附件"):t("图片未保存到本机")}</span></>}
   </div>;
 }
 
@@ -50,22 +50,22 @@ export function CardSummary({item,repo}:{item:ProjectSummary;repo:Repository}){
   const name=snippet(item.image?.name||image).body;
   const photo=!!image||!!item.image;
   const Icon=item.privacyLocked?LockKeyhole:photo?Picture:code?Braces:FileText;
-  const label=item.privacyLocked?t("隐私已锁"):photo?"图片":code?(language||"代码"):"卡片";
+  const label=item.privacyLocked?t("隐私已锁"):photo?t("图片"):code?(language||t("代码")):t("卡片");
   const title=item.title,first=body.split("\n")[0];
   const text=!code&&title===first.replace(/^[-*] /,"")?body.slice(first.length).trim():body;
   return <div className="lc-card-summary">
     <div className="lc-card-meta">
       <span><Icon size={15}/>{label}</span>
       {item.updated>0&&<time dateTime={new Date(item.updated).toISOString()} title={new Date(item.updated).toLocaleString()}>
-        {new Date(item.updated).toLocaleDateString("zh-CN")}
+        {new Date(item.updated).toLocaleDateString(intlLocale())}
       </time>}
     </div>
     <h3 title={title}>{title}</h3>
     <div className={"lc-card-body"+(photo&&text?" with-image":"")}>
       {!item.privacyLocked&&photo&&<Cover item={item} name={name||title} repo={repo}/>}
       {item.privacyLocked?<p className="lc-card-blank">{t("打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
-        <p className="lc-card-blank">暂无正文</p>}
+        <p className="lc-card-blank">{t("暂无正文")}</p>}
     </div>
-    <div className="lc-card-locations">{item.locations?item.locations+" 个使用位置":"尚未放置"}</div>
+    <div className="lc-card-locations">{item.locations?t("{0} 个使用位置",item.locations):t("尚未放置")}</div>
   </div>;
 }

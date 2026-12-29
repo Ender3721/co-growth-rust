@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Co-Growth Local</string>
+    <string name="starting">Opening this device’s library…</string>
+    <string name="unavailable">Could not open this device’s library. Check storage and update Android System WebView, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="no_browser">No browser is available to open this page.</string>
+    <string name="no_files">No file picker is available.</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:colorAccent">#236052</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+    </style>
+</resources>

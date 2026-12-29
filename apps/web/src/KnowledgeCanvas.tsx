@@ -2340,7 +2340,20 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     const position = flow.screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
     if (question) { setStandaloneQuestionPosition(position); return; }
     flushPendingEditors(); commitPendingHistory(); chooseTool(null);
-    const id = addNode("source", position); if (id) canvasSelection.replace([id]);
+    // A phone cannot fit a card starting halfway across the screen. Keep
+    // the document's normal card dimensions and fit the viewport instead.
+    const compact = box.width <= 640;
+    const id = addNode("source", compact
+      ? {x: position.x - DEFAULT_CANVAS_NODE_WIDTH / 2, y: position.y - 120}
+      : position);
+    if (!id) return;
+    canvasSelection.replace([id]);
+    if (compact) {
+      void flow.setCenter(position.x, position.y, {
+        zoom: Math.min(1, (box.width - 32) / DEFAULT_CANVAS_NODE_WIDTH, (box.height - 24) / 280),
+        duration: 0
+      });
+    }
   };
   const access = useLatestCanvasCallback(():CanvasAccess => ({
     canvasId:detail.canvas.id,

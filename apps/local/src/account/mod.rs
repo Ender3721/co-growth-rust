@@ -71,7 +71,13 @@ impl Active {
             )? == 0
             {
                 let tx = db.unchecked_transaction()?;
-                store.new_canvas("第一幅画布")?;
+                // New native libraries use a language-neutral starter title.
+                // Once stored, all canvas titles remain user content.
+                store.new_canvas(if cfg!(feature = "native") {
+                    "Co-Growth"
+                } else {
+                    "第一幅画布"
+                })?;
                 tx.commit()?;
             }
             db
@@ -155,7 +161,7 @@ impl Accounts {
             key,
         ))
     }
-    #[cfg(all(windows, feature = "embedded"))]
+    #[cfg(any(all(windows, feature = "embedded"), feature = "native"))]
     pub fn launch_key(&self) -> Option<String> {
         self.active.read().ok().map(|profile| profile.key.clone())
     }
