@@ -59,10 +59,10 @@ export function CanvasViewTools({ canvasOnly, nodes, reading, onReadingChange, c
     "canvas.compact": onCompact && nodes.length ? onCompact : undefined,
     "canvas.help": () => setPanel(help ? null : "help"),
   });
-  return <aside ref={toolsRef} className="canvas-view-tools nodrag nopan nowheel" aria-label="画布查看工具">
+  return <aside ref={toolsRef} className="canvas-view-tools nodrag nopan nowheel" aria-label={t("画布查看工具")}>
     <div className="canvas-view-buttons">
-      <button aria-label="简洁模式" title={shortcutTitle("简洁模式", "canvas.reading", shortcuts) + "：只显示标题和正文；双击正文编辑，单击选中后可拖动，点击卡片外锁回"} aria-pressed={reading} onClick={()=>onReadingChange(!reading)}><BookOpen size={16}/><span>简洁</span></button>
-      {onCompact && <button aria-label="紧凑布局" title={shortcutTitle(compacted ? "还原紧凑前的布局，保留内容修改和新增卡片" : "按父子关系紧凑排列，再次点击可还原布局", "canvas.compact", shortcuts)} aria-pressed={Boolean(compacted)} onClick={onCompact} disabled={!nodes.length}><LayoutGrid size={16}/><span>紧凑</span></button>}
+      <button aria-label={t("简洁模式")} title={shortcutTitle(t("简洁模式"), "canvas.reading", shortcuts) + t("：只显示标题和正文；双击正文编辑，单击选中后可拖动，点击卡片外锁回")} aria-pressed={reading} onClick={()=>onReadingChange(!reading)}><BookOpen size={16}/><span>{t("简洁")}</span></button>
+      {onCompact && <button aria-label={t("紧凑布局")} title={shortcutTitle(t(compacted ? "还原紧凑前的布局，保留内容修改和新增卡片" : "按父子关系紧凑排列，再次点击可还原布局"), "canvas.compact", shortcuts)} aria-pressed={Boolean(compacted)} onClick={onCompact} disabled={!nodes.length}><LayoutGrid size={16}/><span>{t("紧凑")}</span></button>}
       <button aria-label={t("覆字")} aria-expanded={panel === "overview"} aria-pressed={full} title={full ? t("关闭覆字") : t("设置自动覆字")} onClick={()=>{
         if (full) { setPanel("overview"); if (!overview.saving && overview.ready) void changeOverview({enabled:false}); }
         else setPanel(panel === "overview" ? null : "overview");
@@ -92,8 +92,8 @@ export function CanvasToolbarSearch({nodes, onLocate, open, setOpen, shortcut}: 
   const index = useMemo(() => open ? canvasSearchIndex(nodes) : [], [nodes, open]);
   const results = searchCanvasIndex(index, query);
   return <div className="canvas-toolbar-search">
-    <button type="button" aria-label="搜索画布" title={shortcut} aria-expanded={open} onClick={()=>setOpen(!open)}><Search size={16}/><span>{t("搜索画布")}</span></button>
-    {open && <><input autoFocus type="search" aria-label="画布搜索内容" value={query} placeholder={t("文字、附件名称或图片已识别文字")} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{event.stopPropagation();if(event.key==="Escape")setOpen(false);}}/>
+    <button type="button" aria-label={t("在画布中查找")} title={shortcut} aria-expanded={open} onClick={()=>setOpen(!open)}><Search size={16}/><span>{t("搜索画布")}</span></button>
+    {open && <><input autoFocus type="search" aria-label={t("画布搜索内容")} value={query} placeholder={t("文字、附件名称或图片已识别文字")} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{event.stopPropagation();if(event.key==="Escape")setOpen(false);}}/>
     {results.length > 0 && <div className="canvas-search-panel">
       <div className="canvas-search-results">{results.map(({node,preview})=><button key={node.id} onClick={()=>{
         setOpen(false);

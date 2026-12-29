@@ -27,11 +27,12 @@ const arrangements = [
   { action: "vertical", label: "垂直等间距", Icon: AlignVerticalSpaceAround }
 ] as const;
 
-export function CanvasLayerToolbar({ ids, disabled, onAction, arrangementCount, onArrange, onCreateEnvelope, linkExistingEnvelope, objectStyleControls }: {
+export function CanvasLayerToolbar({ ids, disabled, onAction, arrangementCount, onArrange, onCreateEnvelope, linkExistingEnvelope, objectStyleControls, cardActions }: {
   ids: string[]; disabled: boolean; onAction: (action: LayerAction) => void;
   arrangementCount: number; onArrange: (action: ArrangementAction) => void; objectStyleControls?: ReactNode;
   onCreateEnvelope?: (shape: CardEnvelopeShape) => void;
   linkExistingEnvelope?: boolean;
+  cardActions?: {read:()=>void;edit:()=>void};
 }) {
   const envelopeLabel = t(linkExistingEnvelope ? "关联所选卡片" : "创建包络");
   const nodes = useStore(state => state.nodes);
@@ -111,11 +112,15 @@ export function CanvasLayerToolbar({ ids, disabled, onAction, arrangementCount, 
     if (placed) { element.style.left = `${placed.left - bounds.left}px`; element.style.top = `${placed.top - bounds.top}px`; }
   }, [left, right, top, bottom, width, height, visible, panel, arrangementCount, obstacleRevision, nodes, selectionKey]);
   if (!visible) return null;
-  return <div ref={ref} className="canvas-layer-toolbar nodrag nopan nowheel" role="toolbar" aria-label={t("图层顺序")}
+  return <div ref={ref} className="canvas-layer-toolbar nodrag nopan nowheel" role="toolbar" aria-label={cardActions?t("卡片操作"):t("图层顺序")}
     style={{ visibility: "hidden" }}
     onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
     onKeyDown={event => { if (event.key === "Escape" && panel) { event.preventDefault(); event.stopPropagation(); ref.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus(); setPanel(null); } }}>
     <div className="canvas-layer-main-row">
+    {cardActions&&<>
+      <button className="canvas-card-action" aria-label={t("查看卡片")} onClick={cardActions.read}>{t("查看")}</button>
+      <button className="canvas-card-action" aria-label={t("编辑正文")} disabled={disabled} onClick={cardActions.edit}>{t("编辑")}</button>
+    </>}
     {actions.map(({ action, label, Icon }) => <button key={action} type="button" title={t(label)} aria-label={t(label)} disabled={disabled}
       onClick={() => onAction(action)}><Icon size={16}/></button>)}
     {arrangementCount > 1 && <button type="button" title={t("对齐与等间距")} aria-label={t("对齐与等间距")} aria-expanded={panel === "arrange"} disabled={disabled}

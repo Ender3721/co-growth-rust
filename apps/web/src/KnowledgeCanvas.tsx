@@ -301,7 +301,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const shortcuts = useShortcutBindings();
   const additiveSelectionHeld = useKeyPress(["Control", "Meta"]);
   const initiallyHasNodes = useMemo(() => detail.nodes.length > 0, [detail.canvas.id]);
-  const narrowGuest = Boolean((guest || host?.compact) && window.matchMedia("(max-width:640px)").matches);
+  // A fresh options object on every edit would overwrite a queued fit for a single card.
+  const initialFit = useMemo(() => ({padding:.34,maxZoom:1.15}),[]);
+  const touchBar = host?.file?.touchBar;
+  const narrowGuest = Boolean(touchBar || (guest || host?.compact) && window.matchMedia("(max-width:640px)").matches);
   const viewportMemory = useCanvasViewportMemory(narrowGuest ? detail.canvas.id + "-narrow" : detail.canvas.id, CANVAS_MIN_ZOOM, 1.8);
   const [canvasTitle, setCanvasTitle] = useState(detail.canvas.title);
   const enabled = (key:string) => host?.enabled(key) ?? true;
@@ -331,7 +334,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const engineeringFileTarget = useRef<{ id: string; canvasId: string; token: string; epoch: number } | null>(null);
   const [interactionMode, setInteractionMode] = useState<"select" | "pan" | "draw">("select");
   const [instantExplainEnabled, setInstantExplainEnabled] = useState(false);
-  const [toolbarCollapsed, setToolbarCollapsed] = useState(narrowGuest);
+  const [foldToolbar, setToolbarCollapsed] = useState(narrowGuest && !touchBar);
+  const toolbarCollapsed = !touchBar && foldToolbar;
   const [searchCanvasId, setSearchCanvasId] = useState<string | null>(null);
   const searching = searchCanvasId === detail.canvas.id;
   const setSearching = useCallback((open: boolean) => setSearchCanvasId(open ? detail.canvas.id : null), [detail.canvas.id]);
@@ -2747,7 +2751,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   return (
     <CanvasExtensions.Provider value={extensions}><CanvasEditorToolbarSession key={styleScope}><TeamGemProvider teamId={gemTeamId} canvasId={detail.canvas.id} nodeIds={canvasNodes.map(node => node.id)} revision={detail.canvas.version}><ReactFlowProvider key={styleScope}>
       {titleTarget && createPortal(<CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>, titleTarget)}
-      <div ref={canvasToolbarRef} className={`canvas-editor-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`}>
+      <div ref={canvasToolbarRef} className={`canvas-editor-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`} data-searching={searching || undefined}>
         <button
           className="canvas-toolbar-collapse"
           type="button"
@@ -2919,13 +2923,24 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         deleteKeyCode={null}
         defaultViewport={host?.file?.viewport ?? viewportMemory.initial}
         fitView={initiallyHasNodes && !host?.file?.viewport && !viewportMemory.initial}
-        fitViewOptions={fileCanvas || detail.nodes.some(node => basicFrame(node, false)) ? {padding: .34, maxZoom: 1.15} : undefined}
+        fitViewOptions={fileCanvas || detail.nodes.some(node => basicFrame(node, false)) ? initialFit : undefined}
         minZoom={CANVAS_MIN_ZOOM}
         maxZoom={1.8}
       >
         {canEdit && interactionMode === "select" && !editingTextSession && !editingObjectId && <CanvasObjectTransform key={styleScope+":"+editingGroup} nodes={selectedStyleNodes} onCommit={commitObjectTransform}/> }
         {canEdit && interactionMode === "select" && !editingBodyNodeId && !editingObjectId && !canvasContextMenu && selectedNodeIds.length > 0 && !selectedNodeIds.some(id => foldedByRepresentative.has(id)) && <CanvasLayerToolbar ids={selectedNodeIds}
           disabled={selectedNodeIds.some(id => { const node = canvasNodesById.get(id); return !node || Boolean(node.generation || pendingExplanationIds.has(id) || objectOf(node) && node.locked); })}
+          cardActions={touchBar && selectedNodeIds.length===1 && !objectOf(canvasNodesById.get(selectedNodeIds[0])) ? {
+            read:()=>inspectNode(selectedNodeIds[0]),
+            edit:()=>{
+              const id=selectedNodeIds[0];
+              const flow=flowInstanceRef.current;
+              if(flow)void flow.fitBounds(flow.getNodesBounds([id]),{padding:.12});
+              // WKWebView needs focus inside the user gesture to present the keyboard.
+              flushSync(()=>editNodeBody(id));
+              canvasSurfaceRef.current?.querySelector<HTMLElement>(".selected .node-content-editor")?.focus({preventScroll:true});
+            }
+          }:undefined}
           onCreateEnvelope={envelopeCards.length >= 2 ? encloseCards : undefined}
           linkExistingEnvelope={Boolean(oldEnvelope)}
           onAction={changeLayers} arrangementCount={arrangementCount(canvasNodes, selectedNodeIds)} onArrange={arrangeObjects}
@@ -2958,7 +2973,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         {canEdit && <div className="canvas-interaction-mode nodrag nopan" role="group" aria-label={t("画布鼠标模式")}>
           <button className={interactionMode === "pan" ? "active" : ""} aria-pressed={interactionMode === "pan"} title={t("在画布或卡片上按住拖动，或用触控板双指滑动")} onClick={() => chooseMode("pan")}><Hand size={14} />{t("拖动画布")}</button>
           <button className={interactionMode === "select" ? "active" : ""} aria-pressed={interactionMode === "select"} title={shortcutTitle(t("左键框选卡片；按住 Ctrl 可追加框选或点选"), "canvas.select", shortcuts)} onClick={() => chooseMode("select")}><MousePointer2 size={14} />{t("框选卡片")}</button>
-          {drawingEnabled && <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title="使用画笔、图形或文本工具" onClick={() => chooseMode("draw")}><Pencil size={14} />自由绘写</button>}
+          {drawingEnabled && <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title={t("使用画笔、图形或文本工具")} onClick={() => chooseMode("draw")}><Pencil size={14} />{t("自由绘写")}</button>}
         </div>}
         {canEdit && host?.explanation!=="hidden" && <button
           className={`canvas-instant-explain-toggle nodrag nopan${instantExplainEnabled ? " active" : ""}`}
@@ -2985,12 +3000,12 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         onFolder={chooseEngineeringFolder} onLocate={locateNode} onClose={() => setEngineeringOpen(false)}
         onFiles={() => { flushPendingEditors(); pendingAttachmentRef.current = null; pendingMultimodalPositionRef.current = undefined; multimodalInputRef.current?.click(); }}/>} 
         <div className={`canvas-bottom-controls${minimapVisible ? "" : " minimap-hidden"}`}>
-        <div className="canvas-mode-switch nodrag nopan" role="group" aria-label="画布模式">
+        <div className="canvas-mode-switch nodrag nopan" role="group" aria-label={t("画布模式")}>
           {host?.modes?.(access(),()=>{flushPendingEditors();setEngineeringOpen(false);})}
           {enabled("canvas.fast") && <button type="button" aria-pressed={fastMode.enabled} disabled={!canUseAi || Boolean(sharePermission) || Boolean(guest)} title={t("极速模式：不联网、不索引，快速简答；再次点击恢复常规")} onClick={() => { setLearningGuideOpen(false); setEngineeringOpen(false); fastMode.setEnabled(!fastMode.enabled); }}>{t("极速")}</button>}
           {enabled("guide.ai") && <button type="button" aria-pressed={learningGuideOpen} disabled={!canUseAi || Boolean(sharePermission)}
             onClick={() => { if (guest) { guest.requireAccount(); return; } flushPendingEditors(); fastMode.setEnabled(false); setEngineeringOpen(false); setLearningGuideOpen(!learningGuideOpen); }}>引领</button>}
-          {enabled("canvas.engineering") && <button type="button" aria-pressed={engineeringOpen} onClick={() => { flushPendingEditors(); fastMode.setEnabled(false); setLearningGuideOpen(false); setEngineeringOpen(!engineeringOpen); }}>工程</button>}
+          {enabled("canvas.engineering") && <button type="button" aria-pressed={engineeringOpen} onClick={() => { flushPendingEditors(); fastMode.setEnabled(false); setLearningGuideOpen(false); setEngineeringOpen(!engineeringOpen); }}>{t("工程")}</button>}
         </div>
         {minimapVisible && <div className="canvas-minimap-area">
           <MiniMap nodeColor={(node) => nodeColors[(node.data as CanvasFlowData).node.type] || "#65736e"} style={{ width: 300, height: 150 }} pannable zoomable />
@@ -3006,6 +3021,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         {fileDrop.overlay}
       </CanvasSurface>
       </CanvasOverviewScene>
+      {touchBar?.({mode:interactionMode,choose:chooseMode,searching,search:setSearching,create:()=>access().create()})}
 
       {!inspectingNodeId && <CanvasMenu state={canvasMenu} view={menuView} actions={menuActions} />}
       {canEdit && editingObjectId && canvasNodes.some(node=>node.id===editingObjectId&&objectOf(node)&&objectOf(node)?.kind!=="text"&&!node.locked) && <CanvasObjectProperties key={editingObjectId} node={canvasNodes.find(node=>node.id===editingObjectId)!} onApply={patch=>updateNode(editingObjectId,patch)} onClose={()=>setEditingObjectId(null)}/>}
@@ -3588,7 +3604,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
         {node.collapsed && generating && canUseAi && <button type="button" className="nodrag" onClick={() => onStop(node.id)}>{t("停止生成")}</button>}
         <div className="node-header-actions">
           {fitted && !node.collapsed && !readOnly && <button className="nodrag node-icon-button basic-card-media" data-attached={node.media?.some(m => !m.canvasPresentation) || undefined} title={t("管理附件")} aria-label={t("管理附件")} onClick={() => performCardAction("media")}><Paperclip size={13}/></button>}
-          <button className="nodrag node-icon-button card-inspect" title="全屏查看" aria-label="全屏查看" onMouseDown={event=>event.preventDefault()} onClick={()=>{commitEditorDrafts();onInspect(node.id);}}><Expand size={13}/></button>
+          <button className="nodrag node-icon-button card-inspect" title={t("全屏查看")} aria-label={t("全屏查看")} onMouseDown={event=>event.preventDefault()} onClick={()=>{commitEditorDrafts();onInspect(node.id);}}><Expand size={13}/></button>
           <button className="nodrag node-icon-button card-zoom" title={node.maximized ? t("还原卡片大小") : t("放大卡片：固定为默认卡片宽度的 2.7 倍，高度最多 8192px")} aria-label={node.maximized ? t("还原卡片大小") : t("放大卡片")} disabled={generating} onClick={toggleMaximized}>
             {node.maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
           </button>

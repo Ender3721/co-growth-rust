@@ -1,4 +1,6 @@
 import {keepEditorVisible} from "../keyboard";
+import {compactDocument,TouchBar,useDocumentTools} from "./TouchTools";
+import {Ellipsis} from "lucide-react";
 import {downloadFile,nativePlatform} from "../../nativeFiles";
 import {CanvasModes} from "../CanvasModes";
 import type {FlowPlan} from "@co-growth/contracts/graph";
@@ -96,7 +98,7 @@ export function FileHost({children}:{children:ReactNode}){
       if(exiting.current||(editor.current?!editor.current.pause():leave.current&&!await leave.current())){
         await closeFile(ref);return;
       }
-      tell(nativePlatform&&(mode==="pick"||mode==="pending")?copyNotice:"");
+      tell(nativePlatform&&(mode==="pick"||mode==="pending")&&!compactDocument()?copyNotice:"");
       try{next.entry=await visit(next.ref,next.doc);}
       catch(e){tell(t("文件已打开，本地空间记录未更新。{0}",t(failure(e))));}
       setFiles(current=>[...current,next]);activate(next);
@@ -259,6 +261,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
   opened:Opened;close:()=>void;files:Opened[];focus:(file:Opened)=>void;editor:Current
 }){
   const {doc}=opened;
+  const tools=useDocumentTools();
   const [requested,locate]=useState(opened.requestedNode);
   const language=useUiLanguage(),choice=useUiLanguagePreference();
   const [exporting,setExporting]=useState(false);
@@ -427,6 +430,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
     return ()=>{live=false;};
   },[account.device?.id]);
   const host:CanvasHost={file:{status,onDraft:viewing?onDraft:undefined,inspectRelation:viewing?showRelation:undefined,
+    touchBar:tools.compact?actions=><TouchBar tools={tools} actions={actions}/>:undefined,
     viewport:opened.viewport,relationKind:id=>doc.graph.edges.get(id)?.kind,exportOpen:setExporting},
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={modules.includes("ai.local")} guide={modules.includes("guide.tasks")}/>,
     enabled:key=>["canvas.workspace","canvas.interaction"].includes(key)||
@@ -518,6 +522,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
         if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
         return;
       }
+      if(tools.dismiss())return;
       void beforeExit().then(ok=>{if(ok)close();});
     };
     // On native hosts only the app-private copy can be written. A system
@@ -547,15 +552,28 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
     };
     window.addEventListener("keydown",key,true);return ()=>window.removeEventListener("keydown",key,true);
   });
+  const storage=nativePlatform?t("本地副本"):t("本地空间");
+  const fileState=saving?t("正在保存"):modified?t("未保存"):linked?linked.modified?t("空间有更新"):linked.current?t("已同步"):t("待同步"):undefined;
+  const statusText=tools.compact?(fileState||storage):[storage,fileState||(!nativePlatform?t("本地"):undefined)].filter(Boolean).join(" · ");
   return <WorkbenchFrame collapsed wide={false} width={260} layout={defaultLayout}>
-    <section className="canvas-fullscreen lc-shell cg-file-editor" data-flow-view={viewing?"live":"study"}>
+    <section ref={tools.root} className="canvas-fullscreen lc-shell cg-file-editor" data-flow-view={viewing?"live":"study"}
+      data-touch-file={tools.compact||undefined} data-file-panel={tools.panel}>
       <header className="canvas-fullscreen-head lc-header">
         <div className="lc-left"><button aria-label={t("关闭图文档")} title={files.length===1?t("关闭并返回本地空间"):t("关闭图文档")} onClick={async()=>{if(await beforeExit())close();}}>{files.length===1?<><ArrowLeft size={17}/><span>{t("返回工作台")}</span></>:<X size={17}/>}</button>
-          <button aria-label={t("打开图文档")} title={t("打开其他图文档")} onClick={open}><FolderOpen size={17}/></button>
-          <div className="cg-file-name"><strong title={name}>{name}</strong><small><HardDrive size={12}/>{t("本地空间")} · {saving?t("正在保存"):modified?t("未保存"):linked?linked.modified?t("空间有更新"):linked.current?t("已同步"):t("待同步"):t("本地")}</small></div>
+          {!tools.compact&&<button aria-label={t("打开图文档")} title={t("打开其他图文档")} onClick={open}><FolderOpen size={17}/></button>}
+          <div className="cg-file-name"><strong title={name}>{name}</strong><small role="status"><HardDrive size={12}/>{statusText}</small></div>
         </div>
         <div className="canvas-title-slot" ref={target}/>
         <div className="lc-right">
+          {tools.compact&&<button className="cg-file-more" aria-label={t("文件操作")} aria-expanded={tools.panel==="file"}
+            onClick={e=>tools.toggle("file",e)}><Ellipsis size={19}/></button>}
+          <div className="cg-file-actions" onClick={e=>{
+            if(tools.compact&&e.currentTarget.contains(e.target as Node)&&(e.target as Element).closest("button"))tools.show(undefined);
+          }}>
+          {tools.compact&&<div className="cg-action-title"><strong>{name}</strong>
+            {nativePlatform&&<small>{t("已打开本地副本。编辑不会改动原文件，可使用「导出副本」保存到其他位置。")}</small>}
+          </div>}
+          {tools.compact&&<button onClick={open}><FolderOpen size={16}/>{t("打开图文档")}</button>}
           {extended&&<div className="cg-run-tools">
             <div className="cg-view-switch" role="group" aria-label={t("图文档视图")}>
               <button aria-pressed={!viewing} title={t("梳理时可单击或拖动剪线")} onClick={()=>switchMode("study")}><BookOpen size={15}/>{t("梳理")}</button>
@@ -573,6 +591,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
               await exportFile(opened.ref);
             }catch(e){tell(errorText(e));}
           }}><Download size={16}/><span>{t("导出副本")}</span></button>}
+          </div>
           <button disabled={saving} className="cg-primary" title={t("保存文件 (Ctrl+S)")} onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}{t("保存")}</button>
         </div>
       </header>
@@ -593,7 +612,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
         <FlowCanvas view={view} run={runStructure} seen={runner.seen} relation={relation} selectRelation={showRelation} live={runner.live} blocked={!!(flow||assets||confirming||transfer||preferences||exporting)}
           saving={saving} close={runner.stop} inspect={openFlow} settings={()=>openFlow()}
           choose={(id,op)=>quickRun({id,op})} toggle={()=>quickRun()} locate={ids=>access.current?.frame?.(ids)}>
-          <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={title} onSave={save}
+          <KnowledgeCanvas detail={doc.detail} host={host} titleTarget={tools.compact?null:title} onSave={save}
             requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)}/>
         </FlowCanvas>
         {notice&&<div className="cg-file-error" role="alert">{notice}<button onClick={()=>tell("")} aria-label={t("关闭提示")}><X/></button></div>}

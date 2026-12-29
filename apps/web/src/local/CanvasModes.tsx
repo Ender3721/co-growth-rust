@@ -1,3 +1,4 @@
+import {t} from "../i18n";
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {X} from "lucide-react";
@@ -51,8 +52,8 @@ export function CanvasModes({canvas,beforeOpen,quick,guide,tasks}:Props){
     }catch(e){tell(failure(e));}
   }
   return <>
-    {quick&&<button type="button" aria-pressed={mode==="quick"} title="使用本机模型快速简答" onClick={()=>start("quick")}>极速</button>}
-    {guide&&<button type="button" aria-pressed={mode==="guide"} title="将学习目标拆成步骤" onClick={()=>start("guide")}>引领</button>}
+    {quick&&<button type="button" aria-pressed={mode==="quick"} title={t("使用本机模型快速简答")} onClick={()=>start("quick")}>{t("极速")}</button>}
+    {guide&&<button type="button" aria-pressed={mode==="guide"} title={t("将学习目标拆成步骤")} onClick={()=>start("guide")}>{t("引领")}</button>}
     {mode&&createPortal(<dialog className="lc-panel lc-assist" aria-label={prompts[mode]} ref={dialog}
         onCancel={e=>{e.preventDefault();close();}} onKeyDown={e=>e.stopPropagation()}>
       <header><h2>{prompts[mode]}</h2><button aria-label="关闭" onClick={close}><X size={17}/></button></header>

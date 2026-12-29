@@ -30,6 +30,14 @@ export type CanvasHost = {
     relationKind?:(id:string)=>string|undefined;exportOpen?:(open:boolean)=>void;
     viewport?:ReturnType<CanvasAccess["viewport"]>;status:(dirty:boolean,saving:boolean)=>void;
     onDraft?:(draft:CanvasDraft)=>void;
+    /** A compact host can place these same actions outside the canvas surface. */
+    touchBar?:(actions:{
+      mode:"select"|"pan"|"draw";
+      choose:(mode:"select"|"pan")=>void;
+      searching:boolean;
+      search:(open:boolean)=>void;
+      create:()=>void;
+    })=>import("react").ReactNode;
     /** Replace destructive edge gestures with read-only relation inspection. */
     inspectRelation?:(id:string)=>void;
   };

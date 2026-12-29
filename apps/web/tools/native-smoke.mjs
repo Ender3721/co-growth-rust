@@ -137,6 +137,7 @@ for(const [engine,platform,locale,width,executablePath] of [
     await page.locator(".cg-file-editor").waitFor();
     assert.equal(await page.locator(".cg-file-name strong").innerText(),name);
     if(en){
+      await page.locator(".cg-file-more").tap();
       const result=page.waitForEvent("download");
       await page.getByRole("button",{name:"Export a copy",exact:true}).tap();
       const download=await result;

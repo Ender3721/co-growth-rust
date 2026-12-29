@@ -1,0 +1,135 @@
+.cg-file-actions{display:contents}
+
+/* The bar has its own row. Fit, pan and hit tests all use the remaining area. */
+.cg-file-editor[data-touch-file] {
+  --cg-touch-bottom:calc(56px + env(safe-area-inset-bottom,0px));
+  grid-template-rows:auto minmax(0,1fr);
+}
+.cg-file-editor[data-touch-file]:has(.cg-file-tabs){grid-template-rows:auto 40px minmax(0,1fr)}
+.cg-file-editor[data-touch-file] .cg-file-tabs {padding-inline:6px}
+.cg-file-editor[data-touch-file] .cg-file-tabs button {max-width:min(52vw,260px);padding-inline:10px}
+.cg-file-editor[data-touch-file] .lc-header {
+  display:flex;gap:4px;flex-wrap:nowrap;min-height:54px;padding:4px max(7px,env(safe-area-inset-right)) 4px max(4px,env(safe-area-inset-left));
+  position:relative;z-index:35;
+}
+.cg-file-editor[data-touch-file] .lc-left {min-width:0;flex:1;gap:3px}
+.cg-file-editor[data-touch-file] .lc-left span,.cg-file-editor[data-touch-file] .canvas-title-slot {display:none}
+.cg-file-editor[data-touch-file] .lc-header .lc-right {gap:4px;flex-wrap:nowrap}
+.cg-file-editor[data-touch-file] .lc-header :is(.lc-left,.lc-right)>button {
+  padding:0;min-height:42px;min-width:42px;flex:none;
+}
+.cg-file-editor[data-touch-file] .lc-header .lc-right .cg-primary {padding-inline:10px;gap:4px;font-weight:600}
+.cg-file-editor[data-touch-file] .lc-header .lc-right .cg-file-more {order:2}
+.cg-file-editor[data-touch-file] .cg-file-name {max-width:none;line-height:1.32;gap:3px;text-align:start}
+.cg-file-editor[data-touch-file] .cg-file-name strong {margin:0}
+.cg-file-editor[data-touch-file] .cg-file-name small {
+  min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;
+}
+.cg-file-editor[data-touch-file] .cg-file-name small svg {vertical-align:-2px;margin-right:4px}
+.cg-file-editor[data-touch-file] .cg-file-actions {display:none}
+.cg-file-editor[data-touch-file][data-file-panel=file] .cg-file-actions {
+  position:absolute;top:100%;right:max(7px,env(safe-area-inset-right));width:min(340px,calc(100% - 14px));
+  display:grid;grid-template-columns:minmax(0,1fr);max-height:calc(100dvh - var(--cg-touch-bottom) - 64px);overflow-y:auto;
+  overscroll-behavior:contain;background:var(--paper);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:6px;gap:2px;box-shadow:0 8px 24px #122f281c;
+}
+.cg-action-title {display:grid;text-align:start;padding:8px 10px 12px;gap:5px;overflow-wrap:anywhere;border-bottom:1px solid var(--line);font-size:14px}
+.cg-action-title small {color:var(--muted);font-size:13px;line-height:1.45}
+.cg-file-editor[data-touch-file] .lc-right .cg-file-actions>button {
+  justify-content:flex-start;min-height:44px;gap:10px;font-size:14px;padding-inline:10px;
+}
+.cg-file-editor[data-touch-file] .lc-right .cg-file-actions span {display:inline;color:inherit;font:inherit}
+.cg-file-editor[data-touch-file] .lc-right .cg-file-actions button:has(.cg-syntax)::before {content:attr(aria-label);order:1}
+.cg-file-editor[data-touch-file] .lc-right .cg-file-actions .cg-syntax {order:2;margin-inline-start:auto}
+.cg-file-editor[data-touch-file] .cg-run-tools {margin:4px}
+.cg-file-editor[data-touch-file] .lc-right .cg-view-switch {flex:1}
+.cg-file-editor[data-touch-file] .lc-right .cg-view-switch button {flex:1;min-height:40px}
+.cg-file-editor[data-touch-file] .cg-run-setup {min-width:44px;min-height:44px}
+
+.cg-file-editor[data-touch-file] .canvas-fullscreen-stage {box-sizing:border-box;padding-bottom:var(--cg-touch-bottom)}
+.cg-touch-bar {
+  display:flex;position:absolute;inset:auto 0 0;height:var(--cg-touch-bottom);z-index:32;box-sizing:border-box;
+  justify-content:center;gap:2px;padding:3px max(4px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+  border-top:1px solid var(--line);background:var(--paper);
+}
+.cg-touch-bar button {
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;flex:1;max-width:120px;
+  background:transparent;border:none;color:var(--ink);border-radius:7px;padding:0;cursor:pointer;font-size:12px;
+  font-weight:500;line-height:1.2;touch-action:manipulation;white-space:nowrap;
+}
+.cg-touch-bar button svg {width:19px;height:19px;stroke-width:1.8}
+.cg-touch-bar button:first-child {color:var(--teal)}
+.cg-touch-bar button:is(:active,[aria-expanded=true],[aria-pressed=true]),
+.cg-file-editor[data-touch-file] .lc-right .cg-file-more[aria-expanded=true] {background:var(--teal-soft);color:var(--teal)}
+.cg-file-editor[data-touch-file] :is(.lc-header,.cg-touch-bar,.canvas-left-dock,.canvas-right-dock) button:focus-visible {outline:2px solid var(--teal);outline-offset:-2px}
+
+.cg-file-editor[data-touch-file] .canvas-toolbar-collapse,
+.cg-file-editor[data-touch-file] .canvas-editor-toolbar:not([data-searching]),
+.cg-file-editor[data-touch-file]:not([data-file-panel=draw]) :is(.canvas-left-dock,.drawing-floating-panel),
+.cg-file-editor[data-touch-file]:not([data-file-panel=view]) :is(.canvas-right-dock,.react-flow__controls) {display:none}
+.cg-file-editor[data-touch-file] .canvas-editor-toolbar[data-searching] {
+  top:6px;left:6px;right:6px;padding:7px;background:var(--paper);z-index:30;
+}
+.cg-file-editor[data-touch-file] .canvas-toolbar-layout {
+  grid-template-columns:1fr;grid-template-areas:"search" "start" "end";gap:6px;
+}
+.cg-file-editor[data-touch-file] .canvas-toolbar-start {display:flex;flex-wrap:wrap;gap:5px}
+.cg-file-editor[data-touch-file] .canvas-toolbar-start .canvas-title-button {display:block;text-align:start}
+.cg-file-editor[data-touch-file] .canvas-toolbar-start :is(.canvas-title-button,.canvas-title-edit) {
+  flex:1;min-width:60px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.cg-file-editor[data-touch-file] .canvas-toolbar-end {justify-content:start}
+.cg-file-editor[data-touch-file] .canvas-toolbar-search {max-width:none;z-index:2}
+.cg-file-editor[data-touch-file] .canvas-toolbar-search>input {font-size:16px;min-height:40px}
+.cg-file-editor[data-touch-file] .canvas-toolbar-layout button {min-height:40px}
+.cg-file-editor[data-touch-file] .canvas-search-panel {width:100%;max-width:none;background:var(--paper)}
+.cg-file-editor[data-touch-file] .canvas-search-results {max-height:min(40dvh,300px);overflow:auto;overscroll-behavior:contain}
+.cg-file-editor[data-touch-file] .react-flow .canvas-left-dock,
+.cg-file-editor[data-touch-file] .react-flow .canvas-right-dock {
+  top:auto!important;bottom:8px;transform:none;max-height:calc(100% - 16px);z-index:24;
+  margin-bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;pointer-events:auto;
+}
+.cg-file-editor[data-touch-file] .react-flow .canvas-left-dock {left:8px;width:min(224px,calc(100% - 64px));padding:7px}
+.cg-file-editor[data-touch-file] .react-flow .canvas-left-dock .canvas-interaction-mode button {min-height:40px;font-size:13px}
+.cg-file-editor[data-touch-file] .object-tool-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+.cg-file-editor[data-touch-file] .object-tool-grid button {min-height:46px;overflow-wrap:anywhere}
+.cg-file-editor[data-touch-file] .object-tool-grid button span {white-space:normal;overflow-wrap:anywhere;line-height:1.24}
+.cg-file-editor[data-touch-file] .object-tool-grid [data-structure-trigger] {grid-column:1 / -1;flex-direction:row;gap:7px}
+.cg-file-editor[data-touch-file] .object-history-tools button {min-height:40px}
+.cg-file-editor[data-touch-file] .canvas-layer-main-row button {width:36px;height:38px}
+.cg-file-editor[data-touch-file] .canvas-layer-main-row .canvas-card-action {width:auto;padding:0 8px;color:var(--teal);background:var(--teal-soft);font-size:13px;font-weight:600}
+.cg-file-editor[data-touch-file] .react-flow .canvas-right-dock {
+  right:8px;width:min(320px,calc(100% - 72px));gap:6px;background:var(--paper);border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 4px 20px #0001;padding:6px;
+}
+.cg-file-editor[data-touch-file] .canvas-right-dock .canvas-view-buttons {flex-wrap:wrap;gap:3px;border:none;box-shadow:none;padding:0}
+.cg-file-editor[data-touch-file] .canvas-view-buttons>button {min-height:42px;padding:4px;flex-direction:column;gap:2px}
+.cg-file-editor[data-touch-file] .canvas-right-dock .canvas-view-buttons span {display:inline;line-height:1.2}
+.cg-file-editor[data-touch-file] .canvas-right-dock :is(.canvas-view-tools,.canvas-bottom-controls) {width:100%;max-width:none}
+.cg-file-editor[data-touch-file] .canvas-right-dock .canvas-bottom-controls.minimap-hidden {display:flex;flex-direction:row-reverse}
+.cg-file-editor[data-touch-file] .canvas-mode-switch {box-shadow:none;flex:1;min-width:0;gap:2px;background:var(--surface)}
+.cg-file-editor[data-touch-file] .canvas-mode-switch button {min-height:38px;padding-inline:2px;overflow-wrap:anywhere}
+.cg-file-editor[data-touch-file] .canvas-minimap-toggle {width:42px;height:42px;flex:none}
+.cg-file-editor[data-touch-file] .canvas-right-dock .canvas-keyboard-help {position:relative;inset:auto;max-height:48dvh!important}
+.cg-file-editor[data-touch-file] .react-flow .react-flow__controls {
+  flex-direction:column;left:8px;bottom:8px;z-index:25;margin:0;border-radius:8px;overflow:hidden;
+}
+.cg-file-editor[data-touch-file] .react-flow__controls button {width:44px;height:42px;box-sizing:border-box}
+.cg-file-editor[data-touch-file] .cg-player {bottom:calc(var(--cg-touch-bottom) + 6px);z-index:18}
+.cg-file-editor[data-touch-file] .cg-relation {top:6px;max-height:calc(100% - var(--cg-touch-bottom) - 12px)}
+@media(max-width:360px) {
+  .cg-touch-bar button {font-size:11px}
+  .cg-file-editor[data-touch-file] .canvas-right-dock .canvas-mode-switch button {font-size:11px}
+}
+@media(max-height:480px) and (orientation:landscape) {
+  .cg-file-editor[data-touch-file] {--cg-touch-bottom:calc(46px + env(safe-area-inset-bottom,0px))}
+  .cg-touch-bar button {flex-direction:row;gap:6px}
+  .cg-file-editor[data-touch-file] .object-tool-grid [data-structure-trigger] {grid-column:auto;flex-direction:column;gap:2px}
+  .cg-file-editor[data-touch-file] .lc-header {min-height:46px;padding-block:2px}
+  .cg-file-editor[data-touch-file] .canvas-toolbar-layout {grid-template-columns:1fr auto;grid-template-areas:"search search" "start end"}
+  .cg-file-editor[data-touch-file] .react-flow .canvas-left-dock {width:min(390px,calc(100% - 90px))}
+  .cg-file-editor[data-touch-file] .react-flow .canvas-interaction-mode {flex-direction:row}
+  .cg-file-editor[data-touch-file] .react-flow .canvas-interaction-mode button {justify-content:center}
+  .cg-file-editor[data-touch-file] .object-tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .cg-file-editor[data-touch-file] .cg-structure-tools .cg-run span {display:none}
+}
