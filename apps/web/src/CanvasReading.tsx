@@ -11,7 +11,7 @@ import { ShortcutSettings } from "./ShortcutSettings";
 import { shortcutTitle, useShortcutActions } from "./keyboardShortcuts";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { canvasSearchIndex, searchCanvasIndex } from "./canvasSearch";
-import { ArrowLeft, BookOpen, Check, Keyboard, LayoutGrid, Save, Search, Sparkles, Type, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, Keyboard, LayoutGrid, ListTree, Save, Search, Sparkles, Type, X } from "lucide-react";
 import { useStore } from "@xyflow/react";
 import { changeOverview, refreshOverview, useOverviewPreferences } from "./canvasOverviewPreference";
 import { t } from "./i18n";
@@ -139,8 +139,8 @@ function ReaderChild({node,onSelect,disabled,currentId}: {node:CanvasNode;onSele
 
 type ReaderExplain = (source: string, selection: CanvasTextSelection) => void;
 
-export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu, menuOpen, renderMenu, dialogRef, onSelect, onClose, onBeginEdit, onUpdate, onPendingImage, onSave, saving, dirty, notice, onStop, instantExplain, onToggleInstant, onExplain }: {
-  node: CanvasNode; nodes: CanvasNode[]; edges: CanvasEdge[];
+export function CanvasReadingDialog({ node, nodes, edges, compact, openMenu, dismissMenu, menuOpen, renderMenu, dialogRef, onSelect, onClose, onBeginEdit, onUpdate, onPendingImage, onSave, saving, dirty, notice, onStop, instantExplain, onToggleInstant, onExplain }: {
+  node: CanvasNode; nodes: CanvasNode[]; edges: CanvasEdge[]; compact?: boolean;
   openMenu: (source:CanvasNode, x:number, y:number, selection:CanvasTextSelection | null) => void;
   dismissMenu: () => void; menuOpen: boolean;
   renderMenu: (explain: ReaderExplain, edit:(id:string)=>void, inspect:(id:string)=>void, clipboard: ReaderClipboard | null) => ReactNode;
@@ -158,6 +158,7 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
   const [bodyMode, setBodyMode] = useState({ source: false, revision: 0 });
   const layout = useRef<HTMLDivElement>(null);
   const [mapMode, setMapMode] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [navWidth, setNavWidth] = useState<number | null>(null);
   const [panel, setPanel] = useState<{ source: string; target?: string } | null>(null);
   const branch = panel?.source;
@@ -191,7 +192,9 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
   const marks = useMemo(()=>annotationsOf(node),[node.media]);
   const composing = useRef(false);
   const selectNode = useCallback((id: string) => {
-    if (readingImages || composing.current || id === node.id) return;
+    if (readingImages || composing.current) return;
+    setNavOpen(false);
+    if (id === node.id) return;
     setPanel(null); dismissMenu(); setEditingField(null); onSelect(id);
   }, [node.id, readingImages, onSelect, dismissMenu]);
   const switchNavigation = () => {
@@ -204,6 +207,7 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
   const toggleBranch = () => {
     if (readingImages || composing.current) return;
     generationScope.current++;
+    setNavOpen(false);
     setPanel(branch === node.id ? null : { source: node.id });
   };
   const reveal = (target: string) => setPanel({ source: node.id, target });
@@ -272,8 +276,10 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
   }, []);
   useEffect(() => {
     body.current?.scrollTo({ top: 0, behavior: "instant" });
-    selected.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [node.id]);
+  useEffect(() => {
+    if (!compact || navOpen) selected.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [node.id, compact, navOpen]);
   useLayoutEffect(() => {
     if (!editing) { editScrollTop.current = null; return; }
     const editor = dialog.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(editing === "title" ? ".canvas-reading-title-editor" : ".canvas-reading-content-editor");
@@ -283,7 +289,7 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
   }, [editing, node.id, dialog]);
   const editableArea = (field: "title" | "content") => ({
     tabIndex: onUpdate ? 0 : undefined,
-    title: onUpdate ? (field === "title" ? "点击编辑标题" : "点击编辑正文") : undefined,
+    title: onUpdate ? t(field === "title" ? "点击编辑标题" : "点击编辑正文") : undefined,
     onClick: (event: React.MouseEvent<HTMLElement>) => {
       if ((event.target as Element).closest("a,button,input,textarea,select") || window.getSelection()?.toString()) return;
       beginEdit(field);
@@ -292,25 +298,28 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
       if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); beginEdit(field); }
     }
   });
-  return <dialog ref={dialog} role="dialog" className="card-reader canvas-reading-dialog" aria-label="全屏查看卡片"
+  return <dialog ref={dialog} role="dialog" className="card-reader canvas-reading-dialog" aria-label={t("全屏查看卡片")}
+    data-touch-reader={compact || undefined} data-nav-open={compact && navOpen || undefined}
     onMouseUp={finishSelection} onContextMenuCapture={context} onPointerDownCapture={event=>{
       if (menuOpen && !(event.target as Element).closest('[role="menu"]')) dismissMenu();
       if (event.button === 2 && window.getSelection()?.toString() && (event.target as Element).closest("[data-reader-node]")) event.preventDefault();
     }}
-    onCancel={event => { event.preventDefault(); if (menuOpen) dismissMenu(); else close(); }}
+    onCancel={event => { event.preventDefault(); if (menuOpen) dismissMenu(); else if (compact && navOpen) setNavOpen(false); else close(); }}
     onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape" && (event.nativeEvent.isComposing || composing.current)) event.preventDefault(); }}
     onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}>
     <header className="card-reader-toolbar">
-      <button type="button" className="secondary-button inline" autoFocus aria-label="关闭全屏查看" disabled={readingImages} onClick={close}><ArrowLeft size={18}/>返回画布</button>
+      <button type="button" className="secondary-button inline" autoFocus aria-label={t("关闭全屏查看")} disabled={readingImages} onClick={close}><ArrowLeft size={18}/>{!compact && t("返回画布")}</button>
+      {compact && <button type="button" className="secondary-button inline" aria-expanded={navOpen} aria-label={t("画布标题列表")} disabled={readingImages}
+        onClick={() => setNavOpen(value => !value)}><ListTree size={18}/></button>}
       <div className="canvas-reading-actions">
         {onToggleInstant && <button type="button" className="secondary-button inline" aria-pressed={instantExplain}
           title={t(instantExplain ? "关闭后，划词只会选中内容" : "开启后，划词会立即在画布中生成解释卡")} onClick={onToggleInstant}><Sparkles size={16}/>{t("划词即解")}</button>}
-        {onStop && <button type="button" className="secondary-button inline" onClick={onStop}>停止生成</button>}
-        {onUpdate && <><span role="status">{saving ? "正在保存…" : dirty ? "有未保存修改" : "已保存"}</span>
-          <BodyEditLock showText className="secondary-button inline" locked={editing !== "content"} disabled={readingImages}
-            onToggle={() => { if (composing.current) return; if (editing === "content") setEditingField(null); else beginEdit("content"); }} onSource={() => beginEdit("content", true)}/>
-          {editing && <button type="button" className="secondary-button inline" disabled={readingImages} onClick={() => { if (!composing.current) setEditingField(null); }}><Check size={16}/>完成编辑</button>}
-          <button type="button" className="secondary-button inline" disabled={saving || readingImages} onClick={() => { if (!composing.current) onSave(); }}><Save size={16}/>保存画布</button></>}
+        {onStop && <button type="button" className="secondary-button inline" onClick={onStop}>{t("停止生成")}</button>}
+        {onUpdate && <><span role="status">{t(saving ? "正在保存…" : dirty ? compact ? "未保存" : "有未保存修改" : "已保存")}</span>
+          <BodyEditLock showText={!compact} className="secondary-button inline" locked={editing !== "content"} disabled={readingImages}
+            onToggle={() => { if (composing.current) return; setNavOpen(false); if (editing === "content") setEditingField(null); else beginEdit("content"); }} onSource={() => { setNavOpen(false); beginEdit("content", true); }}/>
+          {editing && <button type="button" className="secondary-button inline" aria-label={t("完成编辑")} disabled={readingImages} onClick={() => { if (!composing.current) setEditingField(null); }}><Check size={16}/>{!compact && t("完成编辑")}</button>}
+          <button type="button" className="secondary-button inline" aria-label={t("保存画布")} disabled={saving || readingImages} onClick={() => { if (!composing.current) onSave(); }}><Save size={16}/>{!compact && t("保存画布")}</button></>}
       </div>
     </header>
     {notice && <p className="canvas-reading-notice" role="status">{notice}</p>}
@@ -355,15 +364,15 @@ export function CanvasReadingDialog({ node, nodes, edges, openMenu, dismissMenu,
         <article ref={currentArticle} data-canvas-selection-card="" className="card-reader-document" data-reader-node={node.id} aria-labelledby={titleId}>
           <RecipientHeading node={node}/>
           <header className="card-reader-heading" data-annotation-title="">
-            <CanvasFormattedTitle key={node.id} node={node} onUpdate={onUpdate} active={editing === "title"} onBegin={() => beginEdit("title")} onEnd={() => setEditingField(null)} headingId={titleId}><h1 id={titleId} className={onUpdate ? "canvas-reading-editable" : undefined} {...editableArea("title")}>{node.title.trim() || "无标题"}</h1></CanvasFormattedTitle>
+            <CanvasFormattedTitle key={node.id} node={node} onUpdate={onUpdate} active={editing === "title"} onBegin={() => beginEdit("title")} onEnd={() => setEditingField(null)} headingId={titleId}><h1 id={titleId} className={onUpdate ? "canvas-reading-editable" : undefined} {...editableArea("title")}>{node.title.trim() || t("无标题")}</h1></CanvasFormattedTitle>
           </header>
-          {editing === "content" ? <section className="canvas-reading-editor" data-canvas-selection-content="" aria-label="编辑卡片内容">
-            <ImageMarkdownEditor visual floatingToolbar autoSizeSource modeRequest={bodyMode} onValueChange={content => onUpdate?.({ content })} key={node.id} className="canvas-reading-content-editor" aria-label="卡片正文" value={node.content} media={node.media}
+          {editing === "content" ? <section className="canvas-reading-editor" data-canvas-selection-content="" aria-label={t("编辑卡片内容")}>
+            <ImageMarkdownEditor visual floatingToolbar autoSizeSource modeRequest={bodyMode} onValueChange={content => onUpdate?.({ content })} key={node.id} className="canvas-reading-content-editor" aria-label={t("卡片正文")} value={node.content} media={node.media}
               onChange={event => onUpdate?.({ content: event.target.value })}
               onInsert={(content, added) => onUpdate?.({ content, ...(added.length ? { media: [...(node.media || []), ...added] } : {}) })}
               onBusyChange={setReadingImages} onPending={onPendingImage}/>
           </section> : <div className={`canvas-reading-content${onUpdate ? " canvas-reading-editable" : ""}`} {...editableArea("content")} data-canvas-selection-content="">
-            {node.content ? <MarkdownContent content={node.content} media={node.media} htmlPreviewMode="live" htmlPreviewSize="reader" readerSourceBlocks/> : <p className="canvas-reading-empty">{onUpdate ? "点击这里写正文…" : "卡片暂无正文。"}</p>}</div>}
+            {node.content ? <MarkdownContent content={node.content} media={node.media} htmlPreviewMode="live" htmlPreviewSize="reader" readerSourceBlocks/> : <p className="canvas-reading-empty">{t(onUpdate ? "点击这里写正文…" : "卡片暂无正文。")}</p>}</div>}
           <CardMedia media={node.media || []} previewImages content={node.content}/>
         </article>
       </div>

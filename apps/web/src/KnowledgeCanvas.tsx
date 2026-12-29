@@ -2346,9 +2346,11 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     flushPendingEditors(); commitPendingHistory(); chooseTool(null);
     // A phone cannot fit a card starting halfway across the screen. Keep
     // the document's normal card dimensions and fit the viewport instead.
-    const compact = box.width <= 640;
+    const compact = Boolean(touchBar) || box.width <= 640;
+    // The editor adds a row of attachment tools below the 240px card.
+    const editorHeight = touchBar ? 280 : 240;
     const id = addNode("source", compact
-      ? {x: position.x - DEFAULT_CANVAS_NODE_WIDTH / 2, y: position.y - 120}
+      ? {x: position.x - DEFAULT_CANVAS_NODE_WIDTH / 2, y: position.y - editorHeight / 2}
       : position);
     if (!id) return;
     canvasSelection.replace([id]);
@@ -3027,7 +3029,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       {canEdit && editingObjectId && canvasNodes.some(node=>node.id===editingObjectId&&objectOf(node)&&objectOf(node)?.kind!=="text"&&!node.locked) && <CanvasObjectProperties key={editingObjectId} node={canvasNodes.find(node=>node.id===editingObjectId)!} onApply={patch=>updateNode(editingObjectId,patch)} onClose={()=>setEditingObjectId(null)}/>}
       {traceSource&&canPublishTrace&&canEdit&&!sharePermission&&<Suspense fallback={<div role="status">{t("正在准备发布预览…")}</div>}><PublishCanvasTrace initialSource={traceSource} onClose={()=>setTraceSource(null)} onPublished={()=>{setTraceSource(null);setNotice(t("已提交审核。可在痕迹广场的「我的发布」查看结果。"));}}/></Suspense>}
       {inspectingNodeId && canvasNodes.some(node=>node.id===inspectingNodeId && !objectOf(node)) && <CanvasReadingDialog key={detail.canvas.id}
-        dialogRef={canvasReaderRef} nodes={canvasNodes.filter(node=>!objectOf(node))} edges={canvasEdges}
+        dialogRef={canvasReaderRef} compact={Boolean(touchBar)} nodes={canvasNodes.filter(node=>!objectOf(node))} edges={canvasEdges}
         openMenu={(source,x,y,selection)=>{
           setCanvasContextMenu({clientX:x,clientY:y,flowX:source.x,flowY:source.y,nodeIds:[source.id],
             selection:selection ? {...selection,sourceContent:source.content} : undefined});

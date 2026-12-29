@@ -1,39 +1,13 @@
 // Isolated native-mode UI checks. The launcher uses an ephemeral loopback
 // port, private test directory, and never loads a production account.
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {once} from "node:events";
 import {mkdir,mkdtemp,readFile} from "node:fs/promises";
 import {join} from "node:path";
-import {fileURLToPath} from "node:url";
+import {root,start,stop} from "./native-test-server.mjs";
 import {chromium,webkit} from "playwright";
 
-const root=fileURLToPath(new URL("../../../",import.meta.url));
 const out=join(root,".tmp","native-ui");
-const binary=join(root,"target","debug","co-growth-local"+(process.platform==="win32"?".exe":""));
 await mkdir(out,{recursive:true});
-
-async function start(data){
-  const child=spawn(binary,[],{cwd:data,windowsHide:true,stdio:["ignore","pipe","inherit"],
-    env:{...process.env,CO_GROWTH_PORT:"0",CO_GROWTH_DATA:data,CO_GROWTH_NO_OPEN:"1"}});
-  const timeout=setTimeout(()=>child.kill(),30000);
-  try{
-    let buffer="";
-    for await(const part of child.stdout.iterator({destroyOnReturn:false})){
-      buffer+=part.toString();
-      const match=buffer.match(/http:\/\/127\.0\.0\.1:\d+\/#unlock=[0-9a-f-]{72}/);
-      if(match)return {child,url:match[0]};
-    }
-    throw Error("The local server did not start");
-  }finally{clearTimeout(timeout);}
-}
-async function stop(child){
-  if(child?.exitCode===null&&child.signalCode===null){
-    const end=once(child,"exit");
-    child.kill();
-    await end;
-  }
-}
 
 for(const [engine,platform,locale,width,executablePath] of [
   [chromium,"Android","zh-CN",360,process.env.CG_CHROMIUM_BIN],

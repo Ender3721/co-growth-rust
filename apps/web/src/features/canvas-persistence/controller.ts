@@ -136,7 +136,7 @@ export function createCanvasPersistence(options: CanvasPersistenceOptions): Canv
           if (!status.dirty) localMutation = false;
         }
         if (!valid()) return false;
-        if (reason === "manual") ports().notice(env.manualOnly?"文件已保存":t("画布已保存"));
+        if (reason === "manual") ports().notice(env.manualOnly?t("文件已保存"):t("画布已保存"));
         if (valid()) ports().saved(saved.canvas.id);
         return true;
       } catch (error) { if (valid()) ports().error(error instanceof Error ? error.message : t("保存失败")); return false; }

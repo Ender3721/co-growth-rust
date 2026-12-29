@@ -97,6 +97,14 @@
 .cg-file-editor[data-touch-file] .object-tool-grid [data-structure-trigger] {grid-column:1 / -1;flex-direction:row;gap:7px}
 .cg-file-editor[data-touch-file] .object-history-tools button {min-height:40px}
 .cg-file-editor[data-touch-file] .canvas-layer-main-row button {width:36px;height:38px}
+/* Placement measures both layouts in one frame. Interpolating max-width can
+   make ResizeObserver alternate layouts indefinitely on a short viewport. */
+.cg-file-editor[data-touch-file] :is(.canvas-layer-toolbar,.canvas-layer-main-row) {transition:none!important}
+.cg-file-editor[data-touch-file] .canvas-layer-toolbar.is-compact:has(.canvas-card-action) {max-width:90px}
+.cg-file-editor[data-touch-file] .canvas-layer-toolbar.is-compact .canvas-layer-main-row:has(.canvas-card-action) {
+  display:grid;grid-template-columns:repeat(2,36px);width:auto;
+}
+.cg-file-editor[data-touch-file] .is-compact .canvas-card-action {grid-column:1 / -1}
 .cg-file-editor[data-touch-file] .canvas-layer-main-row .canvas-card-action {width:auto;padding:0 8px;color:var(--teal);background:var(--teal-soft);font-size:13px;font-weight:600}
 .cg-file-editor[data-touch-file] .react-flow .canvas-right-dock {
   right:8px;width:min(320px,calc(100% - 72px));gap:6px;background:var(--paper);border:1px solid var(--line);
@@ -121,7 +129,7 @@
   .cg-touch-bar button {font-size:11px}
   .cg-file-editor[data-touch-file] .canvas-right-dock .canvas-mode-switch button {font-size:11px}
 }
-@media(max-height:480px) and (orientation:landscape) {
+@media(min-width:540px) and (max-height:480px) and (orientation:landscape) {
   .cg-file-editor[data-touch-file] {--cg-touch-bottom:calc(46px + env(safe-area-inset-bottom,0px))}
   .cg-touch-bar button {flex-direction:row;gap:6px}
   .cg-file-editor[data-touch-file] .object-tool-grid [data-structure-trigger] {grid-column:auto;flex-direction:column;gap:2px}
@@ -132,4 +140,30 @@
   .cg-file-editor[data-touch-file] .react-flow .canvas-interaction-mode button {justify-content:center}
   .cg-file-editor[data-touch-file] .object-tool-grid {grid-template-columns:repeat(5,minmax(0,1fr))}
   .cg-file-editor[data-touch-file] .cg-structure-tools .cg-run span {display:none}
+}
+
+.canvas-reading-dialog[data-touch-reader] .card-reader-toolbar {
+  gap:4px;justify-content:flex-start;padding:max(5px,env(safe-area-inset-top)) max(7px,env(safe-area-inset-right)) 5px max(7px,env(safe-area-inset-left));
+}
+.canvas-reading-dialog[data-touch-reader] .canvas-reading-actions {margin-inline-start:auto;gap:4px}
+.canvas-reading-dialog[data-touch-reader] .card-reader-toolbar button {
+  min-height:42px;min-width:42px;padding:0 7px;justify-content:center;
+}
+.canvas-reading-dialog[data-touch-reader] .card-reader-toolbar button[aria-expanded=true] {
+  background:var(--teal-soft);color:var(--teal);border-color:var(--teal);
+}
+.canvas-reading-dialog[data-touch-reader] .card-reader-toolbar svg {width:18px;height:18px}
+.canvas-reading-dialog[data-touch-reader] .canvas-reading-actions>span {padding-inline:4px}
+.canvas-reading-dialog[data-touch-reader] .reader-split,
+.canvas-reading-dialog[data-touch-reader] .reader-split.has-explanation {grid-template-columns:minmax(0,1fr)}
+.canvas-reading-dialog[data-touch-reader] .reader-split.has-explanation {grid-template-rows:minmax(0,1fr) minmax(0,.8fr)}
+.canvas-reading-dialog[data-touch-reader] .reader-explanation {grid-column:1;grid-row:2}
+.canvas-reading-dialog[data-touch-reader] .reader-resize,
+.canvas-reading-dialog[data-touch-reader]:not([data-nav-open]) .card-reader-sidebar,
+.canvas-reading-dialog[data-touch-reader][data-nav-open] :is(.canvas-reading-body,.reader-explanation) {display:none}
+.canvas-reading-dialog[data-touch-reader] .card-reader-sidebar {grid-row:1 / -1}
+.canvas-reading-dialog[data-touch-reader] .reader-mode {min-height:40px;padding-inline:12px}
+.canvas-reading-dialog[data-touch-reader] .reader-tree-entry {min-height:44px}
+.canvas-reading-dialog[data-touch-reader] .canvas-reading-body {
+  padding:16px max(18px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
 }
