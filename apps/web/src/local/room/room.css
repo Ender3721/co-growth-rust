@@ -7,6 +7,15 @@
   overflow:hidden; font-size:14px; line-height:1.6; overflow-wrap:anywhere;
 }
 .lc-talk[hidden] { display:none; }
+@media(min-width:780px) {
+  .lc-shell .canvas-fullscreen-stage :is(.guide-open,.guide-tasks) {
+    top:calc(var(--canvas-tools-bottom,120px) + 10px);
+    max-height:calc(100% - var(--canvas-tools-bottom,120px) - 26px);
+  }
+}
+@media(min-width:800px) and (max-width:1099px) {
+  .lc-talk { width:min(37vw,350px); }
+}
 @media(min-width:1100px) {
   body:has(.lc-talk:not([hidden])) .lc-shell .canvas-fullscreen-stage { margin-right:390px; }
   .lc-talk { bottom:14px; border-radius:12px; box-shadow:0 3px 12px #142e3010; }
@@ -34,6 +43,9 @@
 .lc-talk-invite section small { display:block; margin-bottom:7px; }
 .lc-talk-invite button { border-color:var(--line); padding-inline:13px; }
 .lc-talk-messages { padding:2px 18px; overflow:auto; overscroll-behavior:contain; min-height:60px; user-select:text; }
+.lc-talk-pages { display:flex; align-items:center; flex-wrap:wrap; padding:2px 10px; border-bottom:1px solid var(--line); }
+.lc-talk-pages button { color:var(--teal); font-size:12px; }
+.lc-talk-pages button:last-child:not(:first-child) { margin-left:auto; }
 .lc-talk-messages article { padding:13px 0 7px; }
 .lc-talk-messages article+article { border-top:1px solid var(--line); }
 .lc-talk-by strong { font-size:13px; font-weight:650; }

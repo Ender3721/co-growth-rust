@@ -213,6 +213,37 @@ fn simultaneous_retries_are_exactly_once_and_incremental() {
 }
 
 #[test]
+fn history_keeps_its_place_when_new_messages_arrive() {
+    let r = Room::new(true);
+    let read = |before| {
+        r.bridge
+            .owner(
+                &r.owner,
+                Some(Control::Read {
+                    binding_id: r.binding.clone(),
+                    before,
+                }),
+                false,
+            )
+            .unwrap()
+    };
+    for i in 0..32 {
+        r.call(message(&i.to_string(), "A")).unwrap();
+    }
+    let recent = read(None);
+    assert_eq!(recent["earlier"], true);
+    let marker = recent["messages"][0]["seq"].as_u64();
+    let earlier = read(marker);
+    assert_eq!(earlier["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(earlier["earlier"], false);
+    r.call(message("new", "B")).unwrap();
+    assert_eq!(read(marker)["messages"], earlier["messages"]);
+    assert!(r
+        .call(json!({"action":"messages","after":0,"before":marker,"limit":50}))
+        .is_err());
+}
+
+#[test]
 fn edits_are_versioned_scoped_and_preserve_authorship() {
     let r = Room::new(true);
     let first = r.call(message("1", "A")).unwrap();

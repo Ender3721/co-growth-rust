@@ -59,11 +59,27 @@ const start=async(app)=>{
 };
 const button=(p,name)=>p.getByRole("button",{name,exact:true}).first();
 const capture=async(p,name)=>p.screenshot({path:join(evidence,name+".png"),animations:"disabled"});
+const layout=async(page)=>{
+  const [panel,dock,tools,guide]=await Promise.all(["#lc-talk",".canvas-left-dock",".canvas-view-tools",".guide-open"]
+    .map(s=>page.locator(s).boundingBox()));
+  assert(guide.y>=tools.y+tools.height,"task guide clears font and view controls");
+  return {left:dock.x+dock.width,right:panel.x};
+};
+const legible=async(page,id)=>{
+  const {left,right}=await layout(page);
+  const card=page.locator('.react-flow__node[data-id="'+id+'"]');
+  const bounds=await card.boundingBox();
+  assert(bounds&&bounds.x>=left-1&&bounds.x+bounds.width<=right+1,"card fits beside the feed");
+  assert(bounds.width>=320,"follow keeps readable card size");
+  const metrics=await card.locator(".node-main-content .node-content").first().evaluate(el=>
+    ({scroll:el.scrollHeight,visible:el.clientHeight}));
+  assert(metrics.scroll<=metrics.visible+2,"short text should fit without scrolling "+JSON.stringify(metrics));
+};
 let running,page;
 try{
   running=await launch(true);
   const app=running;
-  const first=await app.send("check","Codex · 集成","截图在窄窗口里能看清问题和回复吗？请把检查结果留在这张图上。",null,"客户端");
+  const first=await app.send("check","Codex · 集成","本地画布可以同时接收多个会话的消息。你能看清问题和回复吗？请检查窄窗口和普通窗口，并把检查结果留在这张图上。",null,"客户端");
   page=await start(app);
   await page.locator(".react-flow__node").first().waitFor();
   assert.equal(await page.locator(".react-flow__node").count(),1);
@@ -73,12 +89,8 @@ try{
   const latency=Math.round(performance.now()-began);
   await page.locator("#lc-talk article").nth(1).waitFor();
   await page.waitForTimeout(500);
-  const panel=await page.locator("#lc-talk").boundingBox();
-  const dock=await page.locator(".canvas-left-dock").boundingBox();
-  for (const card of await page.locator(".react-flow__node").all()){
-    const bounds=await card.boundingBox();
-    assert(bounds.x>=dock.x+dock.width&&bounds.x+bounds.width<=panel.x,"both cards fit between tools and feed");
-  }
+  await legible(page,first.node);
+  await legible(page,second.node);
   const follow=page.getByRole("checkbox",{name:"跟随新消息"});
   assert(await follow.isChecked());
   await capture(page,"connected");
@@ -96,6 +108,10 @@ try{
   assert.equal(feed.messages[3].sender,"我");
   assert.equal((await app.call({action:"canvas"})).edges.length,3);
   await page.setViewportSize({width:850,height:620});
+  await page.waitForTimeout(540);
+  await legible(page,feed.messages[3].node);
+  assert(await page.locator(".lc-talk-messages").evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<3),
+    "resizing a pinned feed keeps the latest reply visible");
   await capture(page,"compact");
   await page.locator("#lc-talk article").first().getByRole("button",{name:"定位"}).click();
   assert(!await page.locator("#lc-talk").isVisible());
@@ -115,6 +131,30 @@ try{
   assert.equal(board.nodes.length,6);
   await capture(page,"edited");
   await button(page,"会话协作").click();
+  await follow.check();
+  for(let i=0;i<31;i++)await app.send("branch-"+i,"集成","这是一张比较早的问题卡的第 "+(i+1)+" 条独立回复。",first.node,"客户端");
+  const latest=await app.send("far","集成","这里回复一张相距很远的原卡。可以直接读到新的消息，还能从侧栏回到上文。",first.node,"客户端");
+  await page.locator("#lc-talk article").last().filter({hasText:"相距很远"}).waitFor();
+  await page.waitForTimeout(600);
+  await legible(page,latest.node);
+  await capture(page,"history");
+  await button(page,"较早消息").click();
+  await page.locator("#lc-talk article").first().filter({hasText:"多个会话"}).waitFor();
+  assert(!await follow.isChecked());
+  await app.send("next","客户端","查看历史时收到的新消息。",null,"集成");
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator("#lc-talk article").filter({hasText:"查看历史时收到"}).count(),0);
+  await button(page,"回到最新").click();
+  await page.locator("#lc-talk article").last().filter({hasText:"查看历史时收到"}).waitFor();
+  await page.locator(".lc-talk-messages").evaluate(el=>{el.scrollTop=100;});
+  await button(page,"回到最新").waitFor();
+  await app.send("while-scrolling","集成","正在浏览旧消息时，不能把用户拉回到最新消息。");
+  await page.locator("#lc-talk article").last().filter({hasText:"正在浏览旧消息"}).waitFor();
+  assert(await page.locator(".lc-talk-messages").evaluate(el=>el.scrollTop<200));
+  await button(page,"回到最新").click();
+  await page.locator(".lc-talk-messages").evaluate(el=>{
+    if(el.scrollHeight-el.clientHeight-el.scrollTop>3)throw Error("did not return to latest");
+  });
   await button(page,"断开").click();
   await page.locator("#lc-talk blockquote").waitFor();
   await app.call({action:"status"},403);
@@ -125,6 +165,9 @@ try{
   await page.locator(".lc-resume button").first().click();
   await button(page,"会话协作").click();
   await button(page,"只读").waitFor();
+  await page.setViewportSize({width:1150,height:800});
+  await page.waitForTimeout(300);
+  await layout(page);
   await capture(page,"permission");
   await button(page,"只读").click();
   await button(page,"断开").waitFor();

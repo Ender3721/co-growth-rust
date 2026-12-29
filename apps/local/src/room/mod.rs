@@ -61,6 +61,7 @@ enum Control {
     },
     Read {
         binding_id: Id,
+        before: Option<u64>,
     },
     Reply {
         binding_id: Id,
@@ -75,6 +76,8 @@ enum Operation {
     Canvas {},
     Messages {
         after: u64,
+        #[serde(skip)]
+        before: Option<u64>,
         limit: u32,
         #[serde(default)]
         recent: bool,
@@ -141,9 +144,10 @@ impl Bridge {
                     *current = None;
                     self.signal();
                 }
-                Some(Control::Read { binding_id }) => {
+                Some(Control::Read { binding_id, before }) => {
                     let read = Operation::Messages {
                         after: 0,
+                        before,
                         limit: 30,
                         recent: true,
                         wait: 0,
@@ -213,10 +217,11 @@ impl Bridge {
             Operation::Canvas {} => edit::snapshot(store, view)?,
             Operation::Messages {
                 after,
+                before,
                 limit,
                 recent,
                 ..
-            } => board::messages(store, view, *after, *limit, *recent)?,
+            } => board::messages(store, view, *after, *before, *limit, *recent)?,
             Operation::Post { message } => board::post(store, view, message.clone(), owner)?,
             Operation::Edit {
                 request_id,

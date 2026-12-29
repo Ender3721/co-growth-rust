@@ -9,7 +9,7 @@ export type CanvasAccess = {
   viewport():{x:number;y:number;zoom:number}|undefined;
   locate(ids:readonly string[]):void;
   /** Fit visible cards without changing the selection, folding or document. */
-  frame?(ids:readonly string[],options?:{avoidTools?:boolean}):void;
+  frame?(ids:readonly string[],options?:{avoidTools?:boolean;rightBoundary?:number}):void;
   select(ids:readonly string[]):void;
   create():void;
   openEngineering?():void;
@@ -20,6 +20,8 @@ export type CanvasAccess = {
   cards():ReadonlyArray<Readonly<Pick<CanvasNode,"id"|"title">>>;
 };
 export type CanvasHost = {
+  /** When this view has no saved preference, start with a compact reading layout. */
+  initialReading?:boolean;
   enabled:(operation:string)=>boolean;
   modes?:(access:CanvasAccess,beforeOpen:()=>void)=>import("react").ReactNode;
   register?:(access:CanvasAccess|null)=>void;

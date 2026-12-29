@@ -9,7 +9,8 @@ type Status={current:Grant|null;revision:number;pending:Request[]};
 export type Message={seq:number;node:string;sender:string;to?:string;kind:string;reply_to?:string;sent:number;text:string;truncated:boolean};
 type Apply=(detail:CanvasDetail,acknowledged?:boolean)=>boolean;
 type Input={enabled:boolean;space:string;view?:string;version?:number;repo:Repository;accept:(detail:CanvasDetail,apply:Apply)=>boolean};
-type Feed={binding:string;revision:number;messages:Message[];version:number};
+export type MessagePage={messages:Message[];version:number;earlier:boolean};
+type Feed=MessagePage&{binding:string;revision:number};
 
 export function useRoom({enabled,space,view,version,repo,accept}:Input){
   const [status,change]=useState<Status>();
@@ -79,7 +80,7 @@ export function useRoom({enabled,space,view,version,repo,accept}:Input){
         timer=window.setTimeout(()=>merge(incoming),160);
       }
     };
-    void post<{messages:Message[];version:number}>("/room",{action:"read",binding_id:current.binding_id},{signal})
+    void post<MessagePage>("/room",{action:"read",binding_id:current.binding_id},{signal})
       .then(async result=>{
         if(signal.aborted)return;
         const next={...result,binding:current.binding_id,revision:status.revision};
@@ -98,8 +99,9 @@ export function useRoom({enabled,space,view,version,repo,accept}:Input){
   },[enabled,active,view,version,current?.binding_id,status?.revision,repo,retry]);
 
   const matches=active&&feed&&feed.binding===current?.binding_id;
-  return {current,active,ready:!!matches&&feed.version===version,items:matches?feed.messages:[],requests:status?.pending??[],
-    enabled,error,register,refresh,control,retry:()=>restart(n=>n+1)};
+  return {current,active,ready:!!matches&&feed.version===version,items:matches?feed.messages:[],
+    earlier:matches&&feed.earlier,version:matches?feed.version:undefined,requests:status?.pending??[],
+    enabled,error,register,refresh,control};
 }
 
 export type Room=ReturnType<typeof useRoom>;

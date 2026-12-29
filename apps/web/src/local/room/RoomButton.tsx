@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {ArrowRight,CornerUpLeft,LocateFixed,MessageCircleMore,RefreshCw,SendHorizontal,Unplug,X} from "lucide-react";
+import {ArrowDown,ArrowRight,ArrowUp,CornerUpLeft,LocateFixed,MessageCircleMore,RefreshCw,SendHorizontal,Unplug,X} from "lucide-react";
+import {useMessagePage} from "./useMessagePage";
 import {post} from "../../api";
 import type {CanvasAccess} from "../../features/canvas-workspace";
 import {intlLocale,t} from "../../i18n";
@@ -10,19 +11,15 @@ import "./room.css";
 
 const kinds:Record<string,string>={progress:"进展",question:"提问",answer:"回复",decision:"决定",blocked:"待协助",done:"已完成"};
 const project=(path:string)=>path.split(/[\\/]/).filter(Boolean).pop()||path;
-function ReplyBox({room,go}:{room:Room;go:(node?:string)=>void}){
+type Replies={room:Room;open:boolean;read:(sequence:number)=>void;pause:()=>void;go:(node?:string)=>void};
+function ReplyBox({room,open,read,pause,go}:Replies){
   const [target,reply]=useState<Message>();
   const [draft,type]=useState("");
   const [sending,wait]=useState(false);
   const [error,report]=useState("");
   const input=useRef<HTMLTextAreaElement>(null);
-  const list=useRef<HTMLDivElement>(null);
-  const pinned=useRef(true);
+  const page=useMessagePage(room,open,read);
   const key=useRef<{body:string;id:string}|undefined>(undefined);
-  const last=room.items[room.items.length-1];
-  useEffect(()=>{
-    if(pinned.current&&list.current)list.current.scrollTop=list.current.scrollHeight;
-  },[last?.seq]);
   const send=async()=>{
     if(sending||!room.current||!draft.trim())return;
     const message={sender:t("我"),text:draft.trim(),to:target?.sender,kind:target?"answer":"progress",reply_to:target?.node};
@@ -31,16 +28,20 @@ function ReplyBox({room,go}:{room:Room;go:(node?:string)=>void}){
     wait(true);report("");
     try{
       await post("/room",{action:"reply",binding_id:room.current.binding_id,message:{...message,event_id:key.current.id}});
-      key.current=undefined;type("");reply(undefined);pinned.current=true;
+      key.current=undefined;type("");reply(undefined);page.latest();
     }catch(e){report(failure(e));}
     finally{wait(false);}
   };
   return <>
-    <div className="lc-talk-messages" role="log" ref={list} onScroll={e=>{
-      const el=e.currentTarget;pinned.current=el.scrollHeight-el.clientHeight-el.scrollTop<40;
-    }}>
-      {!room.items.length&&<p>{t("发一条消息，或让已连接的会话在这里留下进展。")}</p>}
-      {room.items.map(m=><article key={m.node} data-kind={m.kind}>
+    {(page.earlier||page.away)&&<div className="lc-talk-pages">
+      {page.earlier&&<button type="button" onClick={()=>{pause();page.previous();}}><ArrowUp size={13}/>{t("较早消息")}</button>}
+      {page.canAdvance&&<button type="button" onClick={page.next}>{t("较新消息")}</button>}
+      {page.away&&<button type="button" onClick={page.latest}><ArrowDown size={13}/>{t("回到最新")}</button>}
+    </div>}
+    {page.error&&<p role="alert">{page.error}</p>}
+    <div className="lc-talk-messages" role="log" ref={page.list} onScroll={page.scroll}>
+      {!page.viewing&&!page.items.length&&<p>{t("发一条消息，或让已连接的会话在这里留下进展。")}</p>}
+      {page.items.map(m=><article key={m.node} data-kind={m.kind}>
         <div className="lc-talk-by"><strong>{m.sender}</strong>{m.to&&<><ArrowRight size={13}/><strong>{m.to}</strong></>}
           <time dateTime={new Date(m.sent).toISOString()} title={new Date(m.sent).toLocaleString(intlLocale())}>
             {new Date(m.sent).toLocaleTimeString(intlLocale(),{hour:"2-digit",minute:"2-digit"})}</time></div>
@@ -73,6 +74,7 @@ export function RoomButton({room,space,view,title,access,go}:Props){
   const [seen,mark]=useState(0);
   const [follow,track]=useState(false);
   const welcomed=useRef("");
+  const panel=useRef<HTMLElement>(null);
   const close=useRef<HTMLButtonElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const current=room.current;
@@ -96,8 +98,17 @@ export function RoomButton({room,space,view,title,access,go}:Props){
   useEffect(()=>{
     if(!follow||!room.ready||!last||!access?.frame||access.canvasId!==view)return;
     const ids=last.reply_to?[last.reply_to,last.node]:[last.node];
-    const timer=window.setTimeout(()=>access.frame?.(ids,{avoidTools:true}),80);
-    return ()=>window.clearTimeout(timer);
+    let timer=0;
+    const frame=()=>{
+      window.clearTimeout(timer);
+      timer=window.setTimeout(()=>{
+        const rightBoundary=open?panel.current?.getBoundingClientRect().left:undefined;
+        access.frame?.(ids,{avoidTools:true,rightBoundary});
+      },80);
+    };
+    frame();
+    window.addEventListener("resize",frame);
+    return ()=>{window.clearTimeout(timer);window.removeEventListener("resize",frame);};
   },[follow,last?.node,last?.reply_to,access,view,open,room.ready]);
   useEffect(()=>{
     if(current?.dedicated&&room.active&&welcomed.current!==current.binding_id){
@@ -105,7 +116,6 @@ export function RoomButton({room,space,view,title,access,go}:Props){
       if(window.matchMedia("(min-width:1100px)").matches)toggle(true);
     }
   },[current?.binding_id,room.active]);
-  useEffect(()=>{if(open&&last)mark(last.seq);},[open,last?.seq]);
   useEffect(()=>{if(open&&!current)void room.refresh();},[open,room.refresh,!!current]);
   const collapse=()=>{toggle(false);trigger.current?.focus();};
   const invoke=async(body:Record<string,unknown>)=>{
@@ -121,7 +131,7 @@ export function RoomButton({room,space,view,title,access,go}:Props){
       onClick={()=>{if(!open)window.requestAnimationFrame(()=>close.current?.focus());toggle(v=>!v);}}>
       <MessageCircleMore size={17}/><span>{t("协作")}</span>{!open&&unread>0&&<b>{unread}</b>}
     </button>
-    {createPortal(<aside id="lc-talk" className="lc-talk" hidden={!open} aria-label={t("会话协作")}
+    {createPortal(<aside id="lc-talk" ref={panel} className="lc-talk" hidden={!open} aria-label={t("会话协作")}
       onKeyDown={e=>{e.stopPropagation();if(e.key==="Escape"&&!e.nativeEvent.isComposing)collapse();}}>
       <header><h2>{t("会话协作")}</h2>
         {room.active&&<label><input type="checkbox" checked={follow} onChange={e=>track(e.target.checked)}/>{t("跟随新消息")}</label>}
@@ -133,7 +143,8 @@ export function RoomButton({room,space,view,title,access,go}:Props){
         <div><b title={current.workspace}>{project(current.workspace)}</b><small>{current.write?t("可协作"):t("只读")}</small></div>
         <button type="button" disabled={busy} onClick={()=>void invoke({action:"disconnect",binding_id:current.binding_id})}><Unplug size={14}/>{t("断开")}</button>
       </div>
-      {room.active?<ReplyBox key={current.binding_id} room={room} go={node=>{track(false);collapse();go(node);}}/>:
+      {room.active?<ReplyBox key={current.binding_id} room={room} open={open} read={mark} pause={()=>track(false)}
+        go={node=>{track(false);collapse();go(node);}}/>:
         <div className="lc-talk-invite"><p>{t("已连接到另一张画布。")}</p><button type="button" onClick={()=>{collapse();go();}}>{t("前往协作画布")}<ArrowRight size={16}/></button></div>}
       </>:<div className="lc-talk-invite">
         <strong>{title}</strong>

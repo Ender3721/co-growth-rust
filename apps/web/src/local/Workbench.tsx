@@ -504,6 +504,7 @@ export function Workbench({account}:{account:AccountControls}){
     return ()=>window.removeEventListener("cg-memory-link",follow);
   });
   const host:CanvasHost={
+    initialReading:!!account.roomView&&account.roomView===current?.id,
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={enabled("ai.local")} guide={enabled("guide.tasks")} tasks={()=>showGuide(v=>v+1)}/>,
     enabled,explanation,explain:explanation==="available"?explain:undefined,
     placementAccess:canRead&&enabled("linking")?{

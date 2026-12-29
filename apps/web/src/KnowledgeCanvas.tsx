@@ -360,7 +360,13 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const [editingTextSession, setEditingTextSession] = useState<CanvasObjectTextSession | null>(null);
   const editingTextSessionRef = useRef<CanvasObjectTextSession | null>(null);
   const [inspectingNodeId,setInspectingNodeId]=useState<string|null>(null);
-  const [readingMode,setReadingMode]=useState(()=>{try{return localStorage.getItem("cg.canvas.reading-mode")==="true";}catch{return false;}});
+  const [readingMode,setReadingMode]=useState(()=>{
+    const fallback=!!host?.initialReading;
+    try{
+      const setting=localStorage.getItem("cg.canvas.reading-mode");
+      return setting===null?fallback:setting==="true";
+    }catch{return fallback;}
+  });
   const [studyMap, setMinimapVisible] = useState(() => { if (narrowGuest) return false; try { return localStorage.getItem("cg.canvas.minimap-visible") !== "false"; } catch { return true; } });
   // An inspection view has its own temporary map preference. Don't hide the
   // reader's regular minimap when they return to the editing workflow.
@@ -605,13 +611,19 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   useLayoutEffect(() => {
     const toolbar = canvasToolbarRef.current, dock = rightDockRef.current;
     if (!toolbar || !dock) return;
+    const stage=toolbar.closest<HTMLElement>(".canvas-fullscreen-stage");
+    const tools=dock.querySelector<HTMLElement>(".canvas-view-tools");
     const place = () => {
       const top = toolbar.offsetTop + toolbar.offsetHeight + 10;
       dock.style.top = `${top}px`;
       noticeAreaRef.current?.style.setProperty("--canvas-notice-top", `${top}px`);
+      stage?.style.setProperty("--canvas-tools-bottom", `${top+(tools?.offsetHeight??0)}px`);
     };
-    const observer = new ResizeObserver(place); observer.observe(toolbar); place();
-    return () => observer.disconnect();
+    const observer = new ResizeObserver(place);
+    observer.observe(toolbar);
+    if(tools)observer.observe(tools);
+    place();
+    return () => {observer.disconnect();stage?.style.removeProperty("--canvas-tools-bottom");};
   }, [toolbarCollapsed, detail.canvas.id]);
   activeCanvasIdRef.current = detail.canvas.id;
   latestCanvasStateRef.current = { title: canvasTitle, nodes: canvasNodes, edges: canvasEdges };
@@ -2391,14 +2403,32 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     selection:()=>[...canvasSelection.ids],
     viewport:()=>flowInstanceRef.current?.getViewport(),
     frame:(ids,options)=>{
-      const nodes=ids.filter(id=>visibleNodeIds.has(id)).map(id=>({id}));
+      const flow=flowInstanceRef.current;
+      let nodes=ids.filter(id=>visibleNodeIds.has(id)).map(id=>({id}));
+      if(!nodes.length||!flow)return;
       const surface=canvasSurfaceRef.current;
-      const dock=options?.avoidTools&&surface?.querySelector(".canvas-left-dock");
-      const inset=dock&&surface?dock.getBoundingClientRect().right-surface.getBoundingClientRect().left:0;
-      const padding=inset>0&&surface&&inset<surface.clientWidth/3
-        ?{left:`${Math.ceil(inset)+18}px` as const,right:"32px" as const,y:.36}:.21;
-      if(nodes.length)void flowInstanceRef.current?.fitView({nodes,padding,maxZoom:1.25,
-        duration:window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:200});
+      const duration=window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:200;
+      if(!options?.avoidTools||!surface){
+        void flow.fitView({nodes,padding:.21,maxZoom:1.25,duration});
+        return;
+      }
+      const rect=surface.getBoundingClientRect();
+      const dock=surface.querySelector(".canvas-left-dock")?.getBoundingClientRect();
+      const inset=dock?dock.right-rect.left:0;
+      const left=inset>0&&inset<rect.width/3?Math.ceil(inset)+18:24;
+      const right=Math.round(Math.max(32,rect.right-(options.rightBoundary??rect.right)+14));
+      const top=Math.min(145,Math.floor(rect.height*.19));
+      const bottom=Math.min(221,Math.floor(rect.height*.25));
+      // A long branch can extend well beyond the viewport. Keep the latest
+      // card legible instead of shrinking the whole conversation to fit.
+      if(nodes.length>1){
+        const bounds=flow.getNodesBounds(nodes.map(n=>n.id));
+        if(bounds.width*.84>rect.width-left-right||bounds.height*.84>rect.height-top-bottom){
+          nodes=nodes.slice(-1);
+        }
+      }
+      const px=(size:number):`${number}px`=>`${size}px`;
+      void flow.fitView({nodes,maxZoom:1.16,padding:{left:px(left),right:px(right),top:px(top),bottom:px(bottom)},duration});
     },
     locate:ids=>locateNode(ids.filter(k=>canvasNodesById.has(k))),
     select:ids=>canvasSelection.replace(ids.filter(k=>canvasNodesById.has(k))),

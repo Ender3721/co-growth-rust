@@ -187,10 +187,12 @@ pub fn post(s: Store, view: &str, msg: Message, owner: bool) -> Result<Value> {
                 .map(|c| if c.is_ascii() { 1 } else { 2 })
                 .sum::<usize>()
                 .max(1)
-                .div_ceil(42)
+                .div_ceil(46)
         })
         .sum::<usize>();
-    let (width, height) = (396., (96. + lines as f64 * 25.).clamp(170., 390.));
+    // The normal editor reserves space for the header, title and controls.
+    // The compact reader keeps the same body height when it hides them.
+    let (width, height) = (396., (154. + lines as f64 * 23.).clamp(194., 438.));
     let (x, y) = position(&next, parent, width, height)?;
     let node = id();
     let sent = now();
@@ -252,8 +254,16 @@ pub fn post(s: Store, view: &str, msg: Message, owner: bool) -> Result<Value> {
     Ok(receipt)
 }
 
-pub fn messages(s: Store, view: &str, after: u64, limit: u32, recent: bool) -> Result<Value> {
-    if !(1..=50).contains(&limit) || after > i64::MAX as u64 {
+pub fn messages(
+    s: Store,
+    view: &str,
+    after: u64,
+    before: Option<u64>,
+    limit: u32,
+    recent: bool,
+) -> Result<Value> {
+    let before = before.unwrap_or(i64::MAX as u64);
+    if !(1..=50).contains(&limit) || after > i64::MAX as u64 || before > i64::MAX as u64 {
         return Err(Error::Invalid);
     }
     let version = check(s, view)?;
@@ -261,14 +271,16 @@ pub fn messages(s: Store, view: &str, after: u64, limit: u32, recent: bool) -> R
     // Match the current card AND placement. Removing or replacing a card
     // immediately removes its contents from the feed, even on a stale cursor.
     let sql = format!(
-        "SELECT m.seq,m.node,m.sender,m.recipient,m.kind,m.parent,m.sent,m.card
-        FROM canvas_messages m WHERE m.space=?1 AND m.view=?2 AND m.seq>?3
+        "SELECT m.seq,m.node,m.sender,m.recipient,m.kind,
+          CASE WHEN EXISTS (SELECT 1 FROM refs p WHERE p.space=m.space AND p.view=m.view
+            AND p.placement=m.parent AND p.node=m.parent) THEN m.parent END,m.sent,m.card
+        FROM canvas_messages m WHERE m.space=?1 AND m.view=?2 AND m.seq>?3 AND m.seq<?4
         AND EXISTS (SELECT 1 FROM refs r WHERE r.space=m.space AND r.view=m.view
           AND r.object=m.card AND r.node=m.node)
-        ORDER BY m.seq {order} LIMIT ?4"
+        ORDER BY m.seq {order} LIMIT ?5"
     );
     let mut stmt = s.db.prepare(&sql)?;
-    let mut rows = stmt.query(params![s.space, view, after, limit + 1])?;
+    let mut rows = stmt.query(params![s.space, view, after, before, limit + 1])?;
     let mut items = Vec::new();
     while let Some(row) = rows.next()? {
         let card = s.get(&row.get::<_, String>(7)?)?;
