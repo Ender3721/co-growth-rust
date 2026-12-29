@@ -10,7 +10,7 @@
 
 ## 从源码构建
 
-从仓库根目录运行，需要 Node.js 22、pnpm 10、较新的 Rust stable 和 rustup。首次准备依赖需要联网。以下脚本只生成未签名候选，不会分发或安装到设备。
+从仓库根目录运行，需要 Node.js 24、pnpm 11、较新的 Rust stable 和 rustup。Apple 构建固定使用 Node.js 24.16.0 和 pnpm 11.5.0。首次准备依赖需要联网。以下脚本只生成未签名候选，不会分发或安装到设备。
 
 ### Android
 

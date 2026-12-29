@@ -1,7 +1,7 @@
 #!/bin/bash
 # Invoked by both Xcode targets. Xcode chooses the actual slice(s) to link.
 set -euo pipefail
-export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="$HOME/.cargo/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$root"
 if [ "${CG_PREPARED_WEB:-0}" != 1 ]; then
