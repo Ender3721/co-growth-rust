@@ -57,7 +57,8 @@ try {
     if (delta) await wheel(delta);
     assert(Math.abs(await zoom() - target) < .003, "wheel reached " + target);
   };
-  for (const offset of [11, 9, 8.5, 8, ...(collapsed ? [7.8, 7.75, 7.7, 7.5] : []), 7, 6, 5, 4, 2, -1, 5, 11]) {
+  const discrete = await page.evaluate(() => CSS.supports("opacity", "round(down, .5, 1)"));
+  for (const offset of [11, 9, 8.5, 8, ...(collapsed ? [7.8, 7.75, 7.7, 7.6, 7.55, 7.5] : []), 7, 6, 5, 4, 2, -1, 5, 11]) {
     const percent = full + offset;
     await setZoom(percent / 100);
     const frame = await page.evaluate(() => {
@@ -91,6 +92,10 @@ try {
       if (collapsed) {
         assert.ok(frame.heading + frame.mask * frame.ink > .8, "A collapsed card has no body to fall back on");
         if (frame.mode === "fading") {
+          if (discrete) {
+            assert.equal(frame.mask, Number(frame.alpha >= .15), "Wait for room before handing off the header");
+            assert.equal(frame.heading, 1 - frame.mask, "Exactly one collapsed title is visible");
+          }
           if (offset >= 8) assert.equal(frame.mask, 0, "The original header remains intact");
           if (offset <= 7.5) assert.equal(frame.heading, 0, "The expanding title must not bisect a visible header");
         }
