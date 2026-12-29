@@ -90,9 +90,12 @@ try {
   await scale(.52);
   const originalTitle = await title.inputValue();
   async function edit(text) {
-    await title.fill(text);
+    await title.click();
     const editor = page.locator('[data-id="research"] .node-title-input[contenteditable=true]');
     await editor.waitFor();
+    await page.waitForFunction(() => document.activeElement?.matches('.node-title-input[contenteditable=true]'));
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(text);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert(await editor.evaluate(el => {
       const style = getComputedStyle(el);
