@@ -1,4 +1,5 @@
 .lc-phone-tabs {display:none}
+.lc-shell .react-flow__viewport:where([style*="--lc-keyboard-offset"]) {translate:0 var(--lc-keyboard-offset)}
 .lc-entry-page .lc-language-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--teal);margin-bottom:16px}
 :is(.lc-entry-page .login-panel,.lc-settings .lc-preference) label.lc-language {display:inline-flex;flex-direction:row;align-items:center;gap:8px;color:var(--muted);margin:0}
 :is(.lc-entry-page,.lc-settings) label.lc-language select {width:auto;min-height:44px;height:auto;line-height:1.3;color:inherit;font:inherit;border:1px solid var(--line);border-radius:6px;background-color:var(--paper);padding:8px 26px 8px 10px}

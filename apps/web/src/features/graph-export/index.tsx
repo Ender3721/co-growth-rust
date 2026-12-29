@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from "rea
 import { createPortal } from "react-dom";
 import { Braces, Check, Code2, Download, FileUp, GitFork, Network, PanelsTopLeft, Table2, Waypoints, X } from "lucide-react";
 import { t, useUiLanguage } from "../../i18n";
+import { downloadFile } from "../../nativeFiles";
 import type { CanvasDetail } from "../../types";
 import { fileStem, prepareExport, targets, type Format, type Projection, type Table } from "./exchange";
 import { mixedDirections } from "./model";
@@ -31,16 +32,6 @@ function descriptions() {
     csv: [t("Excel 等电子表格"), t("用编号对应节点和连线。合并表还包含分组和成员编号。可分别导出节点表和连线表。")],
     json: [t("安卓离线阅读"), t("包含整张画布、全部正文、应用字段和附件信息，可能含内嵌文件。分享前请检查。")]
   };
-}
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob), link = document.createElement("a");
-  try {
-    link.href = url; link.download = name;
-    document.body.append(link); link.click();
-  } finally {
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-  }
 }
 const explanation = (error: unknown) => error instanceof Error ? error.message : t("导出失败");
 
@@ -91,10 +82,10 @@ function Panel({ detail, selection, enabled, relationKind, onOpenChange, onImpor
     return () => { element.close(); onOpenChange?.(false); };
   }, [onOpenChange]);
 
-  function save() {
+  async function save() {
     if (!file || (noRows && !native)) return;
     try {
-      download(file.blob, filename);
+      if (!await downloadFile(file.blob, filename)) return;
       onNotice(t("已开始下载 {0}。原画布保持不变。", filename));
       close();
     } catch (error) { fail(explanation(error)); }

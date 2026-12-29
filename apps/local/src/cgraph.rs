@@ -1,4 +1,5 @@
-//! Only a native dialog or a local shell launch can name a file. The UI
+//! Only a native dialog or a local shell launch can name an existing file.
+//! Sandboxed devices import a copy into the app's private directory. The UI
 //! receives a session-scoped handle and a content revision, never a path.
 mod workspace;
 use crate::{account::Active, db::Store, http::App};
@@ -218,6 +219,43 @@ pub fn notify(folder: &Path, path: &Path) -> io::Result<()> {
     Ok(())
 }
 impl Documents {
+    // The display name is untrusted. The destination is always a fresh,
+    // app-owned directory, even when two imports have the same name.
+    #[cfg(feature = "native")]
+    fn import_path(&self, encoded: &[u8], format: &str) -> Result<PathBuf> {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let invalid = || failure("图文档名称无效。");
+        if encoded.len() > 2048 {
+            return Err(invalid());
+        }
+        let name = String::from_utf8(STANDARD.decode(encoded).map_err(|_| invalid())?)
+            .map_err(|_| invalid())?;
+        let stem: String = name
+            .chars()
+            .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+            .take(48)
+            .collect();
+        let stem = stem.trim_matches([' ', '.']);
+        let stem = if stem.is_empty() { "Co-Growth" } else { stem };
+        let failed = || failure("无法保存本地副本，请检查剩余存储空间。");
+        let base = self.folder.with_file_name("documents");
+        if base.is_symlink() {
+            return Err(failed());
+        }
+        fs::create_dir_all(&base).map_err(|_| failed())?;
+        let dir = base.join(Uuid::new_v4().to_string());
+        fs::create_dir(&dir).map_err(|_| failed())?;
+        Ok(dir.join(format!("{stem}.{format}")))
+    }
+
+    fn destination(&self, format: &str, headers: &HeaderMap) -> Result<Option<PathBuf>> {
+        #[cfg(feature = "native")]
+        if let Some(encoded) = headers.get("x-cgraph-copy-name") {
+            return self.import_path(encoded.as_bytes(), format).map(Some);
+        }
+        dialog(Some(format), english(headers))
+    }
+
     pub fn new(data: &Path, initial: Option<PathBuf>) -> Self {
         Self {
             folder: data.join("cgraph-inbox"),
@@ -331,7 +369,7 @@ async fn save(
         let _guard = d.writing.lock().unwrap();
         let format = save_format(&headers)?;
         let (file, expected) = if token == "copy" {
-            let Some(file) = dialog(Some(format), english(&headers))? else {
+            let Some(file) = d.destination(format, &headers)? else {
                 return Ok(Json(Value::Null));
             };
             local(&file)?;
@@ -436,6 +474,28 @@ pub fn routes(d: Documents) -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "native")]
+    #[test]
+    fn imported_documents_are_private_versioned_copies() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let data = tempfile::tempdir().unwrap();
+        let d = Documents::new(data.path(), None);
+        let label = STANDARD.encode(r"../..\test:图");
+        let file = d.import_path(label.as_bytes(), "cgraphx").unwrap();
+        assert_eq!(file.parent().unwrap().parent().unwrap(), data.path().join("documents"));
+        assert_eq!(file.file_name().unwrap(), "test图.cgraphx");
+        let other = d.import_path(label.as_bytes(), "cgraphx").unwrap();
+        assert_ne!(file, other);
+        let original = b"PK\x03\x04x";
+        let edited = b"PK\x03\x04y";
+        write(&file, original, None).unwrap();
+        write(&other, original, None).unwrap();
+        write(&file, edited, Some(&revision(original))).unwrap();
+        assert!(write(&file, original, Some(&revision(original))).is_err());
+        assert_eq!(read(&file).unwrap(), edited);
+        assert_eq!(read(&other).unwrap(), original);
+        assert!(d.import_path(b"bad!", "cgraphx").is_err());
+    }
     #[test]
     fn native_formats_are_explicit_and_local() {
         for name in ["old.cgraph", "图.CGRAPHX", "a.b.CGraphX"] {

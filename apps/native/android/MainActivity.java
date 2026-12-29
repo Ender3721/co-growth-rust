@@ -17,7 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 
-/** Only the in-process Rust service may provide WebView content. No JS bridge. */
+/** Only the in-process Rust service may provide WebView content. */
 public final class MainActivity extends Activity {
     private static final int PICK = 20;
     private static native String startLocal(String dataRoot);
@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> selection;
+    private FileExport download;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -103,6 +104,7 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         web.setSaveEnabled(false);
         WebSettings settings = web.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " CoGrowthLocal/Android");
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -135,7 +137,9 @@ public final class MainActivity extends Activity {
                         Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (view != web) return;
+                if (view != web || !local(Uri.parse(url))) return;
+                if (download != null) download.dispose();
+                download = new FileExport(MainActivity.this, view, authority);
                 view.clearHistory();
                 view.setVisibility(View.VISIBLE);
                 if (root.getChildCount() > 1) root.removeViewAt(0);
@@ -174,6 +178,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == FileExport.SAVE && download != null) {
+            download.selected(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (code != PICK || selection == null) return;
         ValueCallback<Uri[]> reply = selection;
         selection = null;
@@ -201,6 +209,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
     private void disposeWeb() {
+        if (download != null) { download.dispose(); download = null; }
         if (selection != null) { selection.onReceiveValue(null); selection = null; }
         if (web != null) {
             root.removeView(web);

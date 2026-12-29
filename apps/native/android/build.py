@@ -106,7 +106,7 @@ def main():
         classes = work / "classes"
         classes.mkdir()
         run("javac", "-encoding", "UTF-8", "--release", "17", "-classpath", android, "-d", classes,
-            HERE / "MainActivity.java", *work.rglob("R.java"))
+            HERE / "MainActivity.java", HERE / "FileExport.java", *work.rglob("R.java"))
         run("java", "-cp", d8, "com.android.tools.r8.D8", "--lib", android,
             "--min-api", MIN_API, "--output", work, *classes.rglob("*.class"))
         with ZipFile(draft, "a") as archive:

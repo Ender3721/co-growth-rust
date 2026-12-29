@@ -7265,5 +7265,10 @@
   "创建第一张卡片": "Create your first card",
   "导出的副本保存在本地空间。": "An exported copy was saved in Local files.",
   "标准工作栏": "Standard toolbar",
-  "将「{0}」移出项目列表？内容和已有联动都会保留，可在分类“已移出”中恢复。": "Remove “{0}” from the list? Content and links will be kept. You can restore it under Removed."
+  "将「{0}」移出项目列表？内容和已有联动都会保留，可在分类“已移出”中恢复。": "Remove “{0}” from the list? Content and links will be kept. You can restore it under Removed.",
+  "图文档名称无效。": "Invalid graph document name.",
+  "无法保存本地副本，请检查剩余存储空间。": "Could not save a local copy. Check the free space on this device.",
+  "无法导出文件，请检查存储空间和文件权限。": "Could not export this file. Check available storage and file permissions.",
+  "已打开本地副本。编辑不会改动原文件，可使用「导出副本」保存到其他位置。": "Opened a local copy. Edits do not change the original file. Choose Export a copy to save elsewhere.",
+  "导出副本": "Export a copy"
 }

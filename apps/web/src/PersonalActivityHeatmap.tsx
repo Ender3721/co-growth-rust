@@ -56,7 +56,26 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
   }, [activity, language]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { const element = scrollRef.current; if (element) element.scrollLeft = element.scrollWidth; }, [activity]);
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    // Grid cells can start mid-month on narrow screens. Show only whole
+    // month labels, while leaving the entire year horizontally scrollable.
+    const labels = scroll.querySelectorAll<HTMLElement>(".heatmap-months span");
+    function align() {
+      const bounds = scroll!.getBoundingClientRect();
+      labels.forEach(label => {
+        const box = label.getBoundingClientRect();
+        label.style.visibility = box.left < bounds.left - 0.5 || box.left + label.scrollWidth > bounds.right + 0.5 ? "hidden" : "";
+      });
+    }
+    scroll.scrollLeft = scroll.scrollWidth;
+    align();
+    const resize = new ResizeObserver(align);
+    resize.observe(scroll);
+    scroll.addEventListener("scroll", align, {passive:true});
+    return () => { resize.disconnect(); scroll.removeEventListener("scroll", align); };
+  }, [activity, language]);
 
   function level(count: number) {
     if (!count) return 0;

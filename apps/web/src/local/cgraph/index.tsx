@@ -1,3 +1,5 @@
+import {keepEditorVisible} from "../keyboard";
+import {downloadFile,nativePlatform} from "../../nativeFiles";
 import {CanvasModes} from "../CanvasModes";
 import type {FlowPlan} from "@co-growth/contracts/graph";
 import {currentPlan,readPlan,scope} from "./flow";
@@ -23,7 +25,7 @@ import {session} from "../../api";
 import {t,useUiLanguage,useUiLanguagePreference} from "../../i18n";
 import {WorkbenchFrame} from "../../workbench-ui";
 import {defaultLayout} from "../../workbench-ui/layout";
-import {isGraphFile,loadFile,selectFile,saveFile,verifyFile,readCopy,closeFile,type FileRef} from "./device";
+import {isGraphFile,loadFile,selectFile,saveFile,verifyFile,readCopy,closeFile,exportFile,type FileRef} from "./device";
 import {emptyDocument,encodeDocument,insertion,type DocumentData} from "./document";
 import {LanguageButton,newFileSyntax,SaveCopy,type CopyOptions} from "./Preferences";
 import type {GraphFormat} from "./format";
@@ -37,6 +39,7 @@ type Current={current:Editor|null};
 const Context=createContext<Commands|null>(null);
 export function useGraphFiles(){return useContext(Context)!;}
 export function FileHost({children}:{children:ReactNode}){
+  useEffect(keepEditorVisible,[]);
   useUiLanguage();
   const account=useAccount();
   const [landing,land]=useState(false);
@@ -87,7 +90,7 @@ export function FileHost({children}:{children:ReactNode}){
       if(exiting.current||(editor.current?!editor.current.pause():leave.current&&!await leave.current())){
         await closeFile(ref);return;
       }
-      tell("");
+      tell(nativePlatform&&mode==="pick"?t("已打开本地副本。编辑不会改动原文件，可使用「导出副本」保存到其他位置。"):"");
       try{next.entry=await visit(next.ref,next.doc);}
       catch(e){tell(t("文件已打开，本地空间记录未更新。{0}",t(failure(e))));}
       setFiles(current=>[...current,next]);activate(next);
@@ -439,7 +442,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
         return doc.detail;
       }
       const encoded=await encodeDocument(doc,draft,!!copy,options?.syntax,options?.format,plan??undefined);
-      const saved=await saveFile(encoded.bytes,encoded.graph.format,copy?undefined:previous);
+      const saved=await saveFile(encoded.bytes,encoded.graph.format,copy?undefined:previous,draft.title);
       if(!saved)return;
       if(copy){runner.stop();await closeFile(previous);}
       opened.ref=saved;rename(saved.name);
@@ -532,6 +535,12 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
           {!!doc.attachments.length&&<button onClick={()=>inspect(true)} aria-label={t("附件 {0}",doc.attachments.length)}><Paperclip size={16}/><span>{t("附件")}</span> {doc.attachments.length}</button>}
           <LanguageButton source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
           <SaveCopy source={doc.graph.syntax} format={doc.graph.format} disabled={saving} onOpenChange={configure} saveAs={options=>void persist(options)}/>
+          {nativePlatform&&<button disabled={saving||working} aria-label={t("导出副本")} title={t("导出副本")} onClick={async()=>{
+            try{
+              if((modified||access.current?.document?.().dirty)&&!await persist())return;
+              await exportFile(opened.ref);
+            }catch(e){tell(errorText(e));}
+          }}><Download size={16}/><span>{t("导出副本")}</span></button>}
           <button disabled={saving} className="cg-primary" title={t("保存文件 (Ctrl+S)")} onClick={()=>void persist()}>{modified?<Save size={16}/>:<Check size={16}/>}{t("保存")}</button>
         </div>
       </header>
@@ -601,9 +610,9 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
 function AttachmentList({attachments,close}:{attachments:DocumentData["attachments"];close:()=>void}){
   return <Prompt title={t("文档附件")} cancel={close}>
       {attachments.map(a=><article key={a.id}><strong>{a.name}</strong><p>{a.description}</p>
-        <button onClick={()=>{
-          const url=URL.createObjectURL(new Blob([new Uint8Array(a.body)],{type:"application/octet-stream"}));
-          const link=document.createElement("a");link.href=url;link.download=a.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        <button onClick={async()=>{
+          try{await downloadFile(new Blob([new Uint8Array(a.body)],{type:"application/octet-stream"}),a.name);}
+          catch(e){alert(errorText(e));}
         }}>{t("保存附件副本")}</button></article>)}
     </Prompt>;
 }

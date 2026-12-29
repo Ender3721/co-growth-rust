@@ -111,19 +111,19 @@
     "from": "file.cgraph",
     "to": "canvas.workspace",
     "file": "apps/web/src/local/cgraph/index.tsx",
-    "line": 19
+    "line": 21
   },
   {
     "from": "file.cgraph",
     "to": "graph.run",
     "file": "apps/web/src/local/cgraph/index.tsx",
-    "line": 6
+    "line": 8
   },
   {
     "from": "file.cgraph",
     "to": "ui.custom",
     "file": "apps/web/src/local/cgraph/index.tsx",
-    "line": 24
+    "line": 26
   },
   {
     "from": "graph.generate",
