@@ -42,6 +42,8 @@ impl Device {
 }
 #[derive(Clone)]
 pub struct Active {
+    #[cfg(all(feature = "native", target_os = "macos"))]
+    pub(crate) room_choice: Arc<crate::room::Choice>,
     pub(crate) models: Arc<model_vault::ModelVault>,
     pub(crate) progress: crate::sync::Progress,
     pub db: Arc<Mutex<Connection>>,
@@ -85,6 +87,8 @@ impl Active {
         crate::runtime::attach(&db, dir)?;
         crate::cgraph::attach(&db, &dir.join("cgraph-files.sqlite3"))?;
         Ok(Self {
+            #[cfg(all(feature = "native", target_os = "macos"))]
+            room_choice: Default::default(),
             progress: Default::default(),
             models: Arc::new(model_vault::ModelVault::new(dir, device.as_ref())),
             offline: tokio::sync::watch::channel(device.as_ref().is_some_and(|d| d.offline)).0,
@@ -118,7 +122,7 @@ impl Active {
         }
     }
     pub fn identity(&self) -> Value {
-        json!({"device":self.device.as_ref().map(Device::visible),"localRooms":!cfg!(feature = "native")})
+        json!({"device":self.device.as_ref().map(Device::visible),"localRooms":cfg!(any(not(feature = "native"),target_os = "macos"))})
     }
 }
 struct Pending {
@@ -136,7 +140,7 @@ pub struct Accounts {
     pub transfers: tokio::sync::Mutex<()>,
 }
 impl Accounts {
-    #[cfg(not(feature = "native"))]
+    #[cfg(any(not(feature = "native"), target_os = "macos"))]
     pub(crate) fn with_current<T>(&self, run: impl FnOnce(&Active, &Path) -> Result<T>) -> Result<T> {
         let active = self.active.read().map_err(|_| Error::Storage)?;
         if active.device.as_ref().is_some_and(|device| !device.valid()) {

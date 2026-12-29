@@ -60,3 +60,4 @@
 .lc-talk button.lc-talk-primary:hover:not(:disabled) { filter:brightness(.91); }
 @media(max-width:960px) { .lc-shell .lc-talk-trigger span { display:none; } }
 @media(max-height:510px) { .lc-talk { top:8px; max-height:calc(100dvh - 16px); } .lc-talk header,.lc-talk-compose { padding-block:6px; } }
+.lc-talk-invite .lc-talk-picker {display:flex;justify-content:center;width:100%;margin:12px 0;min-height:40px;background:var(--teal-soft);color:var(--teal);border:1px solid var(--line)}

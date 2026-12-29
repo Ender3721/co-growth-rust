@@ -61,6 +61,7 @@ extension LocalHost: WKDownloadDelegate {
             let manager = FileManager.default
             defer { try? manager.removeItem(at: directory) }
             guard result == .OK, let destination = panel.url else { return }
+            defer { destination.stopAccessingSecurityScopedResource() }
             do {
                 let data = try Data(contentsOf: file, options: .mappedIfSafe)
                 try data.write(to: destination, options: .atomic)

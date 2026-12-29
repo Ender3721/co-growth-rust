@@ -165,5 +165,12 @@ final class MacWindowCheck {
         try await waitFor("close document") {
             await self.check("return !document.querySelector('.cg-file-editor') && !!document.querySelector('.cg-reopen');")
         }
+        step = "room picker registration"
+        guard await check("""
+            const picker = window.webkit?.messageHandlers?.cgRoom;
+            if (!picker) return false;
+            const invalid = await picker.postMessage({action:'invalid'});
+            return invalid === 'invalid' && await picker.postMessage({action:'clear'}) === 'cleared';
+            """) else { throw Failure.failed }
     }
 }

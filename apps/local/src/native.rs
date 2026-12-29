@@ -170,5 +170,53 @@ pub unsafe extern "C" fn cg_local_offer(name: *const c_char, descriptor: c_int) 
     .unwrap_or(0)
 }
 
+/// # Safety
+/// AppKit supplies a user-selected folder and the active canvas identifiers
+/// as NUL-terminated UTF-8 strings. A null folder forgets a pending choice.
+/// This operation cannot grant access. The canvas must approve it separately.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn cg_local_room_choice(
+    directory: *const c_char,
+    space: *const c_char,
+    view: *const c_char,
+) -> c_int {
+    std::panic::catch_unwind(|| {
+        let accounts = INSTANCE.lock().ok()?.as_ref()?.accounts.clone();
+        if directory.is_null() {
+            accounts.with_current(|a, _| a.room_choice.clear()).ok()?;
+        } else {
+            if space.is_null() || view.is_null() {
+                return None;
+            }
+            let directory = unsafe { CStr::from_ptr(directory) }.to_str().ok()?;
+            let space = unsafe { CStr::from_ptr(space) }.to_str().ok()?;
+            let view = unsafe { CStr::from_ptr(view) }.to_str().ok()?;
+            accounts
+                .with_current(|a, _| a.room_choice.review(Path::new(directory), space, view))
+                .ok()?;
+        }
+        Some(1)
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(0)
+}
+
+/// A confirmed window close or WebKit termination must end agent access
+/// even if AppKit keeps this process running for Finder and the Dock.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub extern "C" fn cg_local_end_room() {
+    let _ = std::panic::catch_unwind(|| {
+        let accounts = INSTANCE.lock().ok()?.as_ref()?.accounts.clone();
+        accounts
+            .with_current(|a, _| a.room_choice.window_closed())
+            .ok()
+    });
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod mac_room_tests;
 #[cfg(test)]
 mod tests;

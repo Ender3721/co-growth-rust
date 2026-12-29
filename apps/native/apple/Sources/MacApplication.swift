@@ -20,6 +20,7 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     let host = LocalHost()
     private(set) var window: NSWindow?
+    private var picker: MacRoomPicker?
     private var titleObservation: NSKeyValueObservation?
     private var stateObservation: AnyCancellable?
     private var checkingClose = false
@@ -38,6 +39,7 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        picker = MacRoomPicker(host: host)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1150, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -60,6 +62,8 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         stateObservation = host.$state.sink { [weak self] state in
             if state == .ready {
                 DispatchQueue.main.async { self?.receiveNext() }
+            } else if state == .failed {
+                DispatchQueue.main.async { self?.picker?.end() }
             }
         }
         showLibrary()
@@ -137,7 +141,11 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         for url in urls {
             guard url.isFileURL, (url.host ?? "").isEmpty || url.host == "localhost",
                   ["cgraph", "cgraphx"].contains(url.pathExtension.lowercased()),
-                  pending.count < 16 else { rejected = true; continue }
+                  pending.count < 16 else {
+                if url.isFileURL { url.stopAccessingSecurityScopedResource() }
+                rejected = true
+                continue
+            }
             pending.append(url)
             accepted = true
         }
@@ -182,6 +190,8 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             self.imports.async { [weak self] in
                 let accepted = importGraph(url)
+                // Release AppKit's implicit Finder / Open Panel access too.
+                url.stopAccessingSecurityScopedResource()
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.receiving = false
@@ -236,6 +246,10 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return .terminateCancel
     }
 
+    func windowWillClose(_ notification: Notification) {
+        picker?.end()
+    }
+
     private func checkClose(quit: Bool) {
         guard let window, !checkingClose, window.attachedSheet == nil else { return }
         if window.isMiniaturized { showLibrary() }
@@ -250,6 +264,7 @@ final class MacApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return
             }
             if quit {
+                self.picker?.end()
                 self.allowTermination = true
                 NSApp.terminate(nil)
             } else {

@@ -11,6 +11,8 @@ test -s "$out/libco_growth_local.a"
 work="$(mktemp -d "${TMPDIR:-/tmp}/cogrowth-mac.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 cd "$root"
+# Run the native approval, link and revocation checks on a real Unix filesystem.
+cargo test --locked -p co-growth-local --lib --features native -- room::grant::selected:: native::mac_room_tests::
 xcrun --sdk macosx swiftc -swift-version 5 "$here/Tests/RunningApplication.swift" -o "$work/running"
 python3 -B "$here/mac-smoke.py" package "$work" "$out"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -D CG_MAC_CHECK \

@@ -22,7 +22,7 @@ mod plans;
 mod progress;
 mod projects;
 mod reuse;
-#[cfg(not(feature = "native"))]
+#[cfg(any(not(feature = "native"), target_os = "macos"))]
 mod room;
 mod sync;
 use information_core::placement as projection;

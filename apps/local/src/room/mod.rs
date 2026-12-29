@@ -3,6 +3,8 @@
 mod board;
 mod edit;
 mod grant;
+#[cfg(all(feature = "native", target_os = "macos"))]
+pub(crate) use grant::Choice;
 #[cfg(test)]
 mod tests;
 use crate::{
@@ -115,7 +117,7 @@ impl Bridge {
                 *current = None;
                 self.signal();
             }
-            let root = self.root.as_deref().ok_or(Error::Unavailable)?;
+            let offers = grant::Offers::for_session(self.root.as_deref(), a)?;
             match op {
                 Some(Control::Connect {
                     key,
@@ -128,7 +130,7 @@ impl Bridge {
                         return Err(Error::Conflict);
                     }
                     *current = Some(Grant::connect(
-                        root,
+                        &offers,
                         self.port,
                         a,
                         &key,
@@ -168,7 +170,7 @@ impl Bridge {
                 None => {}
             }
             let pending = if requests && current.is_none() {
-                grant::pending(root)
+                offers.pending()?
             } else {
                 vec![]
             };
@@ -299,7 +301,13 @@ async fn dispatch(State(b): State<Shared>, headers: HeaderMap, Json(call): Json<
 }
 
 pub fn routes(accounts: Arc<Accounts>, host: &str) -> Router<crate::http::App> {
-    let root = grant::root();
+    // A sandboxed Mac can use only the folder chosen in the app. It must
+    // never discover requests from HOME or honor a dedicated-room launch.
+    let root = if cfg!(feature = "native") {
+        None
+    } else {
+        grant::root()
+    };
     let port = host
         .parse::<std::net::SocketAddr>()
         .map(|s| s.port())

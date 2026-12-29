@@ -395,7 +395,7 @@ async fn canvas_reply(
 }
 pub fn router(a: App) -> Router {
     let routes = Router::new();
-    #[cfg(not(feature = "native"))]
+    #[cfg(any(not(feature = "native"), target_os = "macos"))]
     let routes = routes.merge(crate::room::routes(a.accounts.clone(), &a.host));
     routes
         .merge(crate::account::routes())

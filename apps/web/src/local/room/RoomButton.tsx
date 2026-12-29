@@ -7,6 +7,7 @@ import type {CanvasAccess} from "../../features/canvas-workspace";
 import {intlLocale,t} from "../../i18n";
 import {failure} from "../repository";
 import type {Message,Room} from "./useRoom";
+import {macRoom,useMacRequest} from "./macRequest";
 import "./room.css";
 
 const kinds:Record<string,string>={progress:"进展",question:"提问",answer:"回复",decision:"决定",blocked:"待协助",done:"已完成"};
@@ -61,7 +62,7 @@ function ReplyBox({room,open,read,pause,go}:Replies){
           if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void send();}
         }}/>
       {error&&<p role="alert">{error}</p>}
-      <div><small>{t("Ctrl + Enter 发送")}</small><button type="submit" className="lc-talk-primary" disabled={!draft.trim()||sending}><SendHorizontal size={15}/>{t("发送")}</button></div>
+      <div><small>{t(macRoom?"⌘ + Enter 发送":"Ctrl + Enter 发送")}</small><button type="submit" className="lc-talk-primary" disabled={!draft.trim()||sending}><SendHorizontal size={15}/>{t("发送")}</button></div>
     </form>
   </>;
 }
@@ -78,6 +79,29 @@ export function RoomButton({room,space,view,title,access,go}:Props){
   const close=useRef<HTMLButtonElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const current=room.current;
+  const request=useMacRequest(room.enabled&&open&&!current,space,view);
+  const invitations=macRoom&&!request.review?[]:room.requests;
+  useEffect(()=>{
+    if(!macRoom||!room.enabled)return;
+    const end=()=>{toggle(false);report("");void room.refresh();};
+    window.addEventListener("cg-room-ended",end);
+    return ()=>window.removeEventListener("cg-room-ended",end);
+  },[room.enabled,room.refresh]);
+  const expiry=macRoom&&open&&!current?invitations[0]?.expires:undefined;
+  useEffect(()=>{
+    if(!expiry)return;
+    const timer=window.setTimeout(()=>{
+      request.clear();
+      report(t("请求已过期。请让插件重新发起连接，再选择请求目录。"));
+    },Math.max(0,expiry-Date.now()));
+    return ()=>window.clearTimeout(timer);
+  },[expiry]);
+  const selectRequest=async()=>{
+    wait(true);report("");
+    try{await request.choose(room.refresh);}
+    catch(e){report(failure(e));}
+    finally{wait(false);}
+  };
   const last=room.items[room.items.length-1];
   const unread=room.items.filter(m=>m.seq>seen).length;
   useEffect(()=>{
@@ -116,12 +140,16 @@ export function RoomButton({room,space,view,title,access,go}:Props){
       if(window.matchMedia("(min-width:1100px)").matches)toggle(true);
     }
   },[current?.binding_id,room.active]);
-  useEffect(()=>{if(open&&!current)void room.refresh();},[open,room.refresh,!!current]);
+  useEffect(()=>{if(!macRoom&&open&&!current)void room.refresh();},[open,room.refresh,!!current]);
   const collapse=()=>{toggle(false);trigger.current?.focus();};
   const invoke=async(body:Record<string,unknown>)=>{
     wait(true);report("");
     try{await room.control(body);}
-    catch(e){report(failure(e));void room.refresh();}
+    catch(e){
+      report(failure(e));
+      if(macRoom)request.clear();
+      void room.refresh();
+    }
     finally{wait(false);}
   };
   if(!room.enabled)return null;
@@ -135,7 +163,7 @@ export function RoomButton({room,space,view,title,access,go}:Props){
       onKeyDown={e=>{e.stopPropagation();if(e.key==="Escape"&&!e.nativeEvent.isComposing)collapse();}}>
       <header><h2>{t("会话协作")}</h2>
         {room.active&&<label><input type="checkbox" checked={follow} onChange={e=>track(e.target.checked)}/>{t("跟随新消息")}</label>}
-        {!current&&<button type="button" aria-label={t("刷新项目请求")} title={t("刷新项目请求")} onClick={()=>void room.refresh()}><RefreshCw size={16}/></button>}
+        {!macRoom&&!current&&<button type="button" aria-label={t("刷新项目请求")} title={t("刷新项目请求")} onClick={()=>void room.refresh()}><RefreshCw size={16}/></button>}
         <button type="button" ref={close} aria-label={t("关闭")} onClick={collapse}><X size={18}/></button>
       </header>
       {(error||room.error)&&<p role="alert">{error||room.error}</p>}
@@ -148,18 +176,21 @@ export function RoomButton({room,space,view,title,access,go}:Props){
         <div className="lc-talk-invite"><p>{t("已连接到另一张画布。")}</p><button type="button" onClick={()=>{collapse();go();}}>{t("前往协作画布")}<ArrowRight size={16}/></button></div>}
       </>:<div className="lc-talk-invite">
         <strong>{title}</strong>
-        {room.requests.length===0?<><p>{t("在 Codex 或 DeepSeek Harness 中说")}</p>
+        {invitations.length===0?<><p>{t("在 Codex 或 DeepSeek Harness 中说")}</p>
           <blockquote>{t("用 Co-Growth 连接我打开的本地画布。")}</blockquote>
-          <p>{t("发起请求后，点上方刷新，选择要连接的项目。")}</p></>:
+          {macRoom?<p>{t("复制插件给出的请求目录。选择文件夹时按 ⇧⌘G，粘贴目录并按回车。")}</p>:
+            <p>{t("发起请求后，点上方刷新，选择要连接的项目。")}</p>}</>:
           <><p>{t("仅允许所选项目的会话读取这张画布的文字和关系。允许协作后，还能发消息、添加卡片和连线、修改独立节点。")}</p>
           <p>{t("会话可能把读到的内容交给你选用的模型。请先确认这张画布可以共享。")}</p>
-          {room.requests.map(r=><section key={r.binding_id}>
+          {invitations.map(r=><section key={r.binding_id}>
             <b>{project(r.workspace)}</b><small>{r.workspace}</small>
             <div>{[false,true].map(write=><button type="button" key={String(write)} disabled={busy}
               className={write?"lc-talk-primary":""}
               onClick={()=>void invoke({action:"connect",key:r.key,binding_id:r.binding_id,space,view,write})}>{write?t("允许协作"):t("只读")}</button>)}</div>
           </section>)}</>}
-        <small>{t("仅限本机。断开、退出账号或关闭本地版后，连接失效。已有卡片会保留。")}</small>
+        {macRoom&&<button type="button" className="lc-talk-picker" disabled={busy}
+          onClick={()=>void selectRequest()}>{t(invitations.length?"选择其他请求目录…":"选择请求目录…")}</button>}
+        <small>{t(macRoom?"断开、退出账号或关闭窗口后，连接失效。已有卡片会保留。":"仅限本机。断开、退出账号或关闭本地版后，连接失效。已有卡片会保留。")}</small>
       </div>}
     </aside>,document.body)}
   </>;

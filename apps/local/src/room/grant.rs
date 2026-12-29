@@ -27,7 +27,7 @@ fn hex(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
     pub workspace: String,
@@ -41,10 +41,26 @@ fn load(root: &Path, key: &str) -> Result<Request> {
     if !hex(key) {
         return Err(Error::Invalid);
     }
+    read_request(&root.join(key).join("request.json"))
+}
+
+fn read_request(path: &Path) -> Result<Request> {
+    let meta = path.symlink_metadata().map_err(|_| Error::Missing)?;
+    if !meta.is_file() || meta.len() > 8192 {
+        return Err(Error::Invalid);
+    }
     let mut bytes = Vec::new();
-    let path = root.join(key).join("request.json");
-    fs::File::open(&path)
-        .and_then(|f| f.take(8193).read_to_end(&mut bytes))
+    let file = fs::File::open(path).map_err(|_| Error::Missing)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let opened = file.metadata().map_err(|_| Error::Missing)?;
+        if opened.nlink() != 1 || (opened.dev(), opened.ino()) != (meta.dev(), meta.ino()) {
+            return Err(Error::Invalid);
+        }
+    }
+    file.take(8193)
+        .read_to_end(&mut bytes)
         .map_err(|_| Error::Missing)?;
     if bytes.len() > 8192 {
         return Err(Error::Invalid);
@@ -77,7 +93,38 @@ pub fn pending(root: &Path) -> Vec<Value> {
     }).take(32).collect()
 }
 
+#[cfg(any(test, all(feature = "native", target_os = "macos")))]
+mod selected;
+#[cfg(all(feature = "native", target_os = "macos"))]
+pub(crate) use selected::Choice;
+
+pub(super) enum Offers<'a> {
+    Directory(&'a Path),
+    #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+    Selected(&'a selected::Choice),
+}
+
+impl<'a> Offers<'a> {
+    pub(super) fn for_session(root: Option<&'a Path>, _active: &'a Active) -> Result<Self> {
+        #[cfg(all(feature = "native", target_os = "macos"))]
+        if root.is_none() {
+            return Ok(Self::Selected(&_active.room_choice));
+        }
+        root.map(Self::Directory).ok_or(Error::Unavailable)
+    }
+
+    pub(super) fn pending(&self) -> Result<Vec<Value>> {
+        match self {
+            Self::Directory(root) => Ok(pending(root)),
+            #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+            Self::Selected(choice) => choice.pending(),
+        }
+    }
+}
+
 pub struct Grant {
+    #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+    window: Option<selected::WindowLease>,
     directory: PathBuf,
     owner: Weak<Mutex<Connection>>,
     request: Request,
@@ -94,6 +141,10 @@ impl Grant {
         &self.request.binding_id
     }
     pub fn owns(&self, active: &Active) -> bool {
+        #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+        if self.window.as_ref().is_some_and(|lease| !lease.current()) {
+            return false;
+        }
         self.owner.ptr_eq(&Arc::downgrade(&active.db))
     }
     pub fn accepts(&self, bearer: &str) -> bool {
@@ -113,14 +164,7 @@ impl Grant {
         // Only one process can claim this exact request. A fresh request gets a fresh ID.
         let claim = self.directory.join(format!("{}.claim", self.binding()));
         fs::rename(self.directory.join("request.json"), &claim).map_err(|_| Error::Conflict)?;
-        let same = fs::read(&claim)
-            .ok()
-            .and_then(|v| serde_json::from_slice::<Request>(&v).ok())
-            .is_some_and(|r| {
-                r.binding_id == self.binding()
-                    && r.proof == self.request.proof
-                    && r.workspace == self.request.workspace
-            });
+        let same = read_request(&claim).is_ok_and(|r| r == self.request);
         if !same {
             if !self.directory.join("request.json").exists() {
                 let _ = fs::rename(&claim, self.directory.join("request.json"));
@@ -133,8 +177,8 @@ impl Grant {
         Ok(())
     }
 
-    pub fn connect(
-        root: &Path,
+    pub(super) fn connect(
+        offers: &Offers<'_>,
         port: u16,
         a: &Active,
         key: &str,
@@ -143,7 +187,16 @@ impl Grant {
         view: Id,
         write: bool,
     ) -> Result<Self> {
-        let request = load(root, key)?;
+        #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+        let window = match offers {
+            Offers::Selected(choice) => Some(choice.lease()),
+            Offers::Directory(_) => None,
+        };
+        let (directory, request) = match offers {
+            Offers::Directory(root) => (root.join(key), load(root, key)?),
+            #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+            Offers::Selected(choice) => choice.consume(key, binding, &space, &view)?,
+        };
         if request.dedicated || request.binding_id != binding {
             return Err(Error::Conflict);
         }
@@ -156,11 +209,13 @@ impl Grant {
             }
         }
         let g = Self {
-            directory: root.join(key),
+            directory,
             owner: Arc::downgrade(&a.db),
             request,
             view,
             space,
+            #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+            window,
             write,
         };
         g.announce(port)?;
@@ -215,6 +270,8 @@ impl Grant {
             request,
             view,
             space,
+            #[cfg(any(test, all(feature = "native", target_os = "macos")))]
+            window: None,
             write: true,
         };
         g.announce(port)?;
