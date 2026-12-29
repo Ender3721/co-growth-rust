@@ -19,6 +19,12 @@
 .canvas-node-card.is-fitted .node-card-body {padding:0 5px 4px}
 .canvas-node-card.is-fitted :is(.node-title-input,.canvas-formatted-title,h3) {margin:0;padding:0 3px;min-height:20px;height:20px;font-size:13px;line-height:18px;text-overflow:ellipsis}
 .canvas-node-card.is-fitted > header :is(.node-title-input,.canvas-formatted-title):not(:focus) {background:transparent;border-color:transparent}
+/* Clip inline titles only. An editable title scrolls with its caret, a formatted preview uses an ellipsis. */
+.canvas-node-card .node-title-input.rich-markdown-input {white-space:pre;overflow:hidden;text-overflow:clip}
+.canvas-node-card .node-title-input.rich-markdown-input p {white-space:inherit}
+.canvas-node-card.is-fitted > header .rich-markdown-host {font-size:13px}
+.canvas-node-card.is-fitted .canvas-formatted-title {overflow:hidden;align-content:start}
+.canvas-node-card.is-fitted .canvas-formatted-title .markdown-content p {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .canvas-node-card.is-fitted.reading-compact .node-card-body {padding-top:3px}
 .canvas-node-card.is-fitted .node-main-content {margin-top:3px;flex:1 1 0}
 .canvas-node-card.is-fitted .node-main-content :is(.node-content.locked,.node-content-editor) {padding:2px 4px;font-size:12px;line-height:1.4;scrollbar-width:thin}
