@@ -1,4 +1,6 @@
 import {api,post} from "../api";
+import {t} from "../i18n";
+import {nativePlatform} from "../nativeFiles";
 import type {Progress,ProgressStore} from "../features/guide-tasks";
 
 type Protocol={capability:string;input:string;output:string;version:number};
@@ -45,9 +47,15 @@ export function tasks(space:string,canvas:string):ProgressStore{
   }};
 }
 export const layers={core:"常驻内核",base:"基础模块",extension:"进阶模块"};
+export const mobileModel=(id:string)=>id==="ai.local"&&(nativePlatform==="Android"||nativePlatform==="iOS");
+export function locationLabel(r:Runtime,mod:Implementation){
+  return mod.location==="external"?t("外部服务"):mod.location==="cloud"?t("云端"):
+    r.network.includes(mod.id)||mod.id==="device.login"?t("需联网"):t("本机");
+}
 export function phase(r:Runtime,id:string){
   const tag=r.offline&&r.network.includes(id)&&r.device.installed[id];
   const phase=r.phases[id];
-  return tag&&phase==="running"?"离线":tag?"离线 · "+phaseNames[phase]:phaseNames[phase];
+  if(mobileModel(id)&&phase==="running")return t("已接入 · 未附带模型");
+  return tag&&phase==="running"?t("离线"):tag?t("离线")+" · "+t(phaseNames[phase]):t(phaseNames[phase]);
 }
 export type Apply=(operation:Change)=>void;

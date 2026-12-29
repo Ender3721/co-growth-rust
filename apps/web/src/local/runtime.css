@@ -78,3 +78,38 @@
  .run-columns.is-list nav .run-item {width:50%;}
  .run-columns.is-list nav .run-item svg {display:none;}
 }
+.run-access {margin:6px 8px 10px;font-size:13px;color:var(--muted);line-height:1.55}
+.run-technical summary {min-height:44px;line-height:44px;color:var(--teal);cursor:pointer;font-size:14px}
+.run-technical {margin-bottom:18px}
+@media(max-width:720px){
+ .run-app[data-mobile] {background:var(--surface)}
+ .run-app[data-mobile] .run-header h1>span {display:none}
+ .run-app[data-mobile] .run-header h1 b {border-left:0;padding-left:0;margin:0}
+ .run-app[data-mobile] .run-header .run-brand-row {flex-wrap:nowrap}
+ .run-app[data-mobile] .run-header button,.run-app[data-mobile] aside button,.run-review .run-actions button {min-height:44px}
+ .run-app[data-mobile] .run-header .run-actions {gap:0}
+ .run-app[data-mobile] .run-header .run-actions button {padding-inline:5px}
+ .run-app[data-mobile] .run-header .run-actions button svg {display:none}
+ .run-app[data-mobile] .run-search {min-height:44px}
+ .run-app[data-mobile] .run-search input {font-size:16px}
+ .run-app[data-mobile] .run-columns.is-list nav .run-item {
+   width:100%;min-height:62px;font-size:16px;gap:12px;line-height:1.35;
+   border-radius:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;
+ }
+ .run-app[data-mobile] .run-columns.is-list nav .run-item>svg {display:block;color:var(--muted)}
+ .run-app[data-mobile] .run-columns.is-list nav .run-item span+span {display:none}
+ .run-app[data-mobile] .run-columns.is-list nav .run-item small {font-size:13px}
+ .run-app[data-mobile] .run-columns.is-list.inspecting {display:block;min-height:0}
+ .run-app[data-mobile] .run-columns.is-list.inspecting nav {display:none}
+ .run-app[data-mobile] .run-columns.is-list.inspecting aside {height:100%;box-sizing:border-box;overscroll-behavior:contain}
+ .run-app[data-mobile] .run-columns aside .run-close {position:sticky;top:0;z-index:2;min-width:44px}
+ .run-app[data-mobile] .run-columns aside .run-row button:last-child {flex-shrink:0;padding-inline:10px}
+ .run-app[data-mobile] .run-info p,.run-app[data-mobile] .run-info button,.run-review p,.run-review label {font-size:14px}
+ .run-app[data-mobile] .run-info code {background:var(--surface)}
+}
+@media(max-width:380px){
+ .run-app[data-mobile] .run-header .run-return {font-size:13px}
+ .run-app[data-mobile] .run-header .run-toolbar {gap:4px;padding-inline:8px}
+ .run-app[data-mobile] .run-header .run-modes button {gap:3px;padding:4px}
+ .run-app[data-mobile] .run-header .run-actions button {padding-inline:4px}
+}

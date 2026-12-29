@@ -5,7 +5,7 @@ import {setChildToParentArrows,useChildToParentArrows} from "../graphArrowPrefer
 import {SkinView} from "../SkinView";
 import {LanguageChoice} from "./LanguageChoice";
 import type {Layout} from "../workbench-ui/layout";
-import {phase,type Runtime} from "./runtime";
+import {mobileModel,phase,type Runtime} from "./runtime";
 import {useModuleChanges} from "./RuntimeInspector";
 import "./settings.css";
 import {ModelAccess,useModelAccess} from "./ModelAccess";
@@ -24,7 +24,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
   const disabled=busy||change.busy;
   const {modules}=r.catalog;
   const extensions=Object.values(modules).filter(m=>m.layer==="extension");
-  const matches=extensions.filter(m=>[m.scope,m.name,m.task,m.id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const matches=extensions.filter(m=>[m.scope,m.name,m.task,m.id,t(m.scope),t(m.name),t(m.task)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const scopes=Array.from(new Set(matches.map(m=>m.scope)));
   function panel(index:number,content:ReactNode){
     const id=tabs[index][0];
@@ -77,7 +77,8 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
         {provider("model",t("解词模型"))}
         <p>{!r.enabled.includes("ai.explain")?t("解词已暂停，可在进阶设置中查看。"):
           r.report.bound.model?.[0]==="ai.personal"?t("发送前会显示服务地址和你勾选的内容。"):
-          r.report.bound.model?.[0]==="ai.hosted"?t("每次生成前需确认发送的词句和上下文。"):t("使用本机模型时，词句和上下文留在这台设备上。")}</p>
+          r.report.bound.model?.[0]==="ai.hosted"?t("每次生成前需确认发送的词句和上下文。"):
+          mobileModel(r.report.bound.model?.[0]??"")?t("本机模型需要另行安装。手机本地版未附带模型，文字和画布编辑不受影响。"):t("使用本机模型时，词句和上下文留在这台设备上。")}</p>
         {category===0&&<ModelAccess state={personal} disabled={disabled} selected={r.report.bound.model?.[0]==="ai.personal"}/>}
         <button className="lc-configure" disabled={disabled} onClick={()=>configure("ai.explain")}>{t("配置解词模块")} <ArrowRight size={15}/></button>
       </section>
@@ -111,9 +112,9 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
             const on=r.device.installed[m.id];
             return <div key={m.id} className="lc-module-setting">
               <div><strong>{t(m.name)}</strong> <small>{phase(r,m.id)}</small><p>{t(m.task)}</p></div>
-              <button className="lc-configure" disabled={disabled} aria-label={"配置"+m.name} onClick={()=>configure(m.id)}>{t("配置")}</button>
+              <button className="lc-configure" disabled={disabled} aria-label={t("配置{0}",t(m.name))} onClick={()=>configure(m.id)}>{t("配置")}</button>
               {on===undefined?<button disabled={disabled} onClick={()=>change.edit({op:"install",id:m.id})}>{t("加入")}</button>:
-                <button role="switch" aria-checked={on} aria-label={m.name} disabled={disabled}
+                <button role="switch" aria-checked={on} aria-label={t(m.name)} disabled={disabled}
                   onClick={()=>change.edit({op:on?"disable":"enable",id:m.id})}/>}
             </div>;
           })}

@@ -300,6 +300,9 @@ export function Workbench({account}:{account:AccountControls}){
       if(event.defaultPrevented)return;
       const dialogs=document.querySelectorAll<HTMLDialogElement>("dialog[open]");
       const dialog=dialogs[dialogs.length-1];
+      // The mobile builder steps back through details and search first.
+      // Listeners on the window target may run in registration order.
+      if(dialog?.matches(".lc-builder")&&dialog.querySelector(".run-app[data-mobile]"))return;
       if(dialog){
         event.preventDefault();
         if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
@@ -637,6 +640,6 @@ export function Workbench({account}:{account:AccountControls}){
       </div>
     </section>}
     {editor&&tools}
-    {build&&<Construction data={{...runtime,offline}} initial={build==="all"?"":build} apply={configure} back={leaveBuilder}/>}
+    {build&&<Construction data={{...runtime,offline}} signedIn={!!account.device} initial={build==="all"?"":build} apply={configure} back={leaveBuilder}/>}
   </WorkbenchFrame>;
 }
