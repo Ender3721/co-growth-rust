@@ -90,6 +90,7 @@ export function CanvasOverviewScene({ faces, edges, sceneWidth, children }: {
   faces: OverviewFace[]; edges: OverviewLink[]; sceneWidth?: number; children: ReactNode;
 }) {
   const [typography] = useState(() => new OverviewTypography());
+  useLayoutEffect(() => typography.listenForFonts(), [typography]);
   useLayoutEffect(() => {
     typography.update(faces.map(face => ({ ...face, title: face.title.trim() || t("未命名卡片") })), edges, sceneWidth);
   }, [typography, faces, edges, sceneWidth]);

@@ -122,6 +122,23 @@ try {
   console.log("fallback", JSON.stringify(dense));
   assert(dense.some(item => item.title === "未命名卡片"));
   assert(dense.every(item => item.fits) && dense[1].size < 24 && dense[1].size === dense[2].size && dense[2].size === dense[3].size);
+  const delayed = await page.addStyleTag({ content:
+    '.canvas-overview-title > span { font-family: LateTestFont, Arial, sans-serif !important }' });
+  await show("map", [card("root", "字体", 0, 0), card("long", "i".repeat(21), 450, 0, "root"),
+    card("short", "Short", 450, 300, "root")], []);
+  const beforeFont = await snapshot();
+  await page.evaluate(async () => {
+    const font = new FontFace("LateTestFont", 'local("Courier New"), local("Liberation Mono"), local("DejaVu Sans Mono")', { weight: "700" });
+    document.fonts.add(font);
+    await font.load();
+    await document.fonts.ready;
+  });
+  await settle();
+  const afterFont = await snapshot();
+  assert(afterFont.every(item => item.fits));
+  assert.equal(afterFont[1].size, afterFont[2].size);
+  assert(afterFont[1].size < beforeFont[1].size, "a wider font must shrink both siblings");
+  await delayed.evaluate(style => style.remove());
   await page.setViewportSize({ width: 390, height: 790 });
   await show("editor", nodes);
   check(await snapshot());

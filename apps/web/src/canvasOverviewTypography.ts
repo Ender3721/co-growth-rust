@@ -79,6 +79,32 @@ export class OverviewTypography {
   private observer?: ResizeObserver;
   private edges?: OverviewLink[];
 
+  // A late web font can change line breaks without resizing the card or
+  // changing the computed font-family string. Invalidate sleeping cards too.
+  listenForFonts() {
+    const fonts = document.fonts;
+    if (!fonts) return;
+    let pending: Promise<FontFaceSet> | undefined;
+    // WebKit can omit loadingdone for local faces. The ready promise resolves
+    // after layout has switched to the newly available glyphs.
+    const watch = () => {
+      const ready = fonts.ready;
+      if (pending === ready) return;
+      pending = ready;
+      void ready.then(() => {
+        if (pending !== ready || !this.measurements.size) return;
+        this.measurements.clear();
+        this.fit();
+      });
+    };
+    fonts.addEventListener("loading", watch);
+    if (fonts.status === "loading") watch();
+    return () => {
+      pending = undefined;
+      fonts.removeEventListener("loading", watch);
+    };
+  }
+
   update(faces: OverviewFace[], edges: OverviewLink[], sceneWidth?: number) {
     if (this.edges === edges && this.sceneWidth === sceneWidth && this.faces.size === faces.length &&
       faces.every(face => {
