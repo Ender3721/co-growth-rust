@@ -85,16 +85,86 @@ final class MacWindowCheck {
         }
     }
 
+    // React Flow mounts empty node shells before their fitted cards. Wait for
+    // this fixture's actual titles and geometry, including after a fit-view.
+    private func cardsReady(overview: Bool) async -> Bool {
+        let mode = overview ? "full" : "reading"
+        return await check("""
+            const flow = document.querySelector('.cg-file-editor .react-flow');
+            if (!flow || flow.dataset.overview !== '\(mode)' || document.fonts.status !== 'loaded' ||
+                document.querySelector('.cg-file-name strong')?.textContent !== 'mentoring.zh-CN.cgraph' ||
+                flow.querySelectorAll('.react-flow__node').length !== 2) return false;
+            const viewport = flow.getBoundingClientRect();
+            const inside = (a, b) => a.left >= b.left - 1 && a.top >= b.top - 1 &&
+                a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+            const visible = el => {
+                if (!el || !el.offsetWidth || !el.offsetHeight) return false;
+                for (let p = el; p && p !== flow; p = p.parentElement) {
+                    const style = getComputedStyle(p);
+                    if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+                }
+                return true;
+            };
+            let size;
+            for (const [id, expected] of [['A', 'A · 导师'], ['B', 'B · 学生']]) {
+                const node = flow.querySelector('.react-flow__node[data-id="' + id + '"]');
+                if (!visible(node)) return false;
+                const box = node.getBoundingClientRect();
+                if (box.width < 20 || box.height < 15 || !inside(box, viewport)) return false;
+                if (flow.dataset.overview === 'reading') {
+                    const title = node.querySelector('.node-title-input, [data-annotation-title]');
+                    const inspect = node.querySelector('.card-inspect');
+                    // Hover-only buttons may be transparent until the pointer moves.
+                    if (!visible(title) || (title.value ?? title.textContent).trim() !== expected ||
+                        !inside(title.getBoundingClientRect(), box) || !inspect || inspect.disabled ||
+                        !inspect.offsetWidth || !inspect.offsetHeight) return false;
+                } else {
+                    const text = node.querySelector('.canvas-overview-title > span');
+                    if (!visible(text) || text.textContent.trim() !== expected ||
+                        text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1 ||
+                        !inside(text.getBoundingClientRect(), text.parentElement.getBoundingClientRect()) ||
+                        !inside(text.getBoundingClientRect(), box)) return false;
+                    const px = parseFloat(getComputedStyle(text).fontSize);
+                    if (![24, 32, 48, 72, 112].includes(px) || (size !== undefined && size !== px)) return false;
+                    size = px;
+                }
+            }
+            return true;
+            """)
+    }
+
     private func verify() async throws {
         guard let window = app.window else { throw Failure.unavailable }
         try await waitFor("Finder document") {
             guard self.app.documentOpen, window.isVisible else { return false }
-            return await self.check("""
-                return document.querySelector('.cg-file-name strong')?.textContent === 'mentoring.zh-CN.cgraph'
-                    && document.querySelectorAll('.cg-file-editor .react-flow__node').length === 2;
-                """)
+            return await self.cardsReady(overview: false)
         }
+        // Allow the initial fit animation to settle, then confirm the visible
+        // card content again before taking the reference screenshot.
+        try await Task.sleep(nanoseconds: 450_000_000)
+        try await waitFor("visible titles") { await self.cardsReady(overview: false) }
         try await capture("document")
+        step = "zoom out"
+        for _ in 0..<14 {
+            if await check("return !!document.querySelector('.cg-file-editor .react-flow[data-overview=full]');") { break }
+            guard await check("""
+                const button = document.querySelector('.cg-file-editor .react-flow__controls-zoomout');
+                if (!button || button.disabled) return false;
+                button.click();
+                return true;
+                """) else { throw Failure.failed }
+            try await Task.sleep(nanoseconds: 280_000_000)
+        }
+        try await waitFor("overview titles") { await self.cardsReady(overview: true) }
+        try await capture("overview")
+        step = "fit document"
+        guard await check("""
+            const button = document.querySelector('.cg-file-editor .react-flow__controls-fitview');
+            if (!button || button.disabled) return false;
+            button.click();
+            return true;
+            """) else { throw Failure.failed }
+        try await waitFor("fitted document") { await self.cardsReady(overview: false) }
         step = "open reader"
         guard await check("""
             const button = document.querySelector('.react-flow__node[data-id="A"] .card-inspect');

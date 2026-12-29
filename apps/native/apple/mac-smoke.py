@@ -96,6 +96,27 @@ class DisposableApp:
             copy.chmod(0o400)
             self.fixtures.append(copy)
 
+    def diagnostics(self):
+        # Only fixed milestones in this randomly named, disposable container.
+        # Do not include private URLs, PID, filenames from Finder or log data.
+        container = Path.home() / "Library/Containers" / self.identifier
+        try:
+            running = bool(self.state())
+        except (OSError, subprocess.SubprocessError):
+            running = None
+        def present(path):
+            try:
+                return path.stat().st_size >= 0
+            except FileNotFoundError:
+                return False
+            except OSError:
+                return None
+        return {"running": running, "sandbox": present(container),
+                "library": present(self.library), "port": present(self.library / "webview.port"),
+                "store": present(self.library / "library.sqlite3"),
+                "catalog": present(self.library / "cgraph-files.sqlite3"),
+                "documentFolder": present(self.library / "documents")}
+
     def state(self, action="pid"):
         return run(self.control, action, self.identifier, self.app)
 
@@ -121,7 +142,10 @@ class DisposableApp:
     def package(self):
         first, second = self.fixtures
         pid = self.launch(first)
-        guest = until("cold Finder open", lambda: self.receipt(first))
+        # On a clean machine the first app container and WebKit process are
+        # created on demand. A process that disappeared is never a success.
+        guest = until("cold Finder open", lambda: self.receipt(first), seconds=100)
+        require(self.state() == pid, "Cold launch lost the original process")
         run("open", "-a", self.app, second)
         require(until("warm Finder open", lambda: self.receipt(second)) == guest, "Guest changed on open")
         require(self.state() == pid, "Second document started a separate process")
@@ -141,18 +165,19 @@ class DisposableApp:
         until("window UI report", lambda: (output / "status.txt").is_file() or not self.state(), seconds=95)
         status = (output / "status.txt").read_text() if (output / "status.txt").is_file() else "no-report"
         captured = set()
-        for name in ("document", "unsaved", "reopened", "problem"):
+        for name in ("document", "overview", "unsaved", "reopened", "problem"):
             shot = output / (name + ".png")
             if shot.is_file() and not shot.is_symlink() and shot.read_bytes().startswith(b"\x89PNG"):
                 shutil.copyfile(shot, evidence / shot.name)
                 captured.add(name)
         require(status == "passed", "Mac UI check failed at " + status[:64])
-        require({"document", "unsaved", "reopened"} <= captured,
+        require({"document", "overview", "unsaved", "reopened"} <= captured,
                 "Missing WebKit evidence")
         self.close()
         require(digest(self.fixtures[0]) == digest(ROOT / "examples" / self.fixtures[0].name),
                 "The original was changed")
-        return {"separateWindowTestHost": True, "cancelClose": True, "save": True, "closeAndReopen": True}
+        return {"separateWindowTestHost": True, "titleOverlay": True,
+                "cancelClose": True, "save": True, "closeAndReopen": True}
 
 
 def main(phase, work, out):
@@ -165,7 +190,7 @@ def main(phase, work, out):
     report = evidence / "report.json"
     if phase == "package":
         require(not evidence.is_symlink(), "Unexpected evidence path")
-        for name in ("document.png", "unsaved.png", "reopened.png", "problem.png", "report.json"):
+        for name in ("document.png", "overview.png", "unsaved.png", "reopened.png", "problem.png", "report.json"):
             (evidence / name).unlink(missing_ok=True)
     data = {"version": version, "sha256": fingerprint, "platform": "macosx", "result": "incomplete"}
     if phase == "window":
@@ -180,6 +205,10 @@ def main(phase, work, out):
             data["result"] = "passed"
         require(digest(archive) == fingerprint, "The unsigned archive changed")
         print("Mac", phase, "checks passed")
+    except Exception:
+        data["diagnostics"] = session.diagnostics()
+        print("Mac", phase, "milestones", json.dumps(data["diagnostics"]), flush=True)
+        raise
     finally:
         session.state("cleanup")
         report.write_text(json.dumps(data, indent=2) + "\n")
