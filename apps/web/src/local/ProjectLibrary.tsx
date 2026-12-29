@@ -92,9 +92,9 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
   }
   function card(item:ProjectSummary){
     const view=kind==="canvas"&&canEdit?item.view:null;
-    const pin=t(item.pinned?"取消置顶":"置顶")+" "+item.title;
-    const star=t(item.favorite?"取消收藏":"收藏")+" "+item.title;
-    const remove=t(removed?"恢复":"移出列表")+" "+item.title;
+    const pin=t(item.pinned?"取消置顶{0}":"置顶{0}",item.title);
+    const star=t(item.favorite?"取消收藏{0}":"收藏{0}",item.title);
+    const remove=t(removed?"恢复{0}":"移出列表{0}",item.title);
     return <article className="canvas-project-card" key={item.id}>
       <button className="canvas-project-open" aria-label={t("打开"+label)+" "+item.title} disabled={blocked}
         onClick={()=>view?open(view):kind==="canvas"?inspect(item.id):read(item.id)}>
