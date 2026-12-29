@@ -147,8 +147,19 @@ try {
     card("extra-" + i, "节点 " + (i + 1), i % 10 * 380, 800 + Math.floor(i / 10) * 260))];
   await show("editor", many);
   assert(await page.locator("[data-canvas-node-overview]").count());
-  check(await snapshot());
+  const lightweight = await snapshot();
+  check(lightweight);
   await page.screenshot({ path: path.join(output, "mobile-lightweight.png") });
+  await page.getByRole("button", { name: "覆字", exact: true }).click();
+  await page.locator('.react-flow[data-overview="reading"]').waitFor();
+  const placeholders = page.locator("[data-canvas-node-overview] .canvas-overview-title");
+  assert(await placeholders.evaluateAll(titles => titles.length > 0 && titles.every(el =>
+    el.clientWidth > 0 && getComputedStyle(el).visibility === "hidden" && getComputedStyle(el).pointerEvents === "none")));
+  assert.equal(await page.locator(".canvas-overview-title:visible").count(), 0);
+  await page.getByRole("switch", { name: "自动覆字", exact: true }).click();
+  await page.locator('.react-flow[data-overview="full"]').waitFor();
+  await settle();
+  assert.deepEqual(await snapshot(), lightweight);
   assert.deepEqual(errors, []);
   console.log("PASS sibling typography, distinct generations and roots, resize, fallback, narrow viewport and previews");
 } finally {

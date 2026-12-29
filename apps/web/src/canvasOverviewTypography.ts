@@ -175,6 +175,7 @@ export class OverviewTypography {
       const size = sizes.get(this.groups.get(id)!);
       if (size && element.style.getPropertyValue("--overview-font-size") !== size + "px") {
         element.style.setProperty("--overview-font-size", size + "px");
+        element.dataset.overviewSized = "";
       }
     }
   }

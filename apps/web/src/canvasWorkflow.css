@@ -128,6 +128,7 @@
 .canvas-overview-title { display:none; }
 .canvas-preview-title-face { position:relative; width:100%; height:100%; --canvas-title-opacity:1; }
 .canvas-preview-title-face .canvas-overview-title,
+.react-flow .canvas-node-overview .canvas-overview-title[data-overview-sized],
 .react-flow:is([data-overview="fading"],[data-overview="full"]) .canvas-overview-title {
   position:absolute; inset:0; z-index:1; display:grid; place-items:center;
   overflow:hidden; container-type:size; border-radius:inherit;
@@ -136,6 +137,9 @@
   box-shadow:inset 0 4px var(--node-color,var(--teal)); color:var(--ink);
   opacity:var(--canvas-title-opacity); pointer-events:none; user-select:none;
 }
+/* Keep already laid-out text on lightweight placeholders through a toggle.
+   Editors and cards that have never shown titles still avoid that layout. */
+.react-flow[data-overview="reading"] .canvas-node-overview .canvas-overview-title { visibility:hidden; }
 .canvas-overview-title > span {
   width:94%; max-height:96%; overflow:hidden; text-align:center;
   font-size:var(--overview-font-size,24px); pointer-events:none;
