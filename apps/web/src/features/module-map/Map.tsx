@@ -72,7 +72,8 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
     if(!subset.length)return;
     const x=Math.min(...subset.map(n=>n.x))-44,y=Math.min(...subset.map(n=>n.y))-88;
     const w=Math.max(...subset.map(n=>n.x+n.width))+44-x,h=Math.max(...subset.map(n=>n.y+n.height))+40-y;
-    const z=Math.max(.16,Math.min(ids?.length===1?1.08:1,(rect.width-32)/w,full?(rect.height-56)/h:1));
+    const fitFloor=full&&rect.width<=380&&(!ids||ids.length===d.nodes.length) ? .12 : .16;
+    const z=Math.max(fitFloor,Math.min(ids?.length===1?1.08:1,(rect.width-32)/w,full?(rect.height-56)/h:1));
     const centered=!full&&(!ids||ids.length===d.nodes.length)&&kernel&&h*z>rect.height;
     const center=(kernel?layout.boxes.get(kernel.id)?.y??kernel.y:0)+dimensions.height/2;
     const start=centered?Math.min(20-y*z,Math.max(rect.height-48-(y+h)*z,rect.height*.56-center*z)):20-y*z;
@@ -161,8 +162,8 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
   });
   const edges:Wire[]=paths.map(({key,route:r,from,to})=>{
     const on=related(r)||key===inspected,object=isObjects(r);
-    const color=object?"#126a78":r.port?!r.active?"#85959b":!r.required?"#7754bd":"#098779":
-      r.evidence[0]?.kind==="build"?"#a36d36":"#627f9c";
+    const color=object?"var(--run-object,#126a78)":r.port?!r.active?"#85959b":!r.required?"var(--run-optional,#7754bd)":"var(--run-wire,#098779)":
+      r.evidence[0]?.kind==="build"?"#a36d36":"var(--run-fixed,#627f9c)";
     return {id:key,source:r.provider,target:r.consumer,type:"smoothstep",sourceHandle:from.id,targetHandle:to.id,
       selectable:false,focusable:true,interactionWidth:16,domAttributes:openEdgeWithKey(key,inspectWire),
       reconnectable:key===inspected&&d.ports.some(p=>p.id===r.port&&p.max===1)?"source":false,
@@ -170,7 +171,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
       style:{stroke:color,strokeWidth:Math.max(on?2.8:object?2.2:1.65,(on?1.8:1)/zoom),opacity:on?1:focus ? .38 : object ? .95 : r.port ? .78 : .55,
         strokeDasharray:object?undefined:r.port&&!r.active?"7 4":!r.port?"4 5":undefined},
       markerEnd:{type:MarkerType.ArrowClosed,color,width:12,height:12},data:{route:r},
-      label:on&&zoom>.58?r.label:undefined,labelStyle:{fill:"#25463e",fontSize:11},labelBgStyle:{fill:"#fbfdfc",fillOpacity:.97}
+      label:on&&zoom>.58?r.label:undefined,labelStyle:{fill:"var(--mm-ink-label,#25463e)",fontSize:11},labelBgStyle:{fill:"var(--mm-paper,#fbfdfc)",fillOpacity:.97}
     };
   });
   const uiCount=d.links.filter(uiLink).length;
@@ -195,7 +196,7 @@ function Board({diagram:d,storage,focus,locate=0,include,select,edit,inspect,sta
         {focusOnly?"显示全部":"只看关联"}</button>}
     </div>
     <div className="mm-board" tabIndex={-1} ref={board} data-compact={zoom<.56} data-map={storage}>
-      <CanvasSurface<Tile,Wire> grid={{gap:22,size:1.2,color:"#cadeda"}} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+      <CanvasSurface<Tile,Wire> grid={{gap:22,size:1.2,color:"var(--mm-grid,#cadeda)"}} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
         defaultViewport={initial??{x:10,y:8,zoom:.85}} viewKey={viewKey} minZoom={.12} maxZoom={2.1}
         reconnectRadius={Math.max(9,8/zoom)} selectionOnDrag={marquee} panOnDrag={marquee?[1]:[0,1]} nodesFocusable={false}
         nodeClickDistance={1}

@@ -113,3 +113,72 @@
  .run-app[data-mobile] .run-header .run-modes button {gap:3px;padding:4px}
  .run-app[data-mobile] .run-header .run-actions button {padding-inline:4px}
 }
+
+/* The builder embeds a separate module diagram. Keep these tokens off user canvases. */
+html[data-web-skin] .run-app {
+  background:var(--surface);
+  --run-link:color-mix(in srgb,var(--ink) 70%,var(--teal));
+  --run-object:color-mix(in srgb,#126a78 60%,var(--ink));
+  --run-wire:color-mix(in srgb,#098779 65%,var(--ink));
+  --run-optional:color-mix(in srgb,#7754bd 65%,var(--ink));
+  --run-fixed:color-mix(in srgb,#627f9c 65%,var(--ink));
+}
+html[data-web-skin] .run-app :is(.mm-root,.mm-facts) {
+  --mm-ink-label:var(--ink);--mm-paper:var(--paper);--mm-grid:var(--line);
+  --mm-ink:var(--ink);--mm-muted:var(--muted);--mm-teal:var(--run-link);--mm-line:var(--line);
+}
+html[data-web-skin] .run-app :is(.run-return,.run-technical summary,.mm-fact-title,.mm-object,.mm-facts summary) {color:var(--run-link)}
+html[data-web-skin] .run-app .run-info code {background:var(--surface)}
+html[data-web-skin] .run-app .run-search input::placeholder {color:var(--muted);opacity:1}
+html[data-web-skin] .run-app button:where(:not(.mm-root *)):is(:hover:enabled,[aria-current=true]),
+html[data-web-skin] .run-app :is(.mm-tools,.mm-controls,.mm-edge,.mm-facts) button:where(:hover):enabled {
+  color:var(--ink);background:var(--teal-soft);border-color:var(--line-strong)
+}
+html[data-web-skin] .run-app :is(.run-modes,.mm-tools,.mm-controls) button[aria-pressed=true],
+html[data-web-skin] .run-app .run-review .run-primary {
+  background:var(--teal);color:var(--skin-on-accent);border-color:currentColor
+}
+html[data-web-skin] .run-app .mm-levels button[aria-pressed=true] :is(i,b) {--tone:currentColor;color:inherit}
+html[data-web-skin] .run-app :is(.mm-tools strong,.mm-tile .mm-name,.mm-edge button,.mm-facts button) {color:var(--ink)}
+html[data-web-skin] .run-app :is(.mm-root,.mm-tools,.mm-controls,.mm-footer,.mm-edge,.mm-options kbd,.mm-tile,.mm-tile[data-powered=false],.mm-ports button[data-out],.cg-envelope[data-folded=true]) {background:var(--paper)}
+html[data-web-skin] .run-app :is(.mm-edge button,.mm-facts button,.mm-board,.react-flow__attribution) {background:var(--surface)}
+html[data-web-skin] .run-app :is(.mm-tile code,.mm-edge code,.mm-facts code,.react-flow__attribution a) {color:var(--muted)}
+html[data-web-skin] .run-app :is([data-tier=core],.mm-tile[data-layer=core],.mm-section.mm-core) {--run-tier:#4577c5}
+html[data-web-skin] .run-app :is([data-tier=base],.mm-tile[data-layer=base],.mm-section.mm-base) {--run-tier:#098779}
+html[data-web-skin] .run-app :is([data-tier=extension],.mm-tile[data-layer=extension],.mm-section.mm-extension) {--run-tier:#9365cb}
+html[data-web-skin] .run-app :is([data-tier],.mm-tile,.cg-envelope) {
+  --tone:color-mix(in srgb,var(--ink) 62%,var(--run-tier,var(--teal)));
+  --wash:color-mix(in srgb,var(--paper) 88%,var(--run-tier,var(--teal)));
+  --ring:color-mix(in srgb,var(--tone) 64%,var(--paper));
+}
+html[data-web-skin] .run-app .mm-board .cg-envelope .cg-grip {background:var(--wash);color:var(--tone)}
+html[data-web-skin] .run-app .mm-board .cg-envelope :is(.cg-fold,.cg-rename) {background:var(--paper);color:var(--tone)}
+html[data-web-skin] .run-app :is(.mm-state,.mm-tile .mm-ports button) {color:var(--tone)}
+html[data-web-skin] .run-app .mm-state[data-warning=true] {color:color-mix(in srgb,var(--ink) 55%,#d47722)}
+html[data-web-skin] .run-app .mm-tile .mm-pin:not(.inactive) {border-color:var(--paper)}
+html[data-web-skin] .run-app .mm-tile .mm-pin.inactive {background:var(--paper)}
+html[data-web-skin] .run-app .mm-footer i {border-color:var(--run-wire)}
+html[data-web-skin] .run-app .mm-footer i.may {border-color:var(--run-optional)}
+html[data-web-skin] .run-app .mm-footer i.static {border-color:var(--run-fixed)}
+
+.run-app[data-mobile] :is(.run-locate,.mm-tools button,.mm-controls button) {min-height:40px}
+.run-app[data-mobile] .mm-board {overflow:visible;margin-bottom:54px}
+.run-app[data-mobile] .mm-edge {bottom:4px}
+.run-app[data-mobile] .mm-controls {bottom:-52px}
+.run-app[data-mobile] .mm-controls button {min-width:36px}
+.run-app[data-mobile] .run-close {min-width:44px;min-height:44px}
+@media(max-width:380px){
+ .run-app[data-mobile] .mm-levels {gap:2px}
+ .run-app[data-mobile] .mm-levels button {gap:3px;padding-inline:3px}
+ .run-app[data-mobile] .mm-controls {left:4px;max-width:calc(100% - 8px)}
+ .run-app[data-mobile] .mm-controls button {min-width:30px;padding-inline:3px}
+ .run-app[data-mobile] .mm-footer {padding-inline:6px}
+ .run-app[data-mobile] .mm-footer i {width:14px}
+}
+@media(orientation:landscape) and (max-height:480px){
+ .run-app[data-mobile] :is(.run-brand-row,.run-toolbar) {min-height:44px;padding:2px 8px;gap:4px}
+ .run-app[data-mobile] .run-columns.inspecting:not(.is-list) {grid-template-columns:minmax(0,1fr) min(38vw,310px);grid-template-rows:minmax(0,1fr)}
+ .run-app[data-mobile] .mm-tools strong {display:none}
+ .run-app[data-mobile] .mm-tools {flex-wrap:nowrap;flex-shrink:0;white-space:nowrap;overflow:auto;padding-block:4px}
+ .run-app[data-mobile] .mm-levels {flex:none;width:auto}
+}
