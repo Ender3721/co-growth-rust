@@ -270,9 +270,38 @@ async function check(signedIn){
       }
       for(const label of ["文件逆 RAG","模型评价广场"])assert(await page.getByLabel(label,{exact:true}).count());
       const universe=page.getByRole("link",{name:"语义宇宙 · 网页版"});
-      assert.equal(await universe.getAttribute("href"),"https://co-growth.cn/#information");
-      assert.equal(await universe.getAttribute("rel"),"noopener noreferrer");
-      await shot("tools");
+      const offlineUniverse=page.locator('a[aria-label="语义宇宙 · 离线"][aria-disabled=true]');
+      const assertUniverse=async online=>{
+        if(online){
+          assert.equal(await universe.getAttribute("href"),"https://co-growth.cn/#information");
+          assert.equal(await universe.getAttribute("rel"),"noopener noreferrer");
+          assert.equal(await universe.getAttribute("target"),"_blank");
+          assert.equal(await offlineUniverse.count(),0);
+        }else{
+          await offlineUniverse.waitFor();
+          assert.equal(await offlineUniverse.getAttribute("href"),null);
+          assert.match(await offlineUniverse.innerText(),/联网后可打开网页版语义宇宙/);
+          assert.equal(await universe.count(),0);
+        }
+      };
+      // Check the host's real starting state, including a fully isolated guest.
+      // Only simulate browser events. Never follow the external link.
+      const connected=await page.evaluate(()=>navigator.onLine);
+      await assertUniverse(connected);
+      const setNetwork=async value=>{
+        await page.evaluate(on=>{
+          if(on===null)delete navigator.onLine;
+          else Object.defineProperty(navigator,"onLine",{value:on,configurable:true});
+          window.dispatchEvent(new Event(navigator.onLine?"online":"offline"));
+        },value);
+        await assertUniverse(value??connected);
+      };
+      try{
+        await setNetwork(false);await shot("tools-offline");
+        await setNetwork(true);await shot("tools");
+        await setNetwork(false);
+      }finally{await setNetwork(null);}
+      console.log("PASS universe link disabled offline, restored online and disabled again, initial online:",connected);
       await click("客户端皮肤");await click("黑灰");await click("保存皮肤");
       await click("恢复默认外观");await click("保存皮肤");await click("所有功能");
       await click("玩转聊天记录");await page.getByLabel("原文",{exact:true}).fill("小明：发芽了\n小江：是的");
