@@ -95,6 +95,8 @@ for(const [engine,platform,executablePath] of [
       await settings.tap();
       await tap(summary);await skin.waitFor();
       assert.equal(await presets.count(),6);
+      const layout=await skin.locator(".skin-layout").boundingBox();
+      assert(layout?.width>100 && layout.height>200,"the open skin controls must occupy space in the settings panel");
     };
     await open();
     await shot("393-settings",summary);

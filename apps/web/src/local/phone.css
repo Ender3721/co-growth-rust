@@ -118,7 +118,8 @@
     .lc-settings .lc-module-setting > div {grid-column:1/-1}
     .lc-settings .lc-module-setting .lc-configure {justify-self:start}
   }
-  .lc-subtool .skin-view {container:local-skin / inline-size;width:100%;min-width:0;font-size:var(--ui-control,16px)}
+  /* WebView 124 can omit the control grid inside a size container when details opens. */
+  .lc-subtool .skin-view {width:100%;min-width:0;font-size:var(--ui-control,16px)}
   .lc-subtool .skin-toolbar {position:static;padding:8px 0;gap:4px}
   .lc-subtool .skin-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
   .lc-subtool .skin-actions button {width:100%;min-width:0;min-height:44px;padding:6px;white-space:normal;font-size:inherit;line-height:1.3}
@@ -144,11 +145,11 @@
   .lc-subtool .skin-color code,.lc-subtool .skin-range output {font-size:max(14px,.875em);white-space:nowrap;width:auto}
   .lc-subtool .skin-range,.lc-subtool .skin-fields select {max-width:100%;width:100%;min-height:44px}
   .lc-subtool .skin-range input {flex:1;min-height:44px}
-  @container local-skin (max-width:300px) {
+  @media (max-width:389px) {
     .lc-subtool .skin-presets {grid-template-columns:minmax(0,1fr)}
     .lc-subtool .skin-presets button {flex-direction:row;justify-content:flex-start;gap:8px;min-height:48px;padding:6px;text-align:left}
   }
-  @container local-skin (min-width:470px) {
+  @media (min-width:590px) {
     .lc-subtool .skin-presets {grid-template-columns:repeat(3,minmax(0,1fr))}
     .lc-subtool .skin-actions {grid-template-columns:1fr 1fr 1.6fr}
     .lc-subtool .skin-actions button:last-child {grid-column:auto}
