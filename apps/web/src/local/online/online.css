@@ -53,6 +53,8 @@
 .lc-net-filters nav{display:flex;gap:3px;flex-wrap:wrap}
 .lc-net-filters nav button{background:transparent;border:0;border-radius:6px;padding:9px 13px;color:var(--muted);font-size:14px}
 .lc-net-filters nav button[aria-pressed=true]{color:var(--teal);background:var(--teal-soft);font-weight:600}
+.lc-online .lc-trace-actions{flex-wrap:wrap}
+.lc-online .lc-trace-save{font-weight:600;white-space:normal}
 .lc-trace-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
 .lc-trace-list .lc-net-pane{grid-template-rows:auto 1fr auto;gap:12px}
 .lc-trace-meta,.lc-trace-meta span{display:flex;align-items:center;gap:7px;font-size:.8rem}

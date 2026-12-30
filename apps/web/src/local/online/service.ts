@@ -18,7 +18,7 @@ type Write=
   | {action:"read";id:string;through:string}
   | {action:"send";id:string;client:string;body:string}
   | {action:"ask";question:string;allowOutbound:true}
-  | {action:"bookmark";id:string;saved:boolean}
+  | {action:"saveTrace";id:string;version:number}
   | {action:"restore";id:string};
 
 function useRequest(){
@@ -78,11 +78,11 @@ export function useAction(){
   const [error,report]=useState("");
   const [busy,wait]=useState(false);
   useEffect(()=>()=>current.current?.abort(),[]);
-  async function run(work:(send:<T>(input:Write|Read)=>Promise<T>)=>Promise<void>){
+  async function run(work:(send:<T>(input:Write|Read)=>Promise<T>,signal:AbortSignal)=>Promise<void>){
     if(current.current)return;
     const controller=current.current=new AbortController();
     wait(true);report("");
-    try{await work(<T,>(input:Write|Read)=>request<T>(input,controller.signal));}
+    try{await work(<T,>(input:Write|Read)=>request<T>(input,controller.signal),controller.signal);}
     catch(e){if(!controller.signal.aborted)report(failure(e));}
     finally{if(!controller.signal.aborted){current.current=undefined;wait(false);}}
   }

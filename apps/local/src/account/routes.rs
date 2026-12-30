@@ -170,6 +170,10 @@ pub fn routes() -> Router<App> {
         .route("/api/session/logout", post(logout))
         .route("/api/session/sync", post(crate::sync::synchronize))
         .route(
+            "/api/session/sync/target",
+            get(crate::sync::projects::target),
+        )
+        .route(
             "/api/session/sync/progress",
             get(crate::sync::progress_snapshot),
         )

@@ -622,6 +622,20 @@ export function Workbench({account}:{account:AccountControls}){
       {(!panel||projectPage&&!chosen)&&error&&<p className="form-error" role="alert">{error}</p>}
       {account.changed&&space!=="personal"&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
       {onlinePanel(panel)&&<OnlineSection key={panel} panel={panel} account={account}
+        canSync={!!account.device?.personal&&accessPolicy.usable("device.sync")}
+        openCopy={({kind,id})=>{
+          if(kind==="canvas"?!projectEditor||!enabled("canvas.library"):!canRead||!enabled("projects.ui")){
+            report(t("副本已保存。请在设置中开启对应的项目功能后查看。"));return;
+          }
+          void perform(async()=>{
+            if(kind==="canvas"){
+              await load("personal",id);screen(true);launch(undefined);
+            }else{
+              if(space!=="personal")await load("personal");
+              screen(false);page("library",kind,id);
+            }
+          });
+        }}
         enabled={loaded(onlineModules[panel])} configure={()=>enterBuilder(onlineModules[panel])}/>}
       {localPage&&<LocalSpace query={localQuery} canRun={enabled("graph.run")}/>}
       {projectPage&&!localPage&&!enabled("projects.ui")&&<section className="lc-project-empty">

@@ -95,15 +95,15 @@
       "entry": "apps/web/src/local/online/Traces.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/online/Traces.tsx:79",
-        "返回广场 · apps/web/src/local/online/Traces.tsx:85",
-        "apps/web/src/local/online/Traces.tsx:92",
-        "搜索 · apps/web/src/local/online/Traces.tsx:99",
-        "apps/web/src/local/online/Traces.tsx:100",
         "apps/web/src/local/online/Traces.tsx:111",
-        "查看详情 · apps/web/src/local/online/Traces.tsx:117",
-        "上一页 · apps/web/src/local/online/Traces.tsx:123",
-        "下一页 · apps/web/src/local/online/Traces.tsx:124"
+        "apps/web/src/local/online/Traces.tsx:120",
+        "apps/web/src/local/online/Traces.tsx:127",
+        "apps/web/src/local/online/Traces.tsx:134",
+        "apps/web/src/local/online/Traces.tsx:135",
+        "apps/web/src/local/online/Traces.tsx:147",
+        "apps/web/src/local/online/Traces.tsx:153",
+        "apps/web/src/local/online/Traces.tsx:159",
+        "apps/web/src/local/online/Traces.tsx:160"
       ],
       "role": "界面"
     },

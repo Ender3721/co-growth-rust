@@ -531,12 +531,19 @@ async function onlineExamples(page,shot){
   const edges=nodes.slice(1).map((n,i)=>({id:"e"+i,source:nodes[i].id,target:n.id}));
   const preview={count:4,nodes,edges};
   const posts=["植物生长的四个阶段","怎样整理笔记","我的第一座小花园"].map((title,i)=>({
-    title,id:"p"+i,kind:["canvas","graph","card"][i],available:true,author:["小林","南风","七月"][i],status:"published",
+    title,id:"p"+i,version:2,kind:["canvas","graph","card"][i],available:true,author:["小林","南风","七月"][i],status:"published",
     created_at:new Date(Date.now()-i*86400000).toISOString(),saved:false,save_count:i,introduction:"",
     excerpt:["画布图形\n画布图形\n画布图形\n种子从哪里开始变化？","**小结**：用关系串起卡片，找出还没想明白的地方。","![花园](attachment:photo-1)\n每天记录窗台上的植物，看看它们如何生长。"][i],
     preview:i===0?preview:i===1?{...preview,nodes:nodes.map((n,j)=>({...n,title:["阅读","摘录","整理","复述"][j],y:Math.abs(2-j)*126}))}:undefined
   }));
   const sent=[];
+  const savedTraces=[];
+  await page.route("**/api/session/sync/target?*",route=>{
+    const url=new URL(route.request().url());
+    assert.equal(url.searchParams.get("id"),"cloud-canvas");
+    assert.equal(url.searchParams.get("kind"),"canvas");
+    return route.fulfill({json:{target:{kind:"canvas",id:"personal-copy"}}});
+  });
   await page.route("**/api/online",r=>{
     const req=r.request().postDataJSON();
     if(req.action==="history")return r.fulfill({json:{items:[],next_cursor:null}});
@@ -544,17 +551,31 @@ async function onlineExamples(page,shot){
       sent.push(req);
       return r.fulfill({json:{question:req.question,answer:"这是演示回答。"}});
     }
+    if(req.action==="saveTrace"){
+      savedTraces.push(req);
+      return r.fulfill({json:{id:"cloud-canvas",kind:"canvas",already_created:false}});
+    }
     assert(["traces","trace"].includes(req.action));
     return r.fulfill({json:req.action==="traces"?{posts,next:null}:{...posts[0],snapshot:{kind:"canvas",nodes,edges}}});
   });
   await nav("痕迹广场");
   await page.locator(".lc-trace-open").first().waitFor();
   const feed=page.locator(".lc-trace-list");
+  const square=page.locator(".lc-online");
+  assert.equal(await square.getByRole("button",{name:/构建空间|收藏/}).count(),0);
+  assert.equal(await feed.getByRole("button",{name:"保存到个人空间",exact:true}).count(),3);
   assert.doesNotMatch(await feed.innerText(),/画布图形|attachment:|!\[/);
   assert.equal(await feed.locator(".canvas-preview-links line").count(),6);
   await shot("traces");
   await button("查看痕迹 "+posts[0].title).click();
   await page.locator(".lc-trace-article .canvas-preview-geometry").waitFor();
+  assert.equal(await square.getByRole("button",{name:/构建空间|收藏/}).count(),0);
+  await button("保存到个人空间").click();
+  await square.getByText("已保存到个人空间的画布库。已同步到本机。",{exact:true}).waitFor();
+  assert.deepEqual(savedTraces,[{action:"saveTrace",id:"p0",version:2}]);
+  assert.equal(actions.at(-1),"download");
+  await button("打开我的副本").waitFor();
+  await shot("trace-saved");
   await button("返回广场").click();
   await page.setViewportSize({width:780,height:640});
   await feed.waitFor();

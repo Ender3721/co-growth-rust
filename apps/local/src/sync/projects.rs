@@ -2,6 +2,54 @@
 //! personal device grant or an explicit opt-in may enter this set.
 use super::*;
 use crate::runtime::Audience;
+use rusqlite::OptionalExtension;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemoteTarget {
+    kind: String,
+    id: String,
+}
+
+// A cloud id is not a local object id. Resolve only an existing binding in
+// this account's personal library, never a title or a similarly named project.
+fn bound_target(db: &Connection, kind: &str, id: &str) -> Result<Value> {
+    if !matches!(kind, "canvas" | "graph" | "card") || uuid::Uuid::parse_str(id).is_err() {
+        return Err(Error::Invalid);
+    }
+    let result = db.query_row(
+        "SELECT i.local, CASE WHEN v.id IS NOT NULL THEN 'canvas' ELSE o.kind END
+         FROM sync_items i
+         LEFT JOIN views v ON v.space='personal' AND v.id=i.local AND i.kind IN ('canvas','graph')
+         LEFT JOIN objects o ON o.space='personal' AND o.id=i.local AND o.kind=i.kind AND o.archived=0 AND i.kind IN ('card','graph')
+         WHERE i.kind=? AND i.remote=? AND (v.id IS NOT NULL OR o.id IS NOT NULL)",
+        [kind, id],
+        |r| Ok(json!({"id":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?})),
+    ).optional()?;
+    Ok(json!({"target":result}))
+}
+
+pub(crate) async fn target(
+    State(app): State<App>,
+    Extension(a): Extension<Active>,
+    Query(key): Query<RemoteTarget>,
+) -> Result<Json<Value>> {
+    if !a.device.as_ref().is_some_and(|d| d.valid() && d.personal) {
+        return Err(Error::Forbidden);
+    }
+    let audience = a.audience();
+    app.accounts.unchanged(&a)?;
+    let value = a
+        .run(move |db| {
+            Store::authorized(db, "personal")?
+                .for_session(audience)
+                .require("device.sync")?;
+            bound_target(db, &key.kind, &key.id)
+        })
+        .await?;
+    app.accounts.unchanged(&a)?;
+    Ok(value)
+}
 
 pub(crate) fn enroll(store: Store<'_>, key: &str) -> Result<()> {
     if store.space != "personal" || store.audience != Audience::Personal {
@@ -182,6 +230,37 @@ mod tests {
     use crate::{db, service};
     fn add(db: &mut Connection, content: Value) -> Value {
         service::execute_as(db, "personal", &id(), content, Audience::Personal).unwrap()
+    }
+    #[test]
+    fn resolve_import_uses_the_exact_synced_id_even_for_identical_titles() {
+        let db = db::open(":memory:".as_ref()).unwrap();
+        super::super::initialize(&db).unwrap();
+        let store = Store::authorized(&db, "personal").unwrap();
+        let first = store.new_canvas("同名画布").unwrap();
+        let second = store.new_canvas("同名画布").unwrap();
+        let remote = uuid::Uuid::new_v4().to_string();
+        let entry = Entry {
+            kind: "canvas".into(),
+            id: remote.clone(),
+            version: 1,
+            stamp: "1".into(),
+        };
+        assert_eq!(
+            bound_target(&db, "canvas", &remote).unwrap()["target"],
+            Value::Null
+        );
+        queue::note(&db, &entry, &second.id, 1, false).unwrap();
+        assert_ne!(first.id, second.id);
+        assert_eq!(
+            bound_target(&db, "canvas", &remote).unwrap()["target"],
+            json!({"kind":"canvas","id":second.id})
+        );
+        assert_eq!(
+            bound_target(&db, "graph", &remote).unwrap()["target"],
+            Value::Null
+        );
+        assert!(bound_target(&db, "card", "..").is_err());
+        assert!(bound_target(&db, "any", &remote).is_err());
     }
     #[test]
     fn personal_enrollment_never_sweeps_old_or_generated_objects() {

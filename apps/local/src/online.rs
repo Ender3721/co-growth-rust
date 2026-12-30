@@ -54,6 +54,8 @@ async fn send(d: &Device, call: Call) -> Result<Value> {
     }
     let timeout = if call.path == "/knowledge-qa" {
         240
+    } else if call.path.ends_with("/import") {
+        90
     } else {
         25
     };
@@ -78,6 +80,14 @@ async fn send(d: &Device, call: Call) -> Result<Value> {
         "friend_incoming_request" => Error::Rule("对方已发来好友申请，请刷新后查看。"),
         "recycle_restore_conflict" => Error::Rule("同名记录已存在，请在网页端检查。"),
         "storage_quota_exceeded" => Error::Rule("云端剩余空间不足。"),
+        "trace_import_changed" => Error::Rule("分享已更新，请刷新广场后重新保存。"),
+        "trace_import_deleted" => Error::Rule("副本已删除，请到个人空间的回收空间查看。"),
+        "trace_personal_required" => Error::Rule("请开启个人空间同步后再保存。"),
+        "canvas_limit_exceeded" => Error::Rule("个人画布数量已达上限，未保存副本。"),
+        "monthly_linked_graphs_limit_exceeded" => {
+            Error::Rule("本月联图创建额度已用完，未保存副本。")
+        }
+        "monthly_cards_limit_exceeded" => Error::Rule("本月卡片创建额度已用完，未保存副本。"),
         code if code.contains("daily_quota") => Error::Rule("今天的问答额度已用完。"),
         _ => match status {
             403 => Error::Rule("当前账号没有这项操作的权限。"),
@@ -96,6 +106,9 @@ async fn perform(
 ) -> Reply {
     let call = input.call()?;
     let d = permit(&a, call.module).await?;
+    if call.path.ends_with("/import") && !d.personal {
+        return Err(Error::Rule("请开启个人空间同步后再保存。"));
+    }
     app.accounts.unchanged(&a)?;
     let result = a.connected(send(d, call)).await;
     app.accounts.unchanged(&a)?;

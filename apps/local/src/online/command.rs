@@ -51,9 +51,9 @@ pub(super) enum Command {
     Trace {
         id: String,
     },
-    Bookmark {
+    SaveTrace {
         id: String,
-        saved: bool,
+        version: u32,
     },
     Recycle {},
     Restore {
@@ -194,10 +194,11 @@ impl Command {
                 (TRACES, "/traces".into(), None)
             }
             Trace { id } => (TRACES, format!("/traces/{}", uuid(&id)?), None),
-            Bookmark { id, saved } => (
+            SaveTrace { version: 0, .. } => return Err(Error::Invalid),
+            SaveTrace { id, version } => (
                 TRACES,
-                format!("/traces/{}/bookmark", uuid(&id)?),
-                Some(json!({"saved":saved})),
+                format!("/traces/{}/import", uuid(&id)?),
+                Some(json!({"version": version})),
             ),
             Recycle {} => (RECYCLE, "/recycle-space".into(), None),
             Restore { id } => (
@@ -208,8 +209,6 @@ impl Command {
         };
         let method = if body.is_none() {
             Method::GET
-        } else if path.ends_with("/bookmark") {
-            Method::PUT
         } else {
             Method::POST
         };
@@ -233,6 +232,11 @@ mod tests {
             json!({"action":"friends","path":"/auth/me"}),
             json!({"action":"ask","question":"?","model":"arbitrary"}),
             json!({"action":"trace","id":"../auth/me"}),
+            json!({"action":"saveTrace","id":"../auth/me","version":1}),
+            json!({"action":"saveTrace","id":id,"version":0}),
+            json!({"action":"saveTrace","id":id,"version":1,"snapshot":{"title":"client"}}),
+            json!({"action":"saveTrace","id":id,"version":1,"team_id":id}),
+            json!({"action":"bookmark","id":id,"saved":true}),
             json!({"action":"respond","id":id,"decision":"remove","version":1}),
             json!({"action":"messages","id":id,"after":"1&before=2"}),
             json!({"action":"ask","question":"test"}),
@@ -252,19 +256,16 @@ mod tests {
         .call()
         .unwrap();
         assert_eq!(permitted.body, Some(json!({"question":"本次问题"})));
-        let v = Command::Bookmark {
-            id: id.clone(),
-            saved: true,
-        }
+        let v = serde_json::from_value::<Command>(json!({
+            "action":"saveTrace","id":id,"version":3
+        }))
+        .unwrap()
         .call()
         .unwrap();
+        assert_eq!(v.body, Some(json!({"version":3})));
         assert_eq!(
             (v.module, v.method, v.path),
-            (
-                "trace.square",
-                Method::PUT,
-                format!("/traces/{id}/bookmark")
-            )
+            ("trace.square", Method::POST, format!("/traces/{id}/import"))
         );
     }
 }
