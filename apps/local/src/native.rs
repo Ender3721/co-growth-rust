@@ -5,7 +5,6 @@ use std::{
     ffi::{c_char, c_int, CStr},
     fs::{self, File, OpenOptions},
     io,
-    net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -49,11 +48,9 @@ impl Host {
         let port = fs::read_to_string(&preferred)
             .ok()
             .and_then(|s| s.parse::<u16>().ok())
-            .filter(|&port| port > 1023)
+            .filter(|&port| crate::web_port(port))
             .unwrap_or(0);
-        let bind =
-            |port| runtime.block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)));
-        let socket = bind(port).or_else(|_| bind(0))?;
+        let socket = crate::loopback(&runtime, port).or_else(|_| crate::loopback(&runtime, 0))?;
         let addr = socket.local_addr()?;
         let host = addr.to_string();
         if port != addr.port() {

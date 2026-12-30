@@ -1,13 +1,13 @@
 mod account;
 mod activity;
 mod cgraph;
-mod graph_document;
 mod db;
 #[cfg(all(windows, feature = "desktop"))]
 mod desktop;
 mod documents;
 mod editor;
 mod explain;
+mod graph_document;
 mod history;
 mod http;
 #[cfg(all(windows, feature = "embedded"))]
@@ -15,9 +15,9 @@ mod launcher;
 mod library;
 mod link;
 mod model;
-mod online;
 #[cfg(feature = "native")]
 mod native;
+mod online;
 mod plans;
 mod progress;
 mod projects;
@@ -54,6 +54,52 @@ pub fn launch() -> std::io::Result<()> {
         }
     }
     result
+}
+
+// A system with a low dynamic TCP range can assign a port that the browser
+// will reject before reaching the app. See https://fetch.spec.whatwg.org/#port-blocking
+fn web_port(port: u16) -> bool {
+    !matches!(port, 0..=1023 | 1719 | 1720 | 1723 | 2049 | 3659 | 4045 | 4190 |
+        5060 | 5061 | 6000 | 6566 | 6665..=6669 | 6679 | 6697 | 10080)
+}
+
+fn loopback(
+    runtime: &tokio::runtime::Runtime,
+    port: u16,
+) -> std::io::Result<tokio::net::TcpListener> {
+    let bind = || {
+        runtime.block_on(tokio::net::TcpListener::bind((
+            std::net::Ipv4Addr::LOCALHOST,
+            port,
+        )))
+    };
+    let mut socket = bind()?;
+    if port == 0 {
+        // Keep the previous port reserved until the next bind completes.
+        for _ in 0..24 {
+            if web_port(socket.local_addr()?.port()) {
+                return Ok(socket);
+            }
+            socket = bind()?;
+        }
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AddrNotAvailable,
+            "找不到可用的本机网页端口",
+        ));
+    }
+    Ok(socket)
+}
+
+#[test]
+fn automatic_webview_ports_are_browser_compatible() {
+    assert!([0, 1023, 4190, 6000, 6665, 6669, 6679, 10080]
+        .into_iter()
+        .all(|p| !web_port(p)));
+    assert!([1024, 4328, 6670, 49152, 65535].into_iter().all(web_port));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let socket = loopback(&runtime, 0).unwrap();
+    let addr = socket.local_addr().unwrap();
+    assert!(addr.ip().is_loopback() && web_port(addr.port()));
 }
 
 fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
@@ -121,19 +167,13 @@ fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
         .unwrap_or_else(|_| "4328".into())
         .parse::<u16>()
         .map_err(|_| std::io::Error::other("Invalid port"))?;
-    let bind = |port| {
-        runtime.block_on(tokio::net::TcpListener::bind((
-            std::net::Ipv4Addr::LOCALHOST,
-            port,
-        )))
-    };
-    let socket = match bind(port) {
+    let socket = match loopback(&runtime, port) {
         Ok(socket) => socket,
         Err(e)
             if e.kind() == std::io::ErrorKind::AddrInUse
                 && env::var_os("CO_GROWTH_PORT").is_none() =>
         {
-            bind(0)?
+            loopback(&runtime, 0)?
         }
         Err(e) => return Err(e),
     };

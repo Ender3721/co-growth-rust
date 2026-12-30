@@ -72,12 +72,27 @@ fn occupied_preferred_port_is_never_used_for_navigation() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("CoGrowthLocal");
     fs::create_dir(&data).unwrap();
-    let other = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let other = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
     let addr = other.local_addr().unwrap();
     fs::write(data.join("webview.port"), addr.port().to_string()).unwrap();
     let app = Host::open(dir.path().to_owned()).unwrap();
     assert_ne!(app.host, addr.to_string());
     assert!(app.host.starts_with("127.0.0.1:"));
+}
+
+#[test]
+fn old_blocked_webview_port_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("CoGrowthLocal");
+    fs::create_dir(&data).unwrap();
+    fs::write(data.join("webview.port"), "6669").unwrap();
+    let app = Host::open(dir.path().to_owned()).unwrap();
+    let port = fs::read_to_string(data.join("webview.port"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(crate::web_port(port));
+    assert_eq!(app.host, format!("127.0.0.1:{port}"));
 }
 
 #[test]
