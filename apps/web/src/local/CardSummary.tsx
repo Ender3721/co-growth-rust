@@ -45,7 +45,7 @@ export function cardLabel(item:ProjectSummary){
   return name||(code?codeTitle:Array.from(first).slice(0,72).join(""))||(image||item.image?"图片卡片":"未命名卡片");
 }
 
-export function CardSummary({item,repo}:{item:ProjectSummary;repo:Repository}){
+export function CardSummary({item,repo,collapsed}:{item:ProjectSummary;repo:Repository;collapsed?:boolean}){
   const {image,code,language,body}=snippet(item.excerpt??"");
   const name=snippet(item.image?.name||image).body;
   const photo=!!image||!!item.image;
@@ -61,11 +61,11 @@ export function CardSummary({item,repo}:{item:ProjectSummary;repo:Repository}){
       </time>}
     </div>
     <h3 title={title}>{title}</h3>
-    <div className={"lc-card-body"+(photo&&text?" with-image":"")}>
+    {!collapsed&&<div className={"lc-card-body"+(photo&&text?" with-image":"")}>
       {!item.privacyLocked&&photo&&<Cover item={item} name={name||title} repo={repo}/>}
       {item.privacyLocked?<p className="lc-card-blank">{t("打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
         <p className="lc-card-blank">{t("暂无正文")}</p>}
-    </div>
+    </div>}
     <div className="lc-card-locations">{item.locations?t("{0} 个使用位置",item.locations):t("尚未放置")}</div>
   </div>;
 }

@@ -490,7 +490,18 @@ async function onlineExamples(page,shot){
   examples.push(locked);
   await page.route("**/api/spaces/personal/projects/locked",r=>r.fulfill({json:{...locked,space:"personal",kind:"card",
     nodes:[{id:"1",title:locked.title,content:locked.excerpt}],edges:[]}}));
-  await page.route("**/api/spaces/personal/projects?kind=card*",r=>r.fulfill({json:{items:examples,total:examples.length,space:"personal",kind:"card",offset:0,limit:24}}));
+  await page.route("**/api/spaces/personal/projects?kind=card*",r=>{
+    const params=new URL(r.request().url()).searchParams;
+    if(params.has("catalog"))return r.fulfill({json:{
+      space:"personal",available:true,limit:24,
+      cards:examples.map(({id,title,pinned,updated,privacyLocked},i)=>({id,title,pinned,created:updated,updated,privacyLocked,
+        type:privacyLocked?undefined:i<5?"learning":"experience"})),
+      gem:{ready:true,appearance:{work:"cognitive",mode:"split",shape:"octagon",proportion:"broad",facets:"balanced",corners:"soft",reflection:"split"},activity:{level:1}}
+    }});
+    const ids=JSON.parse(params.get("ids")||"null");
+    const items=examples.filter(item=>!ids||ids.includes(item.id));
+    return r.fulfill({json:{items,total:items.length,space:"personal",kind:"card",offset:0,limit:24}});
+  });
   await page.route("**/api/spaces/personal/projects/note-0",r=>r.fulfill({json:{...examples[0],space:"personal",kind:"card",nodes:[{id:"1",title:"图片",content:examples[0].excerpt,
     media:[{id:"photo-1",title:"学习路径",kind:"image",url:picture}]}],edges:[]}}));
   await nav("卡片");
@@ -507,6 +518,15 @@ async function onlineExamples(page,shot){
   await page.locator(".card-reader-document").getByText(locked.excerpt,{exact:true}).waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".lc-reader").waitFor({state:"hidden"});
+  const cardPage=page.locator('.lc-projects[data-kind="card"]');
+  await cardPage.getByRole("combobox",{name:"分类",exact:true}).selectOption("personal");
+  await cardPage.getByRole("heading",{name:"5 张学习倾向卡"}).waitFor();
+  await cardPage.getByText("星河紫",{exact:true}).waitFor();
+  assert.equal(await cardPage.getByRole("link",{name:/语义宇宙/}).count(),0);
+  assert.equal(await cardPage.getByRole("combobox",{name:"视图",exact:true}).locator("option[value=cluster]").count(),1);
+  assert.equal(await cardPage.locator("article").count(),5);
+  await shot("card-personal");
+  console.log("PASS desktop personal types, gem and universe only in the view menu");
   const nodes=["播种","萌芽","生长","开花"].map((title,i)=>({id:"n"+i,title,x:i*315,y:i%2*180,width:240,height:106,content:"**阶段 "+(i+1)+"**"}));
   const edges=nodes.slice(1).map((n,i)=>({id:"e"+i,source:nodes[i].id,target:n.id}));
   const preview={count:4,nodes,edges};

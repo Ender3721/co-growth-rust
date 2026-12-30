@@ -1,4 +1,9 @@
 {
+  "{0} 张个人卡": "Personal cards ({0})",
+  "完成性格、学习和工作取向量表后，同步即可查看个性宝石。": "Complete the personality, learning and work questionnaires, then sync to see your gem.",
+  "同步个人空间后，可在本机查看个人卡和个性宝石。": "Sync your personal space to see your personal cards and gem on this device.",
+  "当前分类没有关联的联图。": "No linked graphs match this category.",
+  "暂无已同步的卡片包。": "No card packs have synced yet.",
   "第 {0} 段": "Section {0}",
   "回想、对照并记录学习进度": "Recall, compare and track your progress",
   "按序号、换行或标题拆分，一点一卡": "Split numbered points, lines or headings into cards",

@@ -630,6 +630,8 @@ export function Workbench({account}:{account:AccountControls}){
       </section>}
       {projectPage&&!localPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
         offline={offline} hideOffline={runtime.hideOffline}
+        refreshing={account.syncing} refreshLibrary={account.device?.personal&&accessPolicy.usable("device.sync")?()=>account.sync("library"):undefined}
+        recycle={space==="personal"&&accessPolicy.state(onlineModules.recycle)!=="hidden"?()=>page("recycle"):undefined}
         reading={reading} read={key=>{setSearchFocus(undefined);readProject(key);}}
         searchFocus={searchFocus?.id===reading?searchFocus:undefined} syncAvailable={accessPolicy.usable("device.sync")} personal={!!account.device?.personal&&space==="personal"}
         stars={projectStars} canEdit={projectEditor}

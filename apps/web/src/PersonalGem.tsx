@@ -34,6 +34,14 @@ export function GemArtwork({ gem, size = 48 }: { gem?: GemSnapshot | null; size?
   return svg ? <span className="personal-gem-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} /> : <Hexagon aria-hidden="true" className="gem-placeholder" size={size} strokeWidth={1.5} strokeDasharray="3 2.5" />;
 }
 
+export function PersonalGemPreview({gem}:{gem:GemSnapshot}) {
+  if(!gem.ready || !gem.appearance)return null;
+  return <div className="personal-gem-content">
+      <div className="personal-gem-large" role="img" aria-label={t("你的个性宝石")}><GemArtwork gem={gem} size={160} /></div>
+      <div className="personal-gem-description"><strong>{t(gemNames[gem.appearance.work])}</strong><p className="personal-gem-portrait">{personalGemPortrait(gem.appearance)}</p></div>
+    </div>;
+}
+
 export function PersonalGemPanel({ revision = "", onQuestionnaire, onOpenBackground, onRequestFriend }: { revision?: string; onQuestionnaire?: (type: GemScale) => void; onOpenBackground?: () => void; onRequestFriend?: (id: string) => void }) {
   useUiLanguage();
   const [gem, setGem] = useState<PersonalGem | null>(null);
@@ -60,10 +68,7 @@ export function PersonalGemPanel({ revision = "", onQuestionnaire, onOpenBackgro
   }
   return <><section className="personal-gem-panel" aria-label={t("个性宝石")}>
     <div className="personal-gem-heading"><h2><Gem size={19} />{t("个性宝石")}</h2><button className="icon-button" type="button" disabled={loading} aria-label={t("刷新个性宝石")} onClick={() => setReload(value => value + 1)}>{loading ? <LoaderCircle size={16} className="spin" /> : <RefreshCw size={16} />}</button></div>
-    {loading ? <p role="status">{t("正在整理你的宝石…")}</p> : error ? <p role="alert">{t("宝石暂时未能读取，请点击刷新重试。")}</p> : gem?.ready && gem.appearance ? <div className="personal-gem-content">
-      <div className="personal-gem-large" role="img" aria-label={t("你的个性宝石")}><GemArtwork gem={gem} size={160} /></div>
-      <div className="personal-gem-description"><strong>{t(gemNames[gem.appearance.work])}</strong><p className="personal-gem-portrait">{personalGemPortrait(gem.appearance)}</p></div>
-    </div> : <div className="personal-gem-empty"><GemArtwork size={58}/><p>{t("你的宝石还在等待点亮。")}</p><div className="personal-gem-actions">{(gem?.missing || ["personality", "learning", "work_orientation"]).map(type => onQuestionnaire ? <button className="secondary-button inline compact" key={type} onClick={() => onQuestionnaire(type as GemScale)}>{t(scaleLabels[type as GemScale])}</button> : <span key={type}>{t(scaleLabels[type as GemScale])}</span>)}</div></div>}
+    {loading ? <p role="status">{t("正在整理你的宝石…")}</p> : error ? <p role="alert">{t("宝石暂时未能读取，请点击刷新重试。")}</p> : gem?.ready && gem.appearance ? <PersonalGemPreview gem={gem}/> : <div className="personal-gem-empty"><GemArtwork size={58}/><p>{t("你的宝石还在等待点亮。")}</p><div className="personal-gem-actions">{(gem?.missing || ["personality", "learning", "work_orientation"]).map(type => onQuestionnaire ? <button className="secondary-button inline compact" key={type} onClick={() => onQuestionnaire(type as GemScale)}>{t(scaleLabels[type as GemScale])}</button> : <span key={type}>{t(scaleLabels[type as GemScale])}</span>)}</div></div>}
     {!onQuestionnaire && <div className="gem-privacy-preference"><label><input type="checkbox" checked={anonymous} disabled={loading || error || preferenceSaving} onChange={event => void savePreference(event.target.checked)} />{t("匿名参与（不展示宝石）")}</label><small>{t("默认在保存团队卡片内容后留下宝石。匿名时隐藏你在团队卡片上的宝石，卡片归属和编辑记录仍保留。")}</small>{preferenceSaving && <small role="status">{t("正在保存…")}</small>}{preferenceError && <p role="alert">{t("设置未保存，请重试。")}</p>}</div>}
     {!onQuestionnaire && (onOpenBackground ? <button type="button" className="text-button personal-gem-library-link" onClick={onOpenBackground}>{t("前往个人背景卡")}</button> : <a className="text-button personal-gem-library-link" href="#cards-background">{t("前往个人背景卡")}</a>)}
   </section>{!onQuestionnaire && <GemCollection onRequestFriend={onRequestFriend} />}</>;

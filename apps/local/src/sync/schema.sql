@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS sync_card_pins(
 CREATE TABLE IF NOT EXISTS sync_card_locations(
  singleton INTEGER PRIMARY KEY CHECK(singleton=1), entries TEXT NOT NULL
 );
+-- Read-only display information belonging to this personal account only.
+CREATE TABLE IF NOT EXISTS sync_card_library(
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1), data TEXT NOT NULL
+);
 -- Opening an older standalone project must not scan all saved operations.
 CREATE INDEX IF NOT EXISTS sync_creation_receipt ON receipts(space,json_extract(result,'$.object'))
  WHERE json_extract(result,'$.version')=1 AND json_extract(result,'$.view') IS NULL;

@@ -6,15 +6,20 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 const PAGE: usize = 24;
+mod cards;
 mod thumbnail;
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectQuery {
     pub kind: String,
     pub category: String,
     #[serde(default)]
     pub offset: u32,
+    pub catalog: Option<String>,
+    #[serde(default)]
+    pub lengths: bool,
+    pub ids: Option<String>,
 }
 
 impl Store<'_> {
@@ -38,8 +43,39 @@ impl Store<'_> {
         } else {
             Default::default()
         };
-        let mut stmt = crate::sync::dates::query(*self, include_str!("projects.sql"))?;
-        let mut rows = stmt.query(params![self.space, q.kind, q.category, PAGE, q.offset])?;
+        if (q.catalog.is_some() || q.ids.is_some()) && (q.kind != "card" || q.offset != 0) {
+            return Err(Error::Invalid);
+        }
+        if let Some(mode) = q.catalog {
+            if q.ids.is_some()
+                || !matches!(mode.as_str(), "cards" | "linked" | "packs" | "personal")
+            {
+                return Err(Error::Invalid);
+            }
+            return cards::catalog(*self, &q.category, &mode, q.lengths, &locked);
+        }
+        if q.lengths {
+            return Err(Error::Invalid);
+        }
+        if let Some(ids) = q.ids.as_ref() {
+            let ids: Vec<String> = serde_json::from_str(ids).map_err(|_| Error::Invalid)?;
+            if ids.is_empty()
+                || ids.len() > PAGE
+                || ids.iter().any(|id| id.is_empty() || id.len() > 255)
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        let mut stmt = crate::sync::dates::query(
+            *self,
+            concat!(
+                include_str!("projects/keys.sql"),
+                include_str!("projects.sql")
+            ),
+        )?;
+        let mut rows = stmt.query(params![
+            self.space, q.kind, q.category, PAGE, q.offset, q.ids
+        ])?;
         let mut items = vec![];
         let mut total: usize = 0;
         while let Some(row) = rows.next()? {

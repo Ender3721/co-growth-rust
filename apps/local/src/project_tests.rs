@@ -7,6 +7,7 @@ fn page(db: &Connection, kind: &str, category: &str, offset: u32) -> Value {
             kind: kind.into(),
             category: category.into(),
             offset,
+            ..Default::default()
         })
         .unwrap()
 }
@@ -205,7 +206,8 @@ fn project_flags_are_local_reversible_independent_of_stars_and_paged() {
         store(&db).projects(ProjectQuery {
             kind: "card".into(),
             category: "starred".into(),
-            offset: 0
+            offset: 0,
+            ..Default::default()
         }),
         Err(Error::Stopped)
     ));
@@ -247,7 +249,8 @@ fn project_query_and_interface_have_separate_real_effects() {
         store(&db).projects(ProjectQuery {
             kind: "canvas".into(),
             category: "all".into(),
-            offset: 0
+            offset: 0,
+            ..Default::default()
         }),
         Err(Error::Stopped)
     ));

@@ -43,6 +43,29 @@ export const projectPageSchema=z.object({
 export type ProjectCategory=z.infer<typeof projectCategorySchema>;
 export type ProjectSummary=z.infer<typeof projectSummarySchema>;
 export type ProjectPage=z.infer<typeof projectPageSchema>;
+const libraryGemSchema=z.object({
+  ready:z.boolean(),
+  appearance:z.object({
+    work:z.enum(["cognitive","social_altruistic","instrumental","prestige"]),
+    mode:z.enum(["split","complementary","analogous"]),
+    shape:z.enum(["diamond","hexagon","octagon"]),
+    proportion:z.enum(["slender","balanced","broad"]),
+    facets:z.enum(["offset","balanced","aligned"]),
+    corners:z.enum(["sharp","soft","rounded"]),reflection:z.enum(["split","continuous"])
+  }).nullable(),
+  activity:z.object({level:z.union([z.literal(1),z.literal(2),z.literal(3)])})
+});
+export const cardCatalogSchema=z.object({
+  space:id,limit:z.number().int().positive().max(24),available:z.boolean(),
+  cards:z.array(z.object({
+    id,title:z.string(),pinned:z.boolean(),created:revision,updated:revision,
+    type:z.enum(["engineering","personality","learning","work_orientation","basic_info","experience","speech_style"]).optional(),
+    length:revision.optional(),privacyLocked:z.boolean().optional()
+  })),
+  groups:z.array(z.object({id,name:z.string(),cards:id.array()})).optional(),
+  gem:libraryGemSchema.nullish()
+});
+export type CardCatalog=z.infer<typeof cardCatalogSchema>;
 export const objectLocationSchema = z.object({
   canvasId:id, title:z.string(), nodeIds:z.array(id), placement:id
 });

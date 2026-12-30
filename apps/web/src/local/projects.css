@@ -9,9 +9,6 @@
   container: projects / inline-size;
   min-height: 0;
 }
-.lc-projects .lc-universe-link { text-decoration: none; min-height: 38px; max-width: 100%; }
-.lc-universe-link em { font-size: var(--ui-caption); font-style: normal; color: var(--muted); white-space: nowrap; }
-.lc-universe-link[aria-disabled="true"] { opacity: .62; cursor: default; }
 /* Match the web project's compact labels while keeping the user's size adjustment. */
 .lc-projects .card-view-selector,
 .lc-projects .canvas-project-copy p { font-size: calc(var(--ui-caption) - 0.25rem); }
@@ -177,4 +174,84 @@ dialog.lc-panel.lc-compose {
   .lc-projects .card-view-selector { flex-basis: 110px; }
   .lc-projects .card-view-selector select { width: 100%; padding-right: 12px; }
   .lc-projects .primary-button.inline { padding-inline: 12px; }
+}
+
+/* Card view controls share a baseline. The column chooser stays beside the
+   view label and has its own accessible name. */
+.lc-projects[data-kind=card] .canvas-library-head { align-items: center; gap: 18px; }
+.lc-projects[data-kind=card] .library-header-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  width: clamp(600px, 59%, 780px);
+  gap: 10px;
+  align-items: end;
+}
+.lc-projects[data-kind=card] .library-header-controls:not(:has(.primary-button)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: clamp(480px, 52%, 710px);
+}
+.lc-projects[data-kind=card] .card-view-selector {
+  width: 100%; min-width: 0; font-size: max(13px, var(--ui-caption));
+}
+.lc-projects[data-kind=card] .card-view-selector > span, .lc-view-caption {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 26px; font-size: max(12px, var(--ui-caption)); color: var(--muted);
+}
+.lc-projects[data-kind=card] .card-view-selector > select, .lc-card-group select {
+  width: 100%; min-width: 0; height: 42px; padding-inline: 10px 20px;
+  border: 1px solid var(--line-strong); border-radius: 7px; color: var(--ink);
+  background: var(--paper); font: inherit; cursor: pointer; text-overflow: ellipsis;
+}
+.lc-projects[data-kind=card] .library-header-controls .primary-button { min-height: 42px; margin: 0; }
+.lc-card-types, .lc-card-group, .lc-card-types button {
+  display: flex; align-items: center; gap: 8px; color: var(--muted);
+}
+.lc-card-types, .lc-card-group { margin: 0 0 16px; flex-wrap: wrap; }
+.lc-card-types button {
+  justify-content: center; padding: 8px 12px; background: var(--paper); border: 1px solid var(--line);
+  border-radius: 7px; font: inherit; font-size: var(--ui-caption); cursor: pointer;
+}
+.lc-card-types button span { font-variant-numeric: tabular-nums; }
+.lc-card-types button:hover, .lc-card-types button[aria-pressed=true] {
+  background: var(--teal-soft); color: var(--teal); border-color: currentColor;
+}
+.lc-card-types button[aria-pressed=true] { font-weight: 700; }
+.lc-type-packs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(175px,100%),1fr)); }
+.lc-type-packs button { justify-content: space-between; padding: 18px; }
+.lc-card-group select { width: min(100%, 340px); }
+.lc-projects .canvas-project-grid[data-folded=true] .lc-card-summary { grid-template-rows: auto 1fr auto; }
+.lc-projects[data-kind=card] .canvas-project-grid:not([data-columns=auto]) {
+  grid-template-columns: repeat(min(var(--lc-columns),var(--lc-max-columns,6)),minmax(0,1fr));
+}
+.lc-projects[data-kind=card] .canvas-project-card { container: card-preview / inline-size; }
+@container card-preview (max-width: 248px) {
+  .lc-card-summary { padding-inline: 12px; }
+  .lc-card-meta { flex-wrap: wrap; gap: 2px 8px; }
+  .lc-projects[data-kind=card] .canvas-open-hint { font-size: 0; gap: 0; margin-left: 12px; }
+  .lc-card-body.with-image { grid-template-columns: minmax(0,1fr); }
+}
+@container projects (max-width: 1109px) {
+  .lc-projects .canvas-project-grid { --lc-max-columns: 5; }
+}
+@container projects (max-width: 979px) {
+  .lc-projects[data-kind=card] .canvas-library-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .lc-projects[data-kind=card] .canvas-library-head .library-header-controls { width: 100%; }
+  .lc-projects .canvas-project-grid { --lc-max-columns: 4; }
+}
+@container projects (max-width: 779px) {
+  .lc-projects .canvas-project-grid { --lc-max-columns: 3; }
+}
+@container projects (max-width: 599px) {
+  .lc-projects[data-kind=card] .library-header-controls { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .lc-projects[data-kind=card] .library-header-controls .primary-button { grid-column: 1/-1; }
+  .lc-projects .canvas-project-grid { --lc-max-columns: 2; }
+  .lc-projects .personal-gem-content { flex-direction: column; gap: 12px; }
+}
+@container projects (max-width: 439px) {
+  .lc-projects[data-kind=card] .canvas-library-head .library-header-controls {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .lc-projects[data-kind=card] .lc-card-view { grid-column: 1/-1; }
+  .lc-projects .canvas-project-grid { --lc-max-columns: 1; }
+  .lc-card-types button { flex: 1 1 130px; }
 }

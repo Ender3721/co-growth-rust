@@ -1,5 +1,5 @@
 import {api,post} from "../api";
-import {projectSearchSchema,spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
+import {cardCatalogSchema,projectSearchSchema,spaceObjectListSchema,spaceObjectDetailSchema,projectPageSchema,type ProjectCategory,type ObjectKind,type SpaceObjectDetail} from "@co-growth/contracts/graph";
 import type {CanvasDetail,CanvasDraft,CanvasMedia} from "../types";
 export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
 type ActivityDay={day:string;count:number};
@@ -32,8 +32,15 @@ export function localLibrary(space:string) {
   const objects=root+"/objects";
   return {
     catalog:()=>api<Catalog>(root+"/catalog"),
-    projects:async(kind:ObjectKind,category:ProjectCategory,offset:number,signal:AbortSignal)=>{
+    cardCatalog:async(category:ProjectCategory,catalog:"cards"|"personal"|"packs"|"linked",lengths:boolean,signal:AbortSignal)=>{
+      const params=new URLSearchParams({kind:"card",category,catalog,lengths:String(lengths)});
+      const data=cardCatalogSchema.parse(await api(root+"/projects?"+params,{signal}));
+      if(data.space!==space)throw Error("项目列表已变化，请重新打开。");
+      return data;
+    },
+    projects:async(kind:ObjectKind,category:ProjectCategory,offset:number,signal:AbortSignal,ids?:string[])=>{
       const params=new URLSearchParams({kind,category,offset:String(offset)});
+      if(ids)params.set("ids",JSON.stringify(ids));
       const data=projectPageSchema.parse(await api(root+"/projects?"+params,{signal}));
       if(data.space!==space||data.kind!==kind||data.offset!==offset)throw Error("项目列表已变化，请重新打开。");
       return data;

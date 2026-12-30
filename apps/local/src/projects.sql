@@ -1,24 +1,4 @@
--- Build a page of identities first. Read the heavy body only for the visible previews.
--- Materialize the narrow keys once. Pin the inner join to this view so
--- SQLite never scans the space's entire history for every project.
-WITH projects AS MATERIALIZED (
-  SELECT o.id, o.title, o.revision, o.born AS created,
-         p.id IS NOT NULL AS pinned, f.id IS NOT NULL AS favorite,
-         o.saved,
-         CASE WHEN o.kind='canvas' THEN
-           (SELECT v.id FROM views v WHERE v.space=o.space AND v.object=o.id
-            ORDER BY (v.id=v.object) DESC, v.rowid LIMIT 1) END AS view_id
-  FROM timed_objects o
-  LEFT JOIN progress p ON p.space=o.space AND p.kind='project-pin' AND p.id=o.id
-  LEFT JOIN progress t ON t.space=o.space AND t.kind='project-removed' AND t.id=o.id
-  LEFT JOIN favorites f ON f.space=o.space AND f.id=o.id
-  WHERE o.space=?1 AND o.kind=?2 AND o.archived=0 AND o.redirect IS NULL
-    AND (t.id IS NOT NULL)=(?3='removed')
-    AND (?3!='pinned' OR p.id IS NOT NULL)
-    AND (?3!='starred' OR f.id IS NOT NULL)
-    AND (?3 NOT IN ('placed','unplaced') OR
-         (?3='placed')=EXISTS(SELECT 1 FROM refs r WHERE r.space=o.space AND r.object=o.id))
-), page AS (
+, page AS (
   SELECT id, title, revision, pinned, favorite, view_id, created,
     CASE WHEN view_id IS NULL THEN saved ELSE
       max(saved,coalesce((SELECT max(h.saved) FROM refs r

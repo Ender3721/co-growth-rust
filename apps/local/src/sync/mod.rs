@@ -5,6 +5,7 @@ mod compare;
 mod confirmation;
 pub(crate) mod dates;
 mod import;
+pub(crate) mod library;
 pub(crate) mod locations;
 mod media;
 pub(crate) mod pins;
@@ -47,6 +48,7 @@ struct Manifest {
     object_dates: bool,
     card_pins: Option<Vec<String>>,
     card_locations: Option<Vec<locations::Location>>,
+    library: Option<library::Library>,
     #[serde(default)]
     protected_graphs: usize,
     privacy: Option<privacy::Privacy>,
@@ -59,6 +61,7 @@ enum Direction {
     Both,
     Upload,
     Download,
+    Library,
 }
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,6 +84,7 @@ struct Summary {
     protected_graphs: usize,
     verification: Option<confirmation::Verification>,
     privacy_changed: bool,
+    library_changed: bool,
     activity_changed: bool,
     conflicts: Vec<String>,
     copies: Vec<Value>,
@@ -152,11 +156,11 @@ fn prioritize(pulls: impl Iterator<Item = (Entry, bool)>) -> impl Iterator<Item 
     writes.into_iter().chain(others)
 }
 
-async fn manifest(client: &Client, d: &Device, activity: bool) -> Result<Manifest> {
-    let path = if activity {
-        "/sync?activity=1"
-    } else {
-        "/sync"
+async fn manifest(client: &Client, d: &Device, direction: Direction) -> Result<Manifest> {
+    let path = match direction {
+        Direction::Both | Direction::Download => "/sync?activity=1&library=1",
+        Direction::Library => "/sync?library=1",
+        Direction::Upload => "/sync",
     };
     let list: Manifest =
         serde_json::from_value(cloud::request(client, Some(d), Method::GET, path, None).await?)?;
@@ -200,7 +204,17 @@ async fn transfer(
     }
     updates.publish(Stage::Comparing, 0, 0, &result);
     let download = direction != Direction::Upload;
-    let index = manifest(client, d, download).await?;
+    let index = manifest(client, d, direction).await?;
+    if direction == Direction::Library {
+        // Refreshing the gem must never start a transfer, resolve a conflict
+        // or change the timestamp of the last full synchronization.
+        return local(a, move |db| {
+            result.privacy_changed = privacy::remember(db, index.privacy.as_ref())?;
+            result.library_changed = library::remember(db, index.library)?;
+            Ok(result)
+        })
+        .await;
+    }
     let (mut index, mut result, writes, mut conflicts) = local(a, move |db| {
         let (writes, conflicts) = compare::plan(db, &index, &mut result)?;
         Ok((index, result, writes, conflicts))
@@ -338,27 +352,29 @@ async fn transfer(
     if sent {
         // A single write can change the revisions of several linked views.
         updates.publish(Stage::Comparing, 0, 0, &result);
-        index = manifest(client, d, download).await?;
+        index = manifest(client, d, direction).await?;
     }
     if let Some(days) = index.activity.take().filter(|_| download) {
         result.activity_changed = local(a, move |db| crate::activity::remember(db, &days)).await?;
     }
-    let (mut index, pull, privacy_changed) = local(a, move |db| {
+    let (mut index, pull, privacy_changed, library_changed) = local(a, move |db| {
         let mut need = Vec::new();
         if direction == Direction::Upload {
-            return Ok((index, need, false));
+            return Ok((index, need, false, false));
         }
         // Save labels before any downloads become visible in the library.
         let changed = privacy::remember(db, index.privacy.as_ref())?;
+        let library_changed = library::remember(db, index.library.take())?;
         for item in &index.items {
             if !queue::lookup(db, item)?.is_some_and(|r| r.stamp == item.stamp && !r.refresh) {
                 need.push(item.clone());
             }
         }
-        Ok((index, need, changed))
+        Ok((index, need, changed, library_changed))
     })
     .await?;
     result.privacy_changed = privacy_changed;
+    result.library_changed = library_changed;
     // One linked edit advances multiple server views. Resolve acknowledgements
     // and rejected writes before importing their clean siblings. Otherwise a
     // sibling that sorts first by UUID still sees an unconfirmed local edit
@@ -481,7 +497,7 @@ async fn transfer(
     let recheck = direction == Direction::Both
         && (total_pulls > 0 || result.favorites > 0 || result.pin_changes > 0);
     if recheck {
-        index = manifest(client, d, false).await?;
+        index = manifest(client, d, Direction::Upload).await?;
     }
     local(a, move |db| {
         result.protected_graphs = index.protected_graphs;

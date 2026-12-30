@@ -51,12 +51,14 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 ## 画布覆字、语义宇宙和会话协作
 
 - 开启「覆字」后缩小画布。直接隶属同一个父节点的卡片会一起选用能容纳整组标题的最大字号。优先使用 112、72、48、32 和 24 五档。极长标题放不下时会让同组继续缩小。放大或进入编辑即可回到原卡。手机先点「视图」。
-- 在「卡片」或「更多功能」点「语义宇宙」，用网页账号看个人知识卡的 2D 或 3D 聚类。这个入口只打开固定网址，不传送本机卡片。断网时可在设置中隐藏在线功能。
+- 在「卡片」页按创建时间、修改时间、正文长度或标题给整个列表排序。置顶卡片仍排在前面。用「视图」旁的按钮收起正文或调整列数。
+- 授权并同步个人空间后，在「分类 → 个人」查看六类个人卡和个性宝石，断网也能看。宝石旁的刷新按钮只更新展示信息。可在「视图」中按卡片包或联图筛选。
+- 从「卡片 → 视图 → 语义宇宙」打开网页版，查看网页账号个人知识卡的 2D 或 3D 聚类。这个入口只打开固定网址，不传送本机卡片。断网时可在设置中隐藏在线功能。
 - 在 [官网下载区](https://co-growth.cn/#vision)取得本地协作插件，按包内说明连接 Codex 或 DeepSeek Harness。桌面端打开要共享的画布，在「会话协作」核对项目后选「只读」或「允许协作」。协作模式允许该项目的会话收发消息、添加卡片和连线、编辑独立节点。可以随时点「断开」。仅在你信任的项目中开启。
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.28/Co-Growth-Local-0.3.28-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.28)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.29/Co-Growth-Local-0.3.29-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.29)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 

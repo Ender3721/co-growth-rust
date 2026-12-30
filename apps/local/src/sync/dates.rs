@@ -281,6 +281,7 @@ mod tests {
                 kind: "canvas".into(),
                 category: "all".into(),
                 offset: 0,
+                ..Default::default()
             })
             .unwrap();
         assert_eq!(page["items"][0]["updated"], 1681442000345u64);
@@ -340,6 +341,7 @@ mod tests {
                 kind: "card".into(),
                 category: "all".into(),
                 offset: 0,
+                ..Default::default()
             })
             .unwrap()
         };

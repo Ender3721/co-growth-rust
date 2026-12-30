@@ -4,14 +4,14 @@ import {t} from "../i18n";
 import {failure} from "./repository";
 import {restoreDeviceSkin} from "./deviceSkin";
 
-export type Direction="both"|"upload"|"download";
+export type Direction="both"|"upload"|"download"|"library";
 export type Device={manualOffline?:boolean;id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
 type Identity={session?:string;device:Device|null;revoked?:boolean;localRooms?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
 type Verification={total:number;matched:number;cards:number;graphs:number;canvases:number;stored:number;lockedCards?:number|null;favoriteDifferences:number;pinnedCards?:number|null;pinDifferences?:number|null};
-type Report={direction?:Direction;protectedGraphs?:number;pinChanges?:number;activityChanged?:boolean;privacyChanged?:boolean;verification?:Verification|null;
+type Report={direction?:Direction;protectedGraphs?:number;pinChanges?:number;activityChanged?:boolean;privacyChanged?:boolean;libraryChanged?:boolean;verification?:Verification|null;
   issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
@@ -133,8 +133,9 @@ export function useAccount(){
       if(requested)disconnected.current=false;
       if(disconnected.current){lost();return false;}
       setOffline(false);
-      record(value);if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
-      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||value.privacyChanged||value.pinChanges||requested)){
+      if(direction!=="library")record(value);
+      if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
+      if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||value.privacyChanged||value.libraryChanged||value.pinChanges||requested)){
         if(value.downloaded||value.conflicts.length)mark(true);
         refreshLibrary(n=>n+1);
       }

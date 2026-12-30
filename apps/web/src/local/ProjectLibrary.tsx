@@ -1,15 +1,16 @@
 import {getUiLanguage,intlLocale,t} from "../i18n";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type CSSProperties} from "react";
 import {ArrowUpRight,ChevronLeft,ChevronRight,Link2,Maximize2,Pin,PinOff,Plus,RotateCcw,Star,Trash2} from "lucide-react";
 import {CardSummary,cardLabel} from "./CardSummary";
-import type {ObjectKind,ProjectCategory,ProjectPage,ProjectSummary} from "@co-growth/contracts/graph";
+import type {ObjectKind,ProjectCategory,ProjectSummary} from "@co-growth/contracts/graph";
 import {CanvasProjectPreview} from "../CanvasProjectPreview";
 import {validDrawing,type CanvasObject} from "../canvasObjects";
 import {setObjectFavorite} from "../features/space-objects";
 import {failure,type Repository} from "./repository";
 import {ProjectReader} from "./ProjectReader";
 import {ProjectComposer} from "./ProjectComposer";
-import {UniverseLink} from "./UniverseLink";
+import {browseCards,typeNames,type CardFilters,type LibraryPage} from "./cardBrowse";
+import {CardControls,CardSections,useCardDisplay} from "./CardControls";
 import "./projects.css";
 
 export const projectNames={canvas:"画布",graph:"联图",card:"卡片"};
@@ -21,7 +22,7 @@ const descriptions={
 };
 const options:Record<ProjectCategory,string>={all:"综合",pinned:"已置顶",starred:"已收藏",placed:"已放置",unplaced:"未放置",removed:"已移出"};
 
-export type ProjectPosition={category:ProjectCategory;offset:number;scroll?:number};
+export type ProjectPosition={category:ProjectCategory;offset:number;scroll?:number;cards?:CardFilters};
 export const firstPage:ProjectPosition={category:"all",offset:0};
 type Props={
   kind:ObjectKind; space:string; repo:Repository; stars:boolean; canEdit:boolean; canCreate:boolean;
@@ -29,6 +30,7 @@ type Props={
   searchFocus?:{node?:string;unplaced?:boolean};
   reading?:string;read:(key?:string)=>void;personal:boolean;syncAvailable:boolean;
   offline:boolean; hideOffline:boolean;
+  refreshLibrary?:()=>Promise<boolean>;refreshing:boolean;recycle?:()=>void;
   createCanvas:()=>void; created:()=>void; inspect:(id:string)=>void; open:(view:string)=>void;
 };
 
@@ -44,12 +46,16 @@ function summary(item:ProjectSummary,kind:ObjectKind){
   return t("{0} 个节点",item.count)+(kind==="graph"?" · "+t("{0} 条连线",item.lines):"");
 }
 
-export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable,offline,hideOffline}:Props){
+export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable,offline,hideOffline,refreshLibrary,refreshing,recycle}:Props){
   const label=projectNames[kind];
   const category=!stars&&position.category==="starred"?"all":position.category;
   const {offset}=position;
   const removed=category==="removed";
-  const [data,show]=useState<ProjectPage>();
+  const cards=kind==="card";
+  const filters=cards&&(personal||position.cards?.family!=="personal"&&position.cards?.view!=="packs")?position.cards:undefined;
+  const family=filters?.family;
+  const display=useCardDisplay();
+  const [data,show]=useState<LibraryPage>();
   const [loading,wait]=useState(true);
   const [error,report]=useState("");
   const [working,lock]=useState(false);
@@ -60,25 +66,33 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
   useEffect(()=>{
     const ctrl=new AbortController();
     report("");wait(true);
-    void repo.projects(kind,category,offset,ctrl.signal).then(page=>{
+    const request=kind==="card"?browseCards(repo,category,offset,filters??{},ctrl.signal):repo.projects(kind,category,offset,ctrl.signal);
+    void request.then(page=>{
       if(ctrl.signal.aborted)return;
       if(!page.items.length&&offset){
-        move({category,offset:Math.max(0,offset-page.limit)});
+        move({category,cards:filters,offset:Math.max(0,Math.min(offset-page.limit,Math.floor((page.total-1)/page.limit)*page.limit))});
         return;
       }
       show(kind==="card"?{...page,items:page.items.map(item=>({...item,title:cardLabel(item)}))}:page);
     }).catch(e=>{if(!ctrl.signal.aborted)report(failure(e));})
       .finally(()=>{if(!ctrl.signal.aborted)wait(false);});
     return ()=>ctrl.abort();
-  },[kind,category,repo,offset,revision,serial,move]);
+  },[kind,category,repo,offset,revision,serial,move,filters]);
   useEffect(()=>{
     if(!data||resume.current==null)return;
     const y=resume.current;
     resume.current=undefined;
     window.scrollTo(0,y);
   },[data]);
-  function change(category:ProjectCategory,offset=0){
-    show(undefined);wait(true);move({category,offset});window.scrollTo(0,0);
+  function change(category:ProjectCategory,offset=0,next=filters){
+    show(undefined);wait(true);move({category,offset,cards:next});window.scrollTo(0,0);
+  }
+  function update(next:CardFilters){
+    change(category,0,{...filters,...next});
+  }
+  function classify(value:string){
+    const family=value==="personal"||value==="content"?value:undefined;
+    change(family?"all":value as ProjectCategory,0,cards?{order:filters?.order,family,view:filters?.view}:undefined);
   }
   async function action(task:()=>Promise<unknown>){
     if(blocked)return;
@@ -98,7 +112,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
     return <article className="canvas-project-card" key={item.id}>
       <button className="canvas-project-open" aria-label={t("打开"+label)+" "+item.title} disabled={blocked}
         onClick={()=>view?open(view):kind==="canvas"?inspect(item.id):read(item.id)}>
-        {kind==="card"?<CardSummary item={item} repo={repo}/>:<>
+        {kind==="card"?<CardSummary item={item} repo={repo} collapsed={display.collapsed}/>:<>
         <Preview item={item} kind={kind}/>
         <div className="canvas-project-copy">
           <span>{t(label)}</span><h3 title={item.title}>{item.title}</h3>
@@ -120,30 +134,42 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
         {removed?<RotateCcw size={16}/>:<Trash2 size={16}/>}</button>
     </article>;
   }
+  const type=data?.details?.subtype;
+  const personalCards=family==="personal";
+  const gridStyle=cards&&display.columns!=="auto"?{"--lc-columns":display.columns} as CSSProperties:undefined;
   return <section className="canvas-library lc-projects" data-kind={kind} aria-labelledby="projects-title">
     <div className="canvas-library-head">
-      <div><span>{titles[kind]}</span>
-        <h2 id="projects-title">{getUiLanguage()==="en"?t(label+"项目")+(data?" ("+data.total+")":""):(data?data.total+" 个":"")+t(label+"项目")}</h2>
-        <p>{removed?t("从本机项目列表移出的内容仍保留在库中。点击恢复可放回原列表。"):t(descriptions[kind])}</p>
+      <div><span>{personalCards?"PERSONAL CARDS":titles[kind]}</span>
+        <h2 id="projects-title">{type&&data?t("{0} 张{1}",data.total,t(typeNames[type])):personalCards&&data?t("{0} 张个人卡",data.total):
+          getUiLanguage()==="en"?t(label+"项目")+(data?" ("+data.total+")":""):(data?data.total+" 个":"")+t(label+"项目")}</h2>
+        <p>{personalCards?t("包括性格倾向、学习倾向、工作取向、基本信息、经历经验和说话风格六类。"):removed?t("从本机项目列表移出的内容仍保留在库中。点击恢复可放回原列表。"):t(descriptions[kind])}</p>
       </div>
       <div className="library-header-controls">
         <label className="card-view-selector"><span>{t("分类")}</span>
-          <select value={category} disabled={blocked} onChange={e=>change(e.target.value as ProjectCategory)}>
-            {(Object.keys(options) as ProjectCategory[]).filter(k=>k!=="starred"||stars).map(k=><option value={k} key={k}>{t(options[k])}</option>)}
+          <select aria-label={t("分类")} value={family??category} disabled={blocked} onChange={e=>classify(e.target.value)}>
+            <option value="all">{t(cards?"全部":"综合")}</option>
+            {cards&&<option value="content">{t("内容")}</option>}
+            {cards&&personal&&<option value="personal">{t("个人")}</option>}
+            {(Object.keys(options) as ProjectCategory[]).filter(k=>k!=="all"&&(k!=="starred"||stars)).map(k=><option value={k} key={k}>{t(options[k])}</option>)}
           </select>
         </label>
-        {kind==="card"&&space==="personal"&&<UniverseLink compact offline={offline} hideOffline={hideOffline}/>}
-        {canCreate&&<button className="primary-button inline" disabled={blocked} onClick={()=>kind==="canvas"?createCanvas():compose(true)}>
+        {cards&&<CardControls filters={filters??{}} update={update} blocked={blocked} display={display} empty={!data?.items.length}
+          offline={offline} hideOffline={hideOffline} universe={space==="personal"} personal={personal} recycle={recycle}/>}
+        {canCreate&&!personalCards&&<button className="primary-button inline" disabled={blocked} onClick={()=>kind==="canvas"?createCanvas():compose(true)}>
           <Plus size={17}/><span>{kind==="canvas"?t("新建空白画布"):t("新建"+label)}</span>
         </button>}
       </div>
     </div>
     {error&&<p className="form-error" role="alert">{error} <button className="lc-text" onClick={()=>refresh(v=>v+1)}>{t("重新读取")}</button></p>}
     {loading&&!data&&<p className="lc-empty" role="status">{t("加载中…")}</p>}
-    {data&&<div className="canvas-project-grid" aria-busy={loading}>{data.items.map(card)}</div>}
+    {cards&&data?.details&&<CardSections filters={filters??{}} update={update} blocked={blocked} details={data.details} refreshLibrary={refreshLibrary?async()=>{
+      report("");
+      if(!await refreshLibrary())report(t("宝石暂时未能读取，请点击刷新重试。"));
+    }:undefined} refreshing={refreshing} offline={offline}/>}
+    {data&&<div className="canvas-project-grid" style={gridStyle} data-columns={cards?display.columns:undefined} data-folded={cards&&display.collapsed} aria-busy={loading}>{data.items.map(card)}</div>}
     {data&&!data.items.length&&!error&&<div className="lc-project-empty">
-      <p>{t((category==="all"?"当前空间还没有":"没有符合分类的")+label)}</p>
-      {category!=="all"&&<button className="lc-text" onClick={()=>change("all")}>{t("查看全部"+label)}</button>}
+      <p>{t((category==="all"&&!family&&(!filters?.view||filters.view==="list")?"当前空间还没有":"没有符合分类的")+label)}</p>
+      {(category!=="all"||family||filters?.view&&filters.view!=="list")&&<button className="lc-text" onClick={()=>change("all",0,{order:filters?.order})}>{t("查看全部"+label)}</button>}
     </div>}
     {data&&data.total>data.limit&&<nav className="lc-project-pages" aria-label={t("项目翻页")}>
       <button disabled={blocked||!offset} onClick={()=>change(category,offset-data.limit)}><ChevronLeft size={16}/>{t("上一页")}</button>
@@ -153,6 +179,6 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
     {reading&&kind!=="canvas"&&<ProjectReader searchFocus={searchFocus} syncAvailable={syncAvailable} id={reading} kind={kind} repo={repo} items={data?.items??[]}
       select={read} close={()=>read()} details={id=>{read();inspect(id);}}/>}
     {composing&&kind!=="canvas"&&<ProjectComposer personal={personal} kind={kind} repo={repo} close={()=>compose(false)}
-      created={()=>{compose(false);change("all");refresh(v=>v+1);created();}}/>}
+      created={()=>{compose(false);change("all",0,{});refresh(v=>v+1);created();}}/>}
   </section>;
 }
