@@ -1,7 +1,10 @@
 import type { CanvasNode, CanvasEdge } from "../../types";
 import { t } from "../../i18n";
+import type { CanvasLayoutPorts } from "./contracts";
 
-export type CompactEngine = (nodes: CanvasNode[], edges: CanvasEdge[]) => CanvasNode[];
+export type CompactEngine = (nodes: CanvasNode[], edges: CanvasEdge[], measured?: ReturnType<CanvasLayoutPorts["measured"]>) => CanvasNode[];
+const extent = (actual?: number, saved?: number) =>
+  actual && actual > 0 && Number.isFinite(actual) ? Math.ceil(actual) : saved ?? 0;
 interface LayoutExports {
   memory: WebAssembly.Memory;
   reserve(bytes: number, fields: number): number;
@@ -17,7 +20,7 @@ async function instantiate(): Promise<CompactEngine> {
   const wasm = instance.exports as unknown as LayoutExports;
   const encoder = new TextEncoder();
 
-  return (nodes, edges) => {
+  return (nodes, edges, measured) => {
     if (!nodes.length) return nodes;
     // Mirror the R03 ABI. Only geometry, UTF-8 identifiers and relationships cross the boundary.
     let chars = 0;
@@ -36,7 +39,11 @@ async function instantiate(): Promise<CompactEngine> {
     for (const n of nodes) {
       put(n.id); put(n.parentNodeId);
       fields[index++] = n.x; fields[index++] = n.y;
-      fields[index++] = n.width ?? 0; fields[index++] = n.height ?? 0;
+      // Flow measures the outer card in canvas units, including its controls.
+      // The document keeps the user's optional dimensions on both toggles.
+      const box = measured?.get(n.id);
+      fields[index++] = extent(box?.width, n.width);
+      fields[index++] = extent(box?.height, n.height);
       fields[index++] = (n.collapsed ? 4 : 0) |
         (n.type === "file" ? 1 : n.type === "folder" ? (n.directoryExpanded === false ? 3 : 2) : 0);
     }

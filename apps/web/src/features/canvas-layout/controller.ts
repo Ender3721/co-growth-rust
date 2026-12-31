@@ -50,7 +50,7 @@ export function createCanvasLayout(ports: CanvasLayoutPorts, initial?: CompactLa
     if (!latest.nodes.length) return;
     let nodes;
     try {
-      nodes = engine(latest.nodes, latest.edges);
+      nodes = engine(latest.nodes, latest.edges, previous ? undefined : ports.measured());
     } catch {
       ports.error(t("紧凑排列失败，请重试。"));
       return;
