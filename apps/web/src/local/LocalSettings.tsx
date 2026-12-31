@@ -5,7 +5,7 @@ import {setChildToParentArrows,useChildToParentArrows} from "../graphArrowPrefer
 import {SkinView} from "../SkinView";
 import {saveDeviceSkin} from "./deviceSkin";
 import {LanguageChoice} from "./LanguageChoice";
-import type {Layout} from "../workbench-ui/layout";
+import {TextSizeSetting} from "../workbench-ui";
 import {mobileModel,phase,type Runtime} from "./runtime";
 import {useModuleChanges} from "./RuntimeInspector";
 import "./settings.css";
@@ -14,10 +14,10 @@ import {ModelAccess,useModelAccess} from "./ModelAccess";
 const tabs=[["basic","基础设置"],["advanced","进阶设置"],["platform","平台信息"]] as const;
 type Props={
   data:Runtime;apply:(next:Runtime)=>void;configure:(id:string)=>void;
-  busy:boolean;spaceName:string;size:Layout["size"];resize:(size:Layout["size"])=>void;
+  busy:boolean;spaceName:string;
   visibility:(hide:boolean)=>void;children:ReactNode;
 };
-export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize,visibility,children}:Props){
+export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,children}:Props){
   const [category,select]=useState(0),[query,search]=useState("");
   const reverse=useChildToParentArrows();
   const change=useModuleChanges(r,apply);
@@ -63,10 +63,8 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,size,resize
       <section className="settings-section">
         <h3><Palette size={18}/>{t("个性化")}</h3>
         <div className="lc-preference"><strong>{t("界面语言")}</strong><LanguageChoice/></div>
-        {r.enabled.includes("ui.custom")?<><div className="lc-preference"><strong>{t("文字大小")}</strong>
-          <div className="lc-switch" role="group" aria-label={t("文字大小")}>
-            {(["normal","large"] as const).map((s,i)=><button key={s} aria-pressed={size===s} onClick={()=>resize(s)}>{t(["标准","大"][i])}</button>)}
-          </div></div>
+        {r.enabled.includes("ui.custom")?<>
+          <TextSizeSetting/>
           <details className="lc-subtool"><summary>{t("客户端皮肤")}</summary><SkinView embedded persist={saveDeviceSkin} onBack={()=>{}}/></details>
         </>:<button className="lc-configure" onClick={()=>configure("ui.custom")}>{t("恢复排版方案")}</button>}
         {provider("baseUI",t("画布工作栏"))}

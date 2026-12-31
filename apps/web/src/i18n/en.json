@@ -1,4 +1,11 @@
 {
+  "页面标题": "Page title",
+  "分区标题": "Section headings",
+  "导航与控件": "Navigation and controls",
+  "辅助说明": "Captions",
+  "单独调整字号": "Adjust individual sizes",
+  "{0}字号": "{0} size",
+  "只调整界面文字，保留作品原有排版。选择标准或大可重置各项字号。": "Only interface text changes. Choose Standard or Large to reset all five sizes.",
   "我的保存": "Saved posts",
   "保存到个人空间": "Save to personal space",
   "保存新版到个人空间": "Save new version to personal space",

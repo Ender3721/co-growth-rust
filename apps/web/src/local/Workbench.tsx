@@ -16,7 +16,7 @@ import {LocalSpace} from "./cgraph/LocalSpace";
 import {LOCAL_FILES} from "./cgraph/space";
 import {FileMenu,useGraphFiles} from "./cgraph";
 import {useDesktopClose} from "./useDesktopClose";
-import {defaultLayout,type Layout} from "../workbench-ui/layout";
+import {defaultLayout} from "../workbench-ui/layout";
 import type {CanvasDetail,CanvasDraft} from "../types";
 import {parseObjectReference} from "@co-growth/information-core";
 import {localLibrary,failure,safeDraft,type Catalog,type LocalCommand} from "./repository";
@@ -76,10 +76,6 @@ function Lock({message}:{message:string}){
     <h2><LockKeyhole size={18}/> 本地工作台</h2>
     <p>{message||t("请重新打开 Co-Growth 本地版。")}</p></section></main>;
 }
-function loadLayout():Layout {
-  const value=localStorage.getItem("cg.local.text-size");
-  return {...defaultLayout,size:value==="large"?"large":"normal"};
-}
 function observeNetwork(update:()=>void){
   window.addEventListener("online",update);
   window.addEventListener("offline",update);
@@ -112,7 +108,6 @@ export function Workbench({account}:{account:AccountControls}){
   const spaceKey="cg.local.space"+profile;
   const remember=(id:string)=>"cg.local.view."+id+profile;
   const [space,change]=useState(()=>localStorage.getItem(spaceKey)||"personal");
-  const [layout,style]=useState(loadLayout);
   const [catalog,list]=useState<Catalog>();
   const [runtime,configure]=useState<Runtime>();
   const [savingVisibility,saveVisibility]=useState(false);
@@ -587,7 +582,7 @@ export function Workbench({account}:{account:AccountControls}){
           }}><Trash2 size={15}/></button></div>)}
       </>}
       {panel==="settings"&&<LocalSettings data={{...runtime,offline}} apply={configure} configure={enterBuilder}
-        spaceName={spaceName} size={layout.size} resize={size=>{localStorage.setItem("cg.local.text-size",size);style({...layout,size});}}
+        spaceName={spaceName}
         busy={busy||savingVisibility} visibility={hide=>{
           const before=runtime.hideOffline;
           configure(r=>r&&({...r,hideOffline:hide}));
@@ -603,7 +598,7 @@ export function Workbench({account}:{account:AccountControls}){
     </Drawer>;
 
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
-  return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?layout:defaultLayout}>
+  return <WorkbenchFrame collapsed={editor||collapsed} wide={!editor&&wide} width={width} layout={enabled("ui.custom")&&(!editor||runtime.report.bound.typography?.includes("ui.custom"))?undefined:defaultLayout}>
     {!editor?<WorkHome localPage={localPage} localQuery={localQuery} searchLocal={searchLocal} moduleState={accessPolicy.state} transfer={transfer} repo={repo} catalog={catalog} current={current} space={space} panel={panel} filter={filter} wide={wide}
       collapsed={collapsed} width={width} busy={busy} enabled={enabled} offline={offline} explainVisible={explanation!=="hidden"} connection={account}
       resize={value=>{resize(value);localStorage.setItem("cg.local.width",String(value));}}

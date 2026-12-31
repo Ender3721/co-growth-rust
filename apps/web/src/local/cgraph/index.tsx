@@ -26,7 +26,6 @@ import type {CanvasDraft} from "../../types";
 import {session} from "../../api";
 import {t,useUiLanguage,useUiLanguagePreference} from "../../i18n";
 import {WorkbenchFrame} from "../../workbench-ui";
-import {defaultLayout} from "../../workbench-ui/layout";
 import {isGraphFile,loadFile,selectFile,saveFile,verifyFile,readCopy,closeFile,exportFile,type FileRef} from "./device";
 import {emptyDocument,encodeDocument,insertion,type DocumentData} from "./document";
 import {LanguageButton,newFileSyntax,SaveCopy,type CopyOptions} from "./Preferences";
@@ -616,7 +615,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
   const storage=nativePlatform?t("本地副本"):t("本地空间");
   const fileState=saving?t("正在保存"):modified?t("未保存"):linked?linked.modified?t("空间有更新"):linked.current?t("已同步"):t("待同步"):undefined;
   const statusText=tools.compact?(fileState||storage):[storage,fileState||(!nativePlatform?t("本地"):undefined)].filter(Boolean).join(" · ");
-  return <WorkbenchFrame collapsed wide={false} width={260} layout={defaultLayout}>
+  return <WorkbenchFrame collapsed wide={false} width={260}>
     <section ref={tools.root} className="canvas-fullscreen lc-shell cg-file-editor" data-flow-view={viewing?"live":"study"}
       data-touch-file={tools.compact||undefined} data-file-panel={tools.panel}>
       <header className="canvas-fullscreen-head lc-header">

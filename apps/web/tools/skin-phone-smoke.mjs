@@ -78,7 +78,7 @@ for(const [engine,platform,executablePath] of [
     });
     const settings=page.locator(".lc-phone-tabs>button").last();
     const panel=page.locator(".lc-settings .settings-section:has(.skin-view)");
-    const summary=panel.locator("summary");
+    const summary=panel.locator(".lc-subtool:has(.skin-view) > summary");
     const fontSize=panel.locator(".lc-switch").first().locator("button");
     const language=panel.locator(".lc-language select");
     const skin=panel.locator(".skin-view");

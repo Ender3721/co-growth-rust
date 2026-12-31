@@ -1,7 +1,9 @@
 import { createContext, Fragment, useContext, useLayoutEffect, type CSSProperties, type ReactNode } from "react";
 import { typographyStyle, type Typography } from "../features/presentation";
 import { defaultLayout, type Layout, type Section } from "./layout";
+import { usePreferredLayout } from "./textSettings";
 import "./layout.css";
+export { TextSizeSetting } from "./textSettings";
 export {moduleAvailability,OfflineLabel,type Availability} from "./availability";
 
 const Arrangement = createContext(defaultLayout);
@@ -33,7 +35,9 @@ export type WorkbenchProps = {
 };
 
 // Composition owns navigation actions. Presentation owns only their placement.
-export function WorkbenchFrame({ children, collapsed, wide, width, layout = defaultLayout }: WorkbenchProps) {
+export function WorkbenchFrame({ children, collapsed, wide, width, layout: override }: WorkbenchProps) {
+  const preferred = usePreferredLayout();
+  const layout = override ?? preferred;
   useWorkbenchTypography(layout);
   return <Arrangement.Provider value={layout}>
     <div className={`app-shell${collapsed ? " sidebar-collapsed" : ""}${wide ? " sidebar-wide" : ""}`}

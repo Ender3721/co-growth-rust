@@ -16,3 +16,36 @@ html[data-workbench-type] [data-ui-panel] :is(h1,h2,h3) { overflow-wrap:anywhere
 [data-ui-text="body"]    { font-size: var(--ui-body) !important; line-height: 1.7; }
 [data-ui-text="control"] { font-size: var(--ui-control) !important; line-height: 1.45; }
 [data-ui-text="caption"] { font-size: var(--ui-caption) !important; line-height: 1.55; }
+
+.ui-text-setting { min-width: 0; color: var(--ink); }
+.ui-text-presets, .ui-size-fields label {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px;
+}
+.ui-text-presets { padding-block: 10px 4px; }
+.ui-text-presets strong { font-size: var(--ui-body); font-weight: 600; }
+.ui-text-setting .ui-size-switch {
+  display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px;
+  max-width: 100%; padding: 3px; border-radius: 7px; background: var(--surface); border: 1px solid var(--line);
+}
+.ui-size-switch button {
+  min-height: 36px; border: 0; border-radius: 5px; padding: 5px 14px; color: var(--muted);
+  background: transparent; cursor: pointer; overflow-wrap: anywhere;
+}
+.ui-size-switch button[aria-pressed=true] {
+  color: var(--teal); background: var(--paper); box-shadow: 0 0 0 1px var(--line); font-weight: 650;
+}
+.ui-text-setting summary { width: fit-content; padding-block: 9px; color: var(--teal); cursor: pointer; font-weight: 600; }
+.ui-text-setting details:not([open]) > :not(summary) { display: none; }
+.ui-size-fields { display: grid; gap: 6px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); }
+.ui-text-setting .ui-size-fields label { display: flex; padding-block: 4px; color: var(--ink); }
+.ui-size-fields label > span { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.ui-text-setting .ui-size-fields label > select {
+  flex: none; min-height: 38px; min-width: 0; max-width: 100%; width: 5.5em; margin: 0;
+  border-radius: 5px; border: 1px solid var(--line-strong); padding: 4px 8px; background: var(--paper); color: var(--ink);
+}
+.ui-text-setting small { display: block; line-height: 1.6; color: var(--muted); margin: 8px 0 4px; }
+@media (pointer: coarse), (max-width: 700px) {
+  .ui-text-setting .ui-size-switch button, .ui-text-setting summary,
+  .ui-text-setting .ui-size-fields label > select { min-height: 44px; }
+  .ui-text-setting .ui-size-switch button { min-width: 44px; padding-inline: 10px; }
+}

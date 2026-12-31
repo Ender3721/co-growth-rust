@@ -22,3 +22,74 @@ html[data-workbench-type] :is(.settings-section, .study-surface, .friends-page, 
   :is(input:not([type=checkbox]):not([type=radio]), textarea, select) {
   font-size: var(--ui-body);
 }
+
+/* Local library, device settings, file controls and native dialogs. */
+html[data-workbench-type] :is(.lc-header, .lc-panel, .lc-page, .lc-settings, .lc-projects, .lc-desktop, .lc-phone-tabs)
+  :is(button, .lc-subtool summary, .lc-preference strong, .lc-switch button):not(.react-flow__viewport *, .cg-toggle-back) {
+  font-size: var(--ui-control);
+}
+html[data-workbench-type] :is(.lc-panel, .lc-page, .lc-home, .lc-account, .lc-projects)
+  :is(.lc-field, .lc-choice, .lc-description, .lc-preference, p, label):not(.markdown-content *, .skin-note, .skin-status) {
+  font-size: var(--ui-body);
+}
+html[data-workbench-type] :is(.lc-welcome strong, .lc-panel h2, .lc-panel h3, .lc-page > header h2) { font-size: var(--ui-heading); }
+html[data-workbench-type] :is(.lc-plan-scope, .lc-app-version, .lc-welcome span, .lc-offline-tag, .lc-options small,
+  .lc-desktop .lc-plan-scope, .lc-resume small) { font-size: var(--ui-caption); }
+html[data-workbench-type] .lc-settings .ui-text-presets strong { font-size: var(--ui-body); }
+html[data-workbench-type] .lc-header .cg-file-menu summary { font-size: var(--ui-control); }
+@media (max-width: 640px) {
+  html[data-workbench-type] .lc-shell .lc-header .cg-file-menu summary { font-size: 0; }
+}
+
+/* Native controls and portals inherit the same five roles. Do not cascade
+   interface sizes into a flow node, markdown or an inline document editor. */
+html[data-workbench-type] :is(.canvas-editor-toolbar, .canvas-left-dock, .skin-actions, .context-menu-surface) svg { flex-shrink: 0; }
+html[data-workbench-type] body :is(button, summary, [role=menuitem], [role=tab], .nav-button):not(
+  .react-flow__viewport *, .canvas-node-card *, .markdown-content *, [contenteditable] *, .compliance-toggle,
+  .cg-file-menu summary, .cg-toggle-back, .sidebar-collapse
+) {
+  font-family: var(--ui-font);
+  font-size: var(--ui-control);
+}
+html[data-workbench-type] body :is(input, textarea, select, [role=textbox]):not(
+  .react-flow__viewport *, .canvas-node-card *, .markdown-content *, [contenteditable], [type=range], [type=color],
+  [type=checkbox], [type=radio], .image-markdown-source, .canvas-reading-title-editor
+) {
+  font-family: var(--ui-font);
+  font-size: var(--ui-body);
+}
+html[data-workbench-type] :is(dialog, [role=dialog], form, .skin-view, .settings-section)
+  :is(label, p):not(.markdown-content *, .setting-help, .form-help, .form-error, .skin-note, .skin-status, .canvas-transfer-empty) { font-size: var(--ui-body); }
+html[data-workbench-type] :is(.app-shell, .mobile-body, .shared-canvas-shell, dialog, [role=dialog])
+  :is(small, time):not(.react-flow__viewport *, .canvas-node-card *, .markdown-content *) { font-size: var(--ui-caption); }
+html[data-workbench-type] :is(.app-shell, .mobile-body) h1:not(.markdown-content *, .react-flow__viewport *, .canvas-node-card *) {
+  font-size: var(--ui-title);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+html[data-workbench-type] :is(.skin-panel, .other-tool-window, dialog, [role=dialog], .settings-section)
+  :is(h2, h3):not(.markdown-content *, .react-flow__viewport *, .canvas-node-card *) {
+  font-size: var(--ui-heading);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+html[data-workbench-type] :is(.canvas-editor-toolbar, .canvas-left-dock, .canvas-right-dock, .context-menu-surface,
+  .skin-view, .confirm-dialog, .canvas-title-slot, .canvas-fullscreen-head, .shared-canvas-head) {
+  font-family: var(--ui-font);
+}
+html[data-workbench-type] :is(.canvas-toolbar-end, .canvas-transfer-menu, .canvas-share-menu, .canvas-search-results, .canvas-view-tools,
+  .canvas-mode-switch, .canvas-interaction-mode, .sidebar .nav-primary-sections, .canvas-object-tools, .canvas-view-buttons, .ui-size-switch)
+  :is(button, summary, strong, label) { font-size: var(--ui-control); }
+html[data-workbench-type] body :is(.object-tool-section-title, .canvas-connection-status, .canvas-transfer-empty,
+  .canvas-editor-toolbar small, .canvas-share-popover > span, .share-badge, .skin-view .skin-status, .skin-view .skin-note,
+  .skin-fields code, .skin-fields output, .skin-sample-tag, .skin-sample small, .language-setting small) {
+  font-size: var(--ui-caption);
+}
+html[data-workbench-type] :is(.skin-sample-nav, .skin-sample-action, .canvas-toolbar-search > button span) {
+  font-size: var(--ui-control);
+}
+html[data-workbench-type] :is(.skin-fields code, .skin-sample, .skin-sample article strong) { font-family: var(--ui-font); }
+html[data-workbench-type] :is(.react-flow__viewport, .canvas-node-card, .markdown-content, .m-mobile-markdown, .image-markdown-visual) {
+  font-family: Inter, "Microsoft YaHei", system-ui, sans-serif;
+}
+html[data-workbench-type] :is(.react-flow__viewport, .canvas-node-card) { font-size: 1rem; }

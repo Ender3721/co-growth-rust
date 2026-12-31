@@ -1,5 +1,5 @@
 .object-tool-grid [data-structure-trigger] {padding-left:2px;padding-right:2px;}
-.object-tool-grid [data-structure-trigger] span {white-space:nowrap;font-size:10px;}
+.object-tool-grid [data-structure-trigger] span {white-space:normal;font:inherit;text-wrap:balance;}
 .canvas-structure-picker {padding:12px;}
 .canvas-structure-picker header {display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;}
 .canvas-structure-picker .structure-choices {display:grid;grid-template-columns:1fr 1fr;gap:6px;}
