@@ -1,6 +1,6 @@
 import type {CSSProperties} from "react";
 import {RoomByline,SpeakerGem} from "../../agentMarks";
-import {localSpeaker} from "../../conversationMarks";
+import {localRecipients,localSpeaker} from "../../conversationMarks";
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ArrowDown,ArrowRight,ArrowUp,CornerUpLeft,LocateFixed,MessageCircleMore,RefreshCw,SendHorizontal,Unplug,X} from "lucide-react";
@@ -23,6 +23,7 @@ function ReplyBox({room,open,read,pause,go}:Replies){
   const [error,report]=useState("");
   const input=useRef<HTMLTextAreaElement>(null);
   const page=useMessagePage(room,open,read);
+  const writers=new Set(page.items.map(m=>m.sender));
   const key=useRef<{body:string;id:string}|undefined>(undefined);
   const send=async()=>{
     if(sending||!room.current||!draft.trim())return;
@@ -46,7 +47,7 @@ function ReplyBox({room,open,read,pause,go}:Replies){
     <div className="lc-talk-messages" role="log" ref={page.list} onScroll={page.scroll}>
       {!page.viewing&&!page.items.length&&<p>{t("发一条消息，或让已连接的会话在这里留下进展。")}</p>}
       {page.items.map(m=><article key={m.node} data-kind={m.kind} style={{"--speaker-color":localSpeaker(m.sender).color} as CSSProperties}>
-        <div className="lc-talk-by"><RoomByline line={{from:localSpeaker(m.sender),to:m.to?[localSpeaker(m.to)]:[]}}/>
+        <div className="lc-talk-by"><RoomByline line={{from:localSpeaker(m.sender),to:localRecipients(m.to,writers)}}/>
           <time dateTime={new Date(m.sent).toISOString()} title={new Date(m.sent).toLocaleString(intlLocale())}>
             {new Date(m.sent).toLocaleTimeString(intlLocale(),{hour:"2-digit",minute:"2-digit"})}</time></div>
         <p>{m.text}{m.truncated?"…":""}</p>

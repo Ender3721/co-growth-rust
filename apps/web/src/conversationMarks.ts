@@ -5,7 +5,7 @@ import type {CanvasNode,CanvasEdge} from "./types";
 // a claim of identity, or a persisted property of the user's card.
 export type MessageByline = {node:string; sender:string; to?:string|null; reply_to?:string|null};
 export type Speaker = {key:string; name:string; code:string; color:string; cut:number; self:boolean};
-export type Byline = {from?:Speaker; to:Speaker[]; parent?:string};
+export type Byline = {from?:Speaker; to:Speaker[]; parent?:string; inferred?:boolean};
 export type Participation = {person:Speaker; sent:string[]; received:string[]};
 const colors=["#2264c4","#9a6707","#087d72","#7650be","#b13771","#c45520","#51792e"];
 const cuts=[0,1,3,2,4,5,0];
@@ -24,9 +24,22 @@ export function connectionSpeaker(id:string,name:string,number?:number) {
   return identity("agent:"+id,name,number?number-1:hash(id),
     number?agentDisplayNumber(number):id.slice(-6).toUpperCase());
 }
-export function localSpeaker(name:string) {
+export function localSpeaker(name:string,live=true) {
   const self=name==="我"||name.toLowerCase()==="me";
+  if(self&&!live)return identity("archive:"+name,name,hash(name));
   return identity(self?"owner":"local:"+name,name,hash(name),"",self);
+}
+export function localRecipients(to:string|null|undefined,writers:ReadonlySet<string>,live=true) {
+  if(!to)return [];
+  // Preserve a known compound name. Split a group only if each part is known.
+  const parts=to.split(/(?:与|、|,|，| & )/u).map(p=>p.trim());
+  const names=!writers.has(to)&&parts.length>1&&parts.every(p=>writers.has(p))?parts:[to];
+  const unique=new Map<string,Speaker>();
+  for(const name of names){
+    const person=localSpeaker(name,live);
+    if(!unique.has(person.key))unique.set(person.key,person);
+  }
+  return [...unique.values()];
 }
 const asConnection=({id,name,display_no}:CanvasAgentIdentity)=>connectionSpeaker(id,name,display_no);
 export const speakerName=(speaker:Speaker)=>[speaker.name,speaker.code].filter(Boolean).join(" · ");
@@ -65,6 +78,9 @@ export function conversation(nodes:readonly CanvasNode[],edges:readonly CanvasEd
     linked.set(a.node,a);linked.set(b.node,b);
     parents.set(b.node,a.node);
   }
+  // A pair of ordinary notes can also look like a conversation. In a mixed
+  // canvas require stronger evidence before inferring anything from titles.
+  if(!live.size&&candidates.size!==nodes.length&&parents.size<3)linked.clear();
   const writers=new Set([...linked.values()].map(m=>m.sender));
   // A room export may include a standalone decision with no incoming
   // or outgoing wire. Keep it only in an all-message graph with known peers.
@@ -74,12 +90,9 @@ export function conversation(nodes:readonly CanvasNode[],edges:readonly CanvasEd
     }
   }
   for(const m of linked.values()){
-    let names=m.to?[m.to]:[];
-    if(m.to&&!writers.has(m.to)){
-      const parts=m.to.split(/(?:与|、|,|，| & )/u).map(p=>p.trim());
-      if(parts.length>1&&parts.every(p=>writers.has(p)))names=Array.from(new Set(parts));
-    }
-    lines.set(m.node,{from:localSpeaker(m.sender),to:names.map(localSpeaker),parent:m.reply_to||parents.get(m.node)});
+    const known=live.has(m.node);
+    lines.set(m.node,{from:localSpeaker(m.sender,known),to:localRecipients(m.to,writers,known),
+      parent:m.reply_to||parents.get(m.node),inferred:!known});
   }
   const people=new Map<string,Participation>();
   const entry=(person:Speaker)=>{

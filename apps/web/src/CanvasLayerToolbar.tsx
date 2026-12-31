@@ -52,7 +52,7 @@ export function CanvasLayerToolbar({ ids, disabled, onAction, arrangementCount, 
     const root=ref.current?.closest('.react-flow')?.parentElement;
     if(!root)return;
     const observer=new ResizeObserver(()=>setObstacleRevision(value=>value+1));
-    root.querySelectorAll('.canvas-editor-toolbar,.canvas-right-dock,.canvas-left-dock').forEach(el=>observer.observe(el));
+    root.querySelectorAll('.canvas-editor-toolbar,.canvas-right-dock,.canvas-left-dock,.speaker-float').forEach(el=>observer.observe(el));
     return()=>observer.disconnect();
   },[ids.join("\n"), settled]);
   const selectionKey = ids.join("\n");
@@ -83,6 +83,8 @@ export function CanvasLayerToolbar({ ids, disabled, onAction, arrangementCount, 
     const targets = Array.from(surface.querySelectorAll<HTMLElement>('.react-flow__node')).filter(node => ids.includes(node.dataset.id || ''));
     const protectedRects = targets.map(node => node.getBoundingClientRect());
     const transformControls = Array.from(surface.querySelectorAll('.canvas-object-transform button')).map(button => button.getBoundingClientRect());
+    const guide = (surface.parentElement ?? surface).querySelector('.speaker-float')?.getBoundingClientRect();
+    if (guide?.width && guide.height) transformControls.push(guide);
     protectedRects.push(...transformControls);
     const anchor = { left: bounds.left + left, right: bounds.left + right, top: bounds.top + top, bottom: bounds.top + bottom };
     const obstacles: ToolbarRect[] = Array.from((surface.parentElement ?? surface).querySelectorAll('.canvas-editor-toolbar, .canvas-top-notices, .canvas-left-dock, .canvas-right-dock > *, .react-flow__controls'))

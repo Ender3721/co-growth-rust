@@ -21,6 +21,16 @@ assert.equal(conversation(nodes,[{...edge("1","2"),label:"引用"}]).lines.size,
 assert.equal(conversation([...nodes,note("6","个人便签")],edges).lines.has("3"),false);
 assert.equal(conversation([note("6","项目 → 预算 · 回复")],[]).lines.size,0);
 assert.equal(conversation([note("6","已改标题")],[],[{node:"6",sender:"我",to:"插件"}]).lines.get("6")?.from?.self,true);
+const mixed=[note("1","我 → 财务 · 提问"),note("2","财务 → 我 · 回复")];
+assert.equal(conversation([...mixed,note("3","周报")],[edge("1","2")]).lines.size,0);
+const saved=conversation(mixed,[edge("1","2")]);
+assert.equal(saved.lines.get("1")?.from?.self,false);
+assert.equal(saved.lines.get("1")?.inferred,true);
+assert.equal(saved.people.has("owner"),false);
+const aliases=conversation(nodes.slice(0,3),[],[
+  {node:"1",sender:"我"},{node:"2",sender:"Me"},{node:"3",sender:"甲",to:"我、Me"}]);
+assert.deepEqual(aliases.people.get("owner")?.received,["3"]);
+assert.equal(aliases.lines.get("3")?.to.length,1);
 assert.equal(localSpeaker("Me").key,localSpeaker("我").key);
 assert.equal(localSpeaker("插件").color,a.lines.get("2")?.from?.color);
 assert.deepEqual(conversation([...nodes].reverse(),edges).lines.get("2"),a.lines.get("2"));

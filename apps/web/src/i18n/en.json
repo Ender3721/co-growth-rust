@@ -91,6 +91,8 @@
   "仅限本机。断开、退出账号或关闭本地版后，连接失效。已有卡片会保留。": "On this device only. Disconnecting, signing out or closing the app ends access. Existing cards stay on the canvas.",
   "会话协作": "Chat collaboration",
   "跟随新消息": "Follow updates",
+  "{0}（原署名）": "{0} (original label)",
+  "旧记录按标题和回复连线推断。“我”和“Me”只表示原署名。": "In older files, speakers are inferred from titles and reply links. “我” and “Me” are original labels only.",
   "查看上文": "View parent",
   "较早消息": "Older",
   "较新消息": "Newer",

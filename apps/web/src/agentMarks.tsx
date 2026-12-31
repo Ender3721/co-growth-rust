@@ -34,12 +34,14 @@ export const SpeakerGem=memo(function SpeakerGem({person}:{person:Speaker}){
   </svg>;
 });
 
+const display=(p:Speaker)=>p.key.startsWith("archive:")?t("{0}（原署名）",p.name):speakerName(p);
 export function RoomByline({line}:{line:Byline}){
   const {from,to}=line;
   if(!from)return null;
-  const target=to.map(speakerName).join("、");
-  return <span className="speaker-route" title={target?from.name+" → "+target:from.name}>
-    <SpeakerGem person={from}/><bdi>{from.name}</bdi>
+  const author=display(from);
+  const target=to.map(display).join("、");
+  return <span className="speaker-route" title={target?author+" → "+target:author}>
+    <SpeakerGem person={from}/><bdi>{author}</bdi>
     {to.length>0&&<><ArrowRight size={14} aria-hidden="true"/><span className="speaker-sr">{t("发给")}</span>
       {to.map(p=><SpeakerGem key={p.key} person={p}/>)}<bdi>{target}</bdi></>}
   </span>;
@@ -81,12 +83,12 @@ export function SpeakerGuide({view,locate,selection}:{view:ReturnType<typeof use
     choose({key:member.person.key,direction:side});move(undefined);close();
   };
   const verb=direction==="sent"?t("发出"):t("收到");
-  const label=active?speakerName(active.person)+" · "+verb:t("按发言人查看");
+  const label=active?display(active.person)+" · "+verb:t("按发言人查看");
   return <div className="speaker-guide nodrag nopan nowheel" onDoubleClick={e=>e.stopPropagation()}>
     <button className="speaker-open" type="button" ref={trigger} aria-haspopup="dialog" title={label} aria-label={label}
       onClick={()=>dialog.current?.showModal()}>
       <span className="speaker-swatches">{(active?[active]:members.slice(0,4)).map(m=><SpeakerGem person={m.person} key={m.person.key}/>)}</span>
-      <span className="speaker-name">{active?(active.person.code||active.person.name):t("发言人")}</span>
+      <span className="speaker-name">{active?(active.person.code||display(active.person)):t("发言人")}</span>
       {active&&<span className="speaker-verb">{verb}</span>}<small aria-live="polite">{active?(index>=0?(index+1)+"/":"")+ids.length:people.size}</small>
     </button>
     {parent&&view.lines.has(parent)&&<button type="button" title={t("查看上文")} aria-label={t("查看上文")} onClick={()=>locate(parent)}><CornerLeftUp size={16}/></button>}
@@ -103,12 +105,13 @@ export function SpeakerGuide({view,locate,selection}:{view:ReturnType<typeof use
         <p>{t("卡片底色跟随发言人，箭头指向收件人。选一个数字，强调对应的卡片。")}</p>
         <div className="speaker-grid"><span>{t("发言人")}</span><span>{t("发出")}</span><span>{t("收到")}</span></div>
         {members.map(m=><div key={m.person.key} className="speaker-grid">
-          <strong><SpeakerGem person={m.person}/><bdi>{speakerName(m.person)}</bdi></strong>
+          <strong><SpeakerGem person={m.person}/><bdi>{display(m.person)}</bdi></strong>
           {(["sent","received"] as const).map(side=><button type="button" key={side}
             disabled={!m[side].length} aria-pressed={m===active&&direction===side}
-            aria-label={[speakerName(m.person),side==="sent"?t("发出"):t("收到"),m[side].length].join(" ")}
+            aria-label={[display(m.person),side==="sent"?t("发出"):t("收到"),m[side].length].join(" ")}
             onClick={()=>filter(m,side)}>{m[side].length||"–"}</button>)}
         </div>)}
+        {Array.from(view.lines.values()).some(l=>l.inferred)&&<p>{t("旧记录按标题和回复连线推断。“我”和“Me”只表示原署名。")}</p>}
         {members.some(m=>m.person.key.startsWith("local:"))&&<p>{t("本地会话按署名区分。同名会话共用标记，署名不代表身份认证。")}</p>}
         {active&&<button className="speaker-clear" type="button" onClick={clear}>{t("取消强调")}</button>}
       </div>
