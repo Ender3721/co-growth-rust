@@ -451,9 +451,33 @@ try{
   await projects.getByText("空白画布",{exact:true}).first().waitFor();
   await click("新建空白画布");await expectCanvas();
   await click("返回工作台");await projects.getByRole("heading",{name:"2 个画布项目"}).waitFor();
+  async function retryCreation(action,caption){
+    const receipts=[];
+    const pattern="**/api/spaces/*/commands/*";
+    const intercept=async route=>{
+      const request=route.request();
+      if(request.method()!=="POST"||request.postDataJSON().action!==action)return route.continue();
+      const response=await route.fetch({maxRedirects:0,maxRetries:0});
+      const body=await response.json();
+      receipts.push({key:request.url(),object:body.object,status:response.status()});
+      if(receipts.length===1)return route.abort("connectionreset");
+      return route.fulfill({response});
+    };
+    await page.route(pattern,intercept);
+    try{
+      await click(caption);
+      await page.locator('.lc-compose [role="alert"]').waitFor();
+      await click(caption);
+      await page.locator(".lc-compose").waitFor({state:"hidden"});
+      assert.equal(receipts.length,2);
+      assert.equal(receipts[0].status,200);
+      assert(receipts[0].object);
+      assert.deepEqual(receipts[1],receipts[0]);
+    }finally{await page.unroute(pattern,intercept);}
+  }
   await nav("联图","graph");
   await click("新建联图");await page.getByLabel("联图标题").fill("三步联图");
-  await page.getByLabel("节点标题").fill("种子\n发芽\n长叶");await click("创建联图");
+  await page.getByLabel("节点标题").fill("种子\n发芽\n长叶");await retryCreation("newGraph","创建联图");
   await projects.getByRole("heading",{name:"三步联图"}).waitFor();
   assert.equal(await projects.locator(".canvas-preview-links line").count(),2);
   await shot("projects-graph");
@@ -479,7 +503,7 @@ try{
   await click("返回项目列表");
   await nav("卡片","card");
   await click("新建卡片");await page.getByLabel("卡片标题").fill("离线测试");
-  await page.getByLabel("卡片正文").fill("只保存在当前测试空间");await click("创建卡片");
+  await page.getByLabel("卡片正文").fill("只保存在当前测试空间");await retryCreation("newCard","创建卡片");
   await projects.getByText("只保存在当前测试空间",{exact:true}).waitFor();
   await page.locator(".lc-compose").waitFor({state:"hidden"});
   await projects.getByRole("button",{name:"打开卡片 离线测试"}).waitFor();

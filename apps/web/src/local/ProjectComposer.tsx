@@ -1,7 +1,7 @@
 import {t} from "../i18n";
 import {useEffect,useRef,useState} from "react";
 import {Plus,X} from "lucide-react";
-import {failure,type Repository} from "./repository";
+import {failure,type LocalCommand,type Repository} from "./repository";
 
 type Props={
   kind:"card"|"graph"; personal:boolean;
@@ -12,6 +12,7 @@ type Props={
 
 export function ProjectComposer({kind,repo,close,created,personal}:Props){
   const ref=useRef<HTMLDialogElement>(null);
+  const attempt=useRef<{repo:Repository;payload:string;id:string}|null>(null);
   const [title,setTitle]=useState(""),[body,write]=useState(""),[error,report]=useState("");
   const [busy,setBusy]=useState(false);
   const graph=kind==="graph";
@@ -27,7 +28,14 @@ export function ProjectComposer({kind,repo,close,created,personal}:Props){
     if(!title.trim()||invalid||busy)return;
     setBusy(true);report("");
     try{
-      await repo.send(graph?{action:"newGraph",title:title.trim(),members}:{action:"newCard",title:title.trim(),content:body});
+      const command:LocalCommand=graph?{action:"newGraph",title:title.trim(),members}:{action:"newCard",title:title.trim(),content:body};
+      // If the reply was lost, ask for the original receipt. A different
+      // submission or a newly opened dialog is a new creation request.
+      const payload=JSON.stringify(command);
+      if(attempt.current?.repo!==repo||attempt.current.payload!==payload)
+        attempt.current={repo,payload,id:crypto.randomUUID()};
+      await repo.send(command,attempt.current.id);
+      attempt.current=null;
       created();
     }catch(e){report(failure(e));setBusy(false);}
   }
