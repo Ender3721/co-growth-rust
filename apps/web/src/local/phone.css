@@ -200,6 +200,9 @@
     max-height:max(44px, calc(100% - var(--canvas-tools-bottom, 80px) - 16px));
   }
   .lc-shell .guide-open { min-height:44px; right:6px; max-width:46%; }
+  .lc-shell .canvas-fullscreen-stage:has(.canvas-left-dock[data-collapsed=false]):has(.drawing-floating-panel) .guide-open {
+    display:none;
+  }
 }
 @media (max-width:640px), (max-height:500px) {
   .canvas-fullscreen-stage:has(.canvas-left-dock[data-collapsed=false], .canvas-editor-toolbar:not(.is-collapsed), .guide-tasks) .lc-welcome {

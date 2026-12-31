@@ -169,7 +169,7 @@ html[data-web-skin] .canvas-concise-card .canvas-concise-text, html[data-web-ski
     left:6px; max-height:max(46px, calc(100% - var(--canvas-dock-top, 76px) - 144px - env(safe-area-inset-bottom)));
     scroll-padding-top:48px;
   }
-  .canvas-spacing-surface .canvas-left-dock :is(.canvas-dock-toggle, .canvas-interaction-mode button,
+  .canvas-spacing-surface .canvas-left-dock[data-collapsed=false] :is(.canvas-dock-toggle, .canvas-interaction-mode button,
     .canvas-instant-explain-toggle, .canvas-object-tools button) { min-height:44px; }
   .canvas-left-dock .object-history-tools { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .canvas-left-dock .object-history-tools button:first-child { grid-column:1/-1; }
@@ -197,7 +197,8 @@ html[data-web-skin] .canvas-concise-card .canvas-concise-text, html[data-web-ski
     align-self:flex-end; width:min(300px, calc(100cqw - 70px)); gap:4px;
   }
   .canvas-spacing-surface .canvas-mode-switch { padding:2px; }
-  .canvas-spacing-surface .canvas-mode-switch button { padding-inline:2px; min-height:38px; }
+  .canvas-spacing-surface .canvas-mode-switch button { flex-basis:auto; padding-inline:2px; min-height:38px; overflow-wrap:anywhere; }
+  html[lang=en] .canvas-spacing-surface .canvas-dock-toggle { gap:2px; padding-inline:1px; }
   .canvas-spacing-surface .react-flow__controls button { width:36px; height:36px; }
   .canvas-spacing-surface .react-flow__controls { margin:8px; }
 }
@@ -217,4 +218,12 @@ html[data-web-skin] .canvas-concise-card .canvas-concise-text, html[data-web-ski
   .canvas-spacing-surface .react-flow__controls { display:flex; flex-direction:row; margin:7px; }
   .canvas-spacing-surface .canvas-minimap-area { max-height:32vh; }
   .canvas-spacing-surface .canvas-right-dock .react-flow__minimap { max-height:32vh; }
+}
+
+/* A reduced visual height can be a keyboard in portrait, not a landscape phone. */
+@media (max-height:500px) and (max-width:460px) {
+  .canvas-spacing-surface .react-flow__controls { flex-direction:column; }
+  .canvas-spacing-surface .canvas-left-dock[data-collapsed=false] {
+    max-height:max(46px, calc(100% - var(--canvas-dock-top, 76px) - 124px));
+  }
 }

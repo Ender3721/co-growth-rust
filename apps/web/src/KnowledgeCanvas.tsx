@@ -3050,7 +3050,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           {host?.modes?.(access(),()=>{flushPendingEditors();setEngineeringOpen(false);})}
           {enabled("canvas.fast") && <button type="button" aria-pressed={fastMode.enabled} disabled={!canUseAi || Boolean(sharePermission) || Boolean(guest)} title={t("极速模式：不联网、不索引，快速简答；再次点击恢复常规")} onClick={() => { setLearningGuideOpen(false); setEngineeringOpen(false); fastMode.setEnabled(!fastMode.enabled); }}>{t("极速")}</button>}
           {enabled("guide.ai") && <button type="button" aria-pressed={learningGuideOpen} disabled={!canUseAi || Boolean(sharePermission)}
-            onClick={() => { if (guest) { guest.requireAccount(); return; } flushPendingEditors(); fastMode.setEnabled(false); setEngineeringOpen(false); setLearningGuideOpen(!learningGuideOpen); }}>引领</button>}
+            onClick={() => { if (guest) { guest.requireAccount(); return; } flushPendingEditors(); fastMode.setEnabled(false); setEngineeringOpen(false); setLearningGuideOpen(!learningGuideOpen); }}>{t("引领")}</button>}
           {enabled("canvas.engineering") && <button type="button" aria-pressed={engineeringOpen} onClick={() => { flushPendingEditors(); fastMode.setEnabled(false); setLearningGuideOpen(false); setEngineeringOpen(!engineeringOpen); }}>{t("工程")}</button>}
         </div>
         {minimapVisible && <div className="canvas-minimap-area">

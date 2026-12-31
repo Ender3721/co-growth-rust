@@ -19,6 +19,7 @@ export function CanvasStructurePicker({ anchor, style, onCreate, onClose }: { an
   useLayoutEffect(() => {
     if (!surface || !panel.current || !anchor.current) return;
     const dock = anchor.current.closest<HTMLElement>('.canvas-left-dock') || anchor.current;
+    let previousHeight = 0;
     const place = () => {
       const bounds = surface.getBoundingClientRect(), source = dock.getBoundingClientRect(), el = panel.current!;
       const viewport = window.visualViewport;
@@ -31,6 +32,16 @@ export function CanvasStructurePicker({ anchor, style, onCreate, onClose }: { an
       el.style.maxHeight = `${Math.max(60, bottom - top)}px`;
       el.style.left = `${Math.max(left, Math.min(source.right + 8, right - el.offsetWidth)) - bounds.left}px`;
       el.style.top = `${Math.max(top, Math.min(source.top, bottom - el.offsetHeight)) - bounds.top}px`;
+      // A soft keyboard can shrink the picker after focus. Scroll only its contents.
+      const height = el.clientHeight;
+      const input = document.activeElement;
+      if (height > 0 && height < previousHeight && input instanceof HTMLInputElement && el.contains(input)) {
+        const box = el.getBoundingClientRect(), field = input.getBoundingClientRect();
+        if (field.bottom > box.bottom || field.top < box.top) {
+          el.scrollTop += field.top - box.top - (height - field.height) / 2;
+        }
+      }
+      previousHeight = height;
     };
     place();
     const observer = new ResizeObserver(place); observer.observe(surface); observer.observe(dock); observer.observe(panel.current);
