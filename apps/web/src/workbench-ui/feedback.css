@@ -1,0 +1,67 @@
+/* Limit feedback to interface controls. The flow viewport and user documents
+   keep their own pointer, selection and rendering behaviour. */
+html[data-workbench-type] :where(.sidebar, .topbar, .content-stage, .lc-phone-tabs, .lc-header,
+  .canvas-editor-toolbar, .canvas-left-dock, .canvas-right-dock, .drawing-floating-panel,
+  .context-menu-surface, .confirm-dialog, .lc-panel, .m-app, .m-account-sheet, .promo-trial-head)
+  :where(button:enabled, summary, a[href], [role=menuitem]):not(:where(
+    .react-flow__viewport *, .canvas-node-card *, .markdown-content *, [contenteditable] *)) {
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--teal) 16%, transparent);
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+html[data-workbench-type] :is(button, summary, a[href], [role=menuitem], input, textarea, select):focus-visible:not(:where(.react-flow__viewport *, .markdown-content *)) {
+  outline:2px solid var(--focus-ring, var(--teal));
+  outline-offset:2px;
+}
+html[data-workbench-type] :is(.sidebar, .canvas-left-dock, .canvas-right-dock, .context-menu-surface,
+  .m-bottom-nav, .lc-phone-tabs, .drawing-floating-panel) :is(button, summary, a[href]):focus-visible {
+  outline-offset:-3px;
+}
+html[data-workbench-type] :is(.canvas-dock-toggle, .primary-button):focus-visible {
+  outline-color:currentColor;
+  outline-offset:-4px;
+}
+@media (hover:hover) and (pointer:fine) {
+  html[data-workbench-type] :is(.canvas-dock-toggle, .menu-button, .mobile-close, .sidebar-collapse,
+    .ui-size-switch button, .m-bottom-nav button, .m-library-tabs button, .lc-phone-tabs button,
+    .m-account-row, .m-library-row, .skin-preset, .context-menu-surface button):enabled:hover {
+    box-shadow:inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
+  }
+  .canvas-left-dock[data-collapsed=false] .canvas-dock-toggle:hover { background:var(--teal-soft); }
+}
+html[data-workbench-type] :is(.sidebar, .topbar, .content-stage, .lc-phone-tabs, .lc-header,
+  .canvas-editor-toolbar, .canvas-left-dock, .canvas-right-dock, .drawing-floating-panel,
+  .context-menu-surface, .confirm-dialog, .lc-panel, .m-app, .m-account-sheet, .promo-trial-head)
+  :is(button:enabled, summary, a[href], [role=menuitem]):active:not(:where(
+    .react-flow__viewport *, .canvas-node-card *, .markdown-content *, [contenteditable] *)) {
+  box-shadow:inset 0 0 0 2px color-mix(in srgb, currentColor 38%, transparent),
+             inset 0 0 0 100vmax color-mix(in srgb, currentColor 10%, transparent);
+  transition-duration:0s;
+}
+.app-shell .sidebar .mobile-close { min-width:44px; min-height:44px; }
+.sidebar-dismiss { display:none; }
+@media (max-width:800px) {
+  .app-shell .sidebar {
+    height:100dvh; overscroll-behavior:contain; visibility:hidden; pointer-events:none;
+    transition:transform 170ms ease-out, visibility 0s linear 170ms;
+  }
+  .app-shell .sidebar.sidebar-open { visibility:visible; pointer-events:auto; transition-delay:0s; }
+  .app-shell .sidebar-dismiss {
+    display:block; position:fixed; inset:0; border:none; z-index:29;
+    padding:0; background:rgba(13,30,26,.22);
+  }
+}
+@keyframes ui-arrive { from { opacity:.66; } to { opacity:1; } }
+@media (prefers-reduced-motion:no-preference) {
+  html[data-workbench-type] :is(.context-menu-surface, .canvas-share-popover, .canvas-search-panel,
+    .library-search-results, .confirm-dialog, .m-account-sheet, .sidebar-dismiss, .lc-dismiss) {
+    animation:ui-arrive 110ms ease-out;
+  }
+  html[data-workbench-type] :is(.page-enter, .settings-category-panel:not([hidden]), .m-home-main,
+    .m-account-hero, .m-library-heading, .lc-page) { animation:ui-arrive 145ms ease-out; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html[data-workbench-type] :is(.sidebar, .sidebar *, .page-enter, .canvas-left-dock, .canvas-dock-toggle,
+    .canvas-dock-toggle svg, .canvas-dock-tools, .context-menu-surface, .lc-panel, button, summary, a[href]) {
+    animation:none !important; transition:none !important;
+  }
+}

@@ -49,17 +49,31 @@
   border-bottom:1px solid var(--line); background:var(--surface); color:var(--teal);
   font-weight:650; line-height:1.25; cursor:pointer; touch-action:manipulation;
 }
-.canvas-dock-tools { display:flex; flex-direction:column; gap:6px; padding:6px; }
+/* Isolate tool z-indices below the sticky handle while scrolling. */
+.canvas-dock-tools { isolation:isolate; display:flex; flex-direction:column; gap:6px; padding:6px; }
 .canvas-left-dock[data-collapsed=true] {
-  left:0; width:46px; max-height:none; overflow:hidden; border-left:0; border-radius:0 9px 9px 0;
+  left:0; width:46px; max-height:50px; overflow:hidden; border-left:0; border-radius:0 9px 9px 0;
   border-color:var(--line-strong); box-shadow:0 2px 9px #0002;
 }
 .canvas-left-dock[data-collapsed=true] .canvas-dock-toggle {
   min-height:48px; border:0; background:var(--teal);
   color:var(--skin-on-accent, #fff);
 }
+/* Keeping the same scroll container also preserves the user's place in a long tool list. */
+.canvas-left-dock[data-collapsed=true] .canvas-dock-tools { visibility:hidden; pointer-events:none; }
+.canvas-left-dock[data-collapsed=true] .canvas-dock-toggle svg { transform:rotate(180deg); }
+.canvas-dock-toggle svg { flex:none; }
+.canvas-dock-toggle span { white-space:nowrap; }
+@media (prefers-reduced-motion:no-preference) {
+  /* The drawing palette measures the dock. Keep its geometry stable during transitions. */
+  .canvas-left-dock { transition:box-shadow 140ms ease-out, border-color 140ms ease-out; }
+  .canvas-dock-toggle svg { transition:transform 140ms ease-out; }
+  .canvas-dock-tools { transition:opacity 115ms ease-out, translate 140ms ease-out; }
+  .canvas-left-dock[data-collapsed=true] .canvas-dock-tools {
+    opacity:0; translate:-14px 0; transition:opacity 90ms ease-out, translate 120ms ease-out, visibility 0s linear 120ms;
+  }
+}
 /* Drawing panels are portals into this flow. Hide them without dropping their drafts. */
-.canvas-left-dock[data-collapsed=true] .canvas-dock-tools,
 .react-flow:has(.canvas-left-dock[data-collapsed=true]) .drawing-floating-panel { display:none; }
 .canvas-left-dock .canvas-dock-toggle:focus-visible { outline:2px solid currentColor; outline-offset:-4px; }
 .react-flow .canvas-left-dock .canvas-interaction-mode,.react-flow .canvas-left-dock .canvas-instant-explain-toggle,.react-flow .canvas-left-dock .canvas-object-tools {position:static;inset:auto;transform:none;width:100%;flex-shrink:0;max-height:none;margin:0;box-shadow:none;}

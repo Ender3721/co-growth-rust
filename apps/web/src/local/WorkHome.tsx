@@ -6,7 +6,7 @@ import type {ObjectKind} from "@co-growth/contracts/graph";
 import {CanvasIcon,CardIcon,FriendIcon,LinkedGraphIcon} from "../ConceptIcons";
 import {SidebarResizeHandle} from "../SidebarResizeHandle";
 import {onlineModules,onlinePanel,names,type OnlinePanel} from "./online/features";
-import {WorkbenchNavigation,OfflineLabel,type Availability} from "../workbench-ui";
+import {WorkbenchNavigation,useNavigationFocus,OfflineLabel,type Availability} from "../workbench-ui";
 import {Brand} from "./Brand";
 import {NetworkMode} from "./NetworkMode";
 import type {AccountControls} from "./useAccount";
@@ -81,6 +81,7 @@ export function WorkHome(props:Props){
   const {wide,collapsed,width,resize,collapse,page,panel,filter,catalog,space,enabled,selectSpace,busy,children,connection}=props;
   const account=connection.device?.name;
   const [mobile,menu]=useState(false);
+  const navigationFocus=useNavigationFocus(mobile);
   useEffect(()=>{
     if(!mobile)return;
     const dismiss=(event:Event)=>{event.preventDefault();menu(false);};
@@ -113,7 +114,7 @@ export function WorkHome(props:Props){
         <button className="brand-link logo-only" title="Co-Growth" aria-label={t("返回首页")} onClick={()=>{menu(false);page();}}><Brand size={64}/></button>
         <button className="icon-button sidebar-collapse" onClick={()=>collapse(!collapsed)} aria-label={collapsed?t("展开侧栏"):t("收起侧栏")}
           aria-controls="app-sidebar" aria-expanded={!collapsed}>{collapsed?">":"<"}</button>
-        <button className="icon-button mobile-close" onClick={()=>menu(false)} aria-label={t("关闭导航")}><X size={18}/></button>
+        <button ref={navigationFocus.close} className="icon-button mobile-close" onClick={()=>menu(false)} aria-label={t("关闭导航")}><X size={18}/></button>
       </div>
       <WorkbenchNavigation label={t("主导航")} items={{
         home:<div className="nav-group" role="group" aria-label={t("核心空间")}>
@@ -135,7 +136,7 @@ export function WorkHome(props:Props){
     </aside>
     <main className="main-area lc-desktop">
       <header className="topbar">
-        <button className="icon-button menu-button" aria-label={t("打开导航")} aria-controls="app-sidebar" aria-expanded={mobile} onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
+        <button ref={navigationFocus.trigger} className="icon-button menu-button" aria-label={t("打开导航")} aria-controls="app-sidebar" aria-expanded={mobile} onClick={()=>{collapse(false);menu(true);}}><Menu size={20}/></button>
         {props.localPage?<div className="library-search"><label className="global-search"><Search size={17}/><input type="search" aria-label={t("搜索本地空间")} placeholder={t("搜索文件名、图名或节点标题")} value={props.localQuery} onChange={e=>props.searchLocal(e.target.value)}/></label></div>:<LibrarySearch key={space} repo={props.repo} catalog={catalog} read={props.searchRead} canRead={canRead} canEdit={canEdit} locate={props.locate}/>}
         {connection.device?<NetworkMode account={connection} settings={()=>page("settings")}/>:
           <button className="lc-device" title={t("账号设置")} onClick={()=>page("settings")}><span>{t("本地版")}</span></button>}

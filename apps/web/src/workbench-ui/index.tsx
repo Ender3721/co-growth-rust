@@ -1,8 +1,9 @@
-import { createContext, Fragment, useContext, useLayoutEffect, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { typographyStyle, type Typography } from "../features/presentation";
 import { defaultLayout, type Layout, type Section } from "./layout";
 import { usePreferredLayout } from "./textSettings";
 import "./layout.css";
+import "./feedback.css";
 export { TextSizeSetting } from "./textSettings";
 export {moduleAvailability,OfflineLabel,type Availability} from "./availability";
 
@@ -49,4 +50,27 @@ export function WorkbenchFrame({ children, collapsed, wide, width, layout: overr
 export function WorkbenchNavigation({ label, items }: { label: string; items: Record<Section, ReactNode> }) {
   const { order } = useContext(Arrangement);
   return <nav aria-label={label}>{order.map(id => <Fragment key={id}>{items[id]}</Fragment>)}</nav>;
+}
+
+// Focus follows the drawer immediately, even when an opening transition is reversed.
+export function useNavigationFocus(open: boolean) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    const changed = wasOpen.current !== open;
+    wasOpen.current = open;
+    if (!open && !changed) return;
+    // Wait for the visibility change and the browser's own focus restoration.
+    // Reversing before the next paint cancels the obsolete focus request.
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const drawer = close.current?.closest("aside");
+      if (active !== document.body && active !== trigger.current && !drawer?.contains(active)) return;
+      const target = open ? close.current : trigger.current;
+      if (target?.offsetWidth) target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  return { trigger, close };
 }

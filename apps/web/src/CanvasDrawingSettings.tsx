@@ -46,13 +46,22 @@ export function CanvasDrawingSettings({ style, onStyle, autoShape, onAutoShape, 
       }
     };
     place();
-    const resize = new ResizeObserver(place); resize.observe(surface); resize.observe(dock); resize.observe(rail.current);
+    // Folding changes both the anchor and the measured palette. Writing panel
+    // geometry in the observer itself can trigger a ResizeObserver loop in WebKit.
+    let frame = 0;
+    const resize = new ResizeObserver(() => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (dock.dataset.collapsed !== "true") place();
+      });
+    });
+    resize.observe(surface); resize.observe(dock); resize.observe(rail.current);
     if (toolbarElement) resize.observe(toolbarElement);
     if (custom.current) resize.observe(custom.current);
     window.addEventListener('resize', place); window.visualViewport?.addEventListener('resize', place); window.visualViewport?.addEventListener('scroll', place);
     dock.addEventListener('scroll', place);
     railElement.addEventListener('scroll', place);
-    return () => { resize.disconnect(); window.removeEventListener('resize', place); window.visualViewport?.removeEventListener('resize', place); window.visualViewport?.removeEventListener('scroll', place); dock.removeEventListener('scroll', place); railElement.removeEventListener('scroll', place); };
+    return () => { cancelAnimationFrame(frame); resize.disconnect(); window.removeEventListener('resize', place); window.visualViewport?.removeEventListener('resize', place); window.visualViewport?.removeEventListener('scroll', place); dock.removeEventListener('scroll', place); railElement.removeEventListener('scroll', place); };
   }, [open, editingColor, surface, anchor]);
   if (!open || !surface) return null;
   const keyDown = (event: KeyboardEvent) => {
