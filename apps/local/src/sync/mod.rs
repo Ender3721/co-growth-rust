@@ -132,18 +132,35 @@ pub fn initialize(db: &Connection) -> Result<()> {
             WHERE r.space='personal' AND r.view=sync_items.local AND
             (o.parent IS NOT NULL OR EXISTS(SELECT 1 FROM objects b WHERE b.space=o.space AND b.parent=o.id))))",[])?;
     }
+    // A v4 profile can initialize the sync tables before storage conversion.
+    // Wait for view_layouts so neither repair is marked done prematurely.
+    if migration.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? < 5 {
+        migration.commit()?;
+        return Ok(());
+    }
     // Before the first-ack fix, already paired canvases could keep locally
     // allocated graph edge members forever. Ask for the service's assignment
     // once, via the regular authorized read. Never restage outstanding writes.
-    if migration.execute(
+    let first_wires = migration.execute(
         "INSERT OR IGNORE INTO sync_repairs(name) VALUES('wire-members-v1')",
         [],
-    )? == 1
-    {
+    )? == 1;
+    // Some old views have already acknowledged the wire pass, but never
+    // stored fold/maximize settings. Revisit only these clean views once.
+    let first_display = migration.execute(
+        "INSERT OR IGNORE INTO sync_repairs(name) VALUES('legacy-display-v1')",
+        [],
+    )? == 1;
+    if first_wires || first_display {
         migration.execute(
             "UPDATE sync_items SET refresh=2 WHERE kind='canvas' AND refresh=0
              AND NOT EXISTS (SELECT 1 FROM sync_writes w WHERE w.kind='canvas' AND w.local=sync_items.local)
              AND NOT EXISTS (SELECT 1 FROM sync_scope_changes c WHERE c.view=sync_items.local)
+             AND (?1 OR EXISTS (
+               SELECT 1 FROM view_layouts l, json_each(l.layout,'$.pins') pin
+                WHERE l.space='personal' AND l.id=sync_items.local
+                  AND json_type(pin.value,'$.attributes.collapsed') IS NULL
+                  AND json_type(pin.value,'$.attributes.maximized') IS NULL))
              AND EXISTS (
                SELECT 1 FROM views v JOIN refs r ON r.space=v.space AND r.view=v.id
                JOIN objects o ON o.space=r.space AND o.id=r.object AND o.kind='graph'
@@ -152,7 +169,7 @@ pub fn initialize(db: &Connection) -> Result<()> {
                AND o.archived=0 AND o.redirect IS NULL
                AND EXISTS (SELECT 1 FROM refs p WHERE p.space=r.space AND p.view=r.view
                            AND p.object=r.object AND p.placement=r.placement AND p.node<>r.node))",
-            [],
+            [first_wires],
         )?;
     }
     migration.commit()?;

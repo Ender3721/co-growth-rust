@@ -88,9 +88,18 @@ fn upgrade_preserves_wal_history_cursors_permissions_and_pending_writes() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("library.sqlite3");
     let wal = legacy(&path);
+    assert_eq!(number(&wal, "SELECT count(*) FROM sync_repairs"), 0);
     let db = db::open(&path).unwrap();
     drop(wal);
     assert_eq!(number(&db, "PRAGMA user_version"), 5);
+    crate::sync::initialize(&db).unwrap();
+    assert_eq!(
+        number(
+            &db,
+            "SELECT count(*) FROM sync_repairs WHERE name IN ('wire-members-v1','legacy-display-v1')"
+        ),
+        2
+    );
     assert_eq!(
         number(&db, "SELECT count(*) FROM pragma_foreign_key_check"),
         0
@@ -104,10 +113,13 @@ fn upgrade_preserves_wal_history_cursors_permissions_and_pending_writes() {
     );
     assert_eq!(number(&db, "SELECT rowid FROM history WHERE id='B'"), 102);
     assert_eq!(
-        number(&db, "SELECT count(*) FROM file_links f JOIN views v ON v.id=f.target
+        number(
+            &db,
+            "SELECT count(*) FROM file_links f JOIN views v ON v.id=f.target
          AND v.space=f.destination AND v.revision=f.version WHERE f.document='doc'
          AND ((owner='guest' AND target='B' AND synced='f1') OR
-              (owner='other' AND target='other' AND synced='f2'))"),
+              (owner='other' AND target='other' AND synced='f2'))"
+        ),
         2
     );
     assert_eq!(

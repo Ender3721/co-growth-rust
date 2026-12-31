@@ -322,6 +322,136 @@ mod tests {
             vec![("canvas".into(), v.id), ("canvas".into(), sibling.id)]
         );
     }
+    fn legacy_fixture(db: &Connection) -> (Store<'_>, View, Entry, Value) {
+        let (s, view, entry) = initial(db);
+        let mut remote = view.sheet.clone();
+        for p in remote.pins.values_mut() {
+            p.group.as_mut().unwrap().graph = "graph-src".into();
+        }
+        remote.pins.get_mut("drop").unwrap().card = "card-src".into();
+        queue::local_for(db, "card-pond", Some(&view.sheet.pins["pond"].card)).unwrap();
+        remote.pins.get_mut("pond").unwrap().card = "card-pond".into();
+        let reply = json!({"kind":"canvas","id":entry.id,"version":entry.version,"stamp":entry.stamp,
+            "object":"canvas-src","draft":queue::draft(s,"canvas",&view.id).unwrap(),
+            "placement":{"sheet":remote,"graphs":[]}});
+        (s, view, entry, reply)
+    }
+
+    #[test]
+    fn old_layout_restores_once_and_stays_clean_on_reopen() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("profile.sqlite3");
+        let (id, e, before, reply) = {
+            let db = db::open(&file).unwrap();
+            let (s, v, e, mut reply) = legacy_fixture(&db);
+            // A completed wire pass may still have missing display fields.
+            db.execute(
+                "DELETE FROM sync_repairs WHERE name='legacy-display-v1'",
+                [],
+            )
+            .unwrap();
+            initialize(&db).unwrap();
+            assert!(queue::lookup(&db, &e).unwrap().unwrap().verify_wires);
+            let pin = &mut reply["draft"]["nodes"][0];
+            pin["maximized"] = json!(true);
+            pin["restoreWidth"] = json!(304.5);
+            pin["restoreHeight"] = json!(101.);
+            pin["x"] = json!(40.000000000001);
+            reply["draft"]["nodes"][1]["collapsed"] = json!(true);
+            reply["placement"]["sheet"]["pins"]["drop"]["x"] = json!(40.000000000001);
+            reply["placement"]["sheet"]["edges"]["flow"]["member"] = json!("server-wire");
+            assert!(matches!(
+                import::apply(&db, serde_json::from_value(reply.clone()).unwrap(), false).unwrap(),
+                import::Imported::Applied
+            ));
+            let updated = s.view(&v.id).unwrap();
+            assert_eq!(updated.version, v.version + 1);
+            assert_eq!(
+                updated.sheet.edges["flow"].member.as_deref(),
+                Some("server-wire")
+            );
+            assert_eq!(updated.sheet.pins["drop"].attributes["restoreWidth"], 304.5);
+            assert_eq!(updated.sheet.pins["drop"].attributes["maximized"], true);
+            assert_eq!(updated.sheet.pins["pond"].attributes["collapsed"], true);
+            assert_eq!(updated.object, v.object);
+            assert_eq!(updated.sheet.pins["drop"].card, v.sheet.pins["drop"].card);
+            (v.id, e, updated, reply)
+        };
+        let db = db::open(&file).unwrap();
+        initialize(&db).unwrap();
+        let s = Store::authorized(&db, "personal").unwrap();
+        let row = queue::lookup(&db, &e).unwrap().unwrap();
+        assert!(!row.refresh);
+        assert_eq!(before.version, row.clean);
+        assert!(!queue::dirty(&db)
+            .unwrap()
+            .contains(&("canvas".into(), id.clone())));
+        assert!(matches!(
+            import::apply(&db, serde_json::from_value(reply).unwrap(), false).unwrap(),
+            import::Imported::Unchanged
+        ));
+        assert_eq!(s.view(&id).unwrap(), before);
+    }
+
+    #[test]
+    fn legacy_repair_never_masks_real_changes() {
+        let db = db::open(":memory:".as_ref()).unwrap();
+        let (s, v, e, reply) = legacy_fixture(&db);
+        db.execute("UPDATE sync_items SET refresh=2 WHERE local=?", [&v.id])
+            .unwrap();
+        for name in [
+            "text",
+            "attachment",
+            "title",
+            "id",
+            "move",
+            "label",
+            "wire",
+            "card",
+            "graph",
+        ] {
+            let mut copy = reply.clone();
+            copy["draft"]["nodes"][0]["collapsed"] = json!(true);
+            let n = &mut copy["draft"]["nodes"][1];
+            match name {
+                "text" => n["content"] = json!("另一份正文"),
+                "attachment" => n["media"] = json!([{"url":"data:,new"}]),
+                "title" => n["title"] = json!("新标题"),
+                "id" => n["id"] = json!("drop"),
+                "move" => n["x"] = json!(460.01),
+                "label" => copy["placement"]["sheet"]["edges"]["flow"]["label"] = json!("另一条"),
+                "wire" => copy["placement"]["sheet"]["edges"]["flow"]["member"] = Value::Null,
+                "card" => copy["placement"]["sheet"]["pins"]["pond"]["card"] = json!("new-id"),
+                "graph" => {
+                    copy["placement"]["sheet"]["pins"]["drop"]["group"]["graph"] =
+                        json!("new-graph")
+                }
+                _ => unreachable!(),
+            }
+            assert!(
+                matches!(
+                    import::apply(&db, serde_json::from_value(copy).unwrap(), false),
+                    Err(Error::Rule(_))
+                ),
+                "{}",
+                name
+            );
+            assert_eq!(s.view(&v.id).unwrap(), v);
+            assert!(queue::lookup(&db, &e).unwrap().unwrap().verify_wires);
+        }
+        db.execute(
+            "INSERT INTO sync_writes VALUES('canvas',?,?,'{}')",
+            params![v.id, v.version],
+        )
+        .unwrap();
+        assert!(matches!(
+            import::apply(&db, serde_json::from_value(reply).unwrap(), false).unwrap(),
+            import::Imported::Deferred
+        ));
+        assert!(queue::lookup(&db, &e).unwrap().unwrap().verify_wires);
+        assert_eq!(s.view(&v.id).unwrap(), v);
+    }
+
     #[test]
     fn confirmed_wire_identity_survives_reload_without_invalidating_the_editor() {
         let db = db::open(":memory:".as_ref()).unwrap();

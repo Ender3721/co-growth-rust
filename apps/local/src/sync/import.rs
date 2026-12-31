@@ -352,18 +352,25 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         // assigned by the service. Rewriting that draft here would invalidate
         // the revision under an editor and trigger a false conflict.
         if !changed && old.refresh && old.stamp == e.stamp && e.kind == "canvas" {
-            let current = store.view(&old.local)?;
+            let mut current = store.view(&old.local)?;
+            let mut restored = false;
             if old.verify_wires {
                 // A pre-migration cloud snapshot can keep the project stamp
                 // while changing all object identities. Never bind it by title.
                 let (Some(remote), Some(p)) = (&object, &placement) else {
                     return Err(Error::Rule("无法核对原同步关系，已保留本机内容"));
                 };
-                if !placements::reflected(store, &old.local, remote, &p.sheet, &draft)? {
-                    return Err(Error::Rule(
-                        "云端与本机的同步关系不同，请核对配套备份。已保留本机内容",
-                    ));
+                let pending: bool = db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sync_writes WHERE kind='canvas' AND local=?1)
+                        OR EXISTS(SELECT 1 FROM sync_scope_changes WHERE view=?1)",
+                    [&old.local],
+                    |r| r.get(0),
+                )?;
+                if pending {
+                    return Ok(Imported::Deferred);
                 }
+                restored =
+                    placements::restore_display(store, &mut current, remote, &p.sheet, &draft)?;
             } else if let Some(object) = &object {
                 queue::local_for(db, object, Some(&current.object))?;
             }
@@ -402,10 +409,14 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
                         updates.push((id.as_str(), new.as_str()));
                     }
                 }
-                store.confirm_wire_members(current, updates)?;
+                let revision = store.confirm_layout(current, updates, restored)?;
                 if old.verify_wires {
-                    queue::note(db, &e, &old.local, old.clean, false)?;
-                    return Ok(Imported::Unchanged);
+                    queue::note(db, &e, &old.local, revision, false)?;
+                    return Ok(if restored {
+                        Imported::Applied
+                    } else {
+                        Imported::Unchanged
+                    });
                 }
                 // An upgrade can fetch previously unavailable provenance with
                 // exactly the same document stamp. Keep the editor's revision.

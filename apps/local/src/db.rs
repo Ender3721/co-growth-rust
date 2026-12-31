@@ -126,15 +126,17 @@ impl<'a> Store<'a> {
             sheet: self.decode_layout(&s)?,
         })
     }
-    /// Acknowledgement metadata belongs to the occurrence, not to a new
-    /// author edit. Keep its physical edge ids, historical layouts and refs.
-    pub(crate) fn confirm_wire_members(
+    /// Wire acknowledgements preserve the editor revision. A visible layout
+    /// repair advances it so an open editor cannot overwrite the restored view.
+    /// Neither change alters physical edges, history or object references.
+    pub(crate) fn confirm_layout(
         &self,
         mut view: View,
         ids: Vec<(&str, &str)>,
-    ) -> Result<()> {
-        if ids.is_empty() {
-            return Ok(());
+        restored: bool,
+    ) -> Result<u64> {
+        if ids.is_empty() && !restored {
+            return Ok(view.version);
         }
         for (id, member) in ids {
             let wire = view.sheet.edges.get_mut(id).ok_or(Error::Conflict)?;
@@ -143,13 +145,13 @@ impl<'a> Store<'a> {
         view.sheet.check()?;
         let (layout, base) = self.encode_view(&view.object, &view.sheet)?;
         let n = self.db.execute(
-            "UPDATE views SET layout=?1,base_revision=?2 WHERE space=?3 AND id=?4 AND revision=?5 AND object=?6",
-            params![layout, base, self.space, view.id, view.version, view.object],
+            "UPDATE views SET layout=?1,base_revision=?2,revision=revision+?7 WHERE space=?3 AND id=?4 AND revision=?5 AND object=?6",
+            params![layout, base, self.space, view.id, view.version, view.object, restored],
         )?;
         if n != 1 {
             return Err(Error::Conflict);
         }
-        Ok(())
+        Ok(view.version + u64::from(restored))
     }
     pub fn put_view(&self, v: &View) -> Result<()> {
         v.sheet.check()?;
