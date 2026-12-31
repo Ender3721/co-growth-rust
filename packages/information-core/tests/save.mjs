@@ -59,6 +59,13 @@ const prior={positions:[...next.positions.values()],graphs:[...next.graphs.value
 const unchanged=projectCanvas(prior,{nodes:vertices.map(v=>({...v,x:v.x+1000,title:"换标题"})),edges},2,()=>{throw Error("should not allocate")});
 assert.deepEqual(unchanged.snapshots,next.snapshots);
 assert.equal(unchanged.changes.size,0);
+for (const description of ["上游 → 下游\n副标题", ""]) {
+  const annotated=edges.map(e=>e.id==="bc"?{...e,description}:e);
+  const described=projectCanvas(prior,{nodes:vertices,edges:annotated},2,()=>{throw Error("description must not change graph identity")});
+  const snapshot=described.snapshots.get(next.positions.get("b").graph);
+  assert.equal(snapshot.edges.find(e=>e.id==="bc").description,description);
+  assert.equal("description" in snapshot.edges.find(e=>e.id==="ab"),false);
+}
 const one=projectCanvas(prior,{nodes:vertices,edges:edges.slice(1)},3,allocate);
 const branch=one.positions.get("b");
 assert.equal(one.graphs.get(branch.graph).title,"标题 a · 分支 2");

@@ -8,7 +8,7 @@ export type Pin = {
   card:string; added:number; x:number; y:number; group:GroupUse|null;
   attributes:Record<string,unknown>
 };
-export type Wire = {source:string;target:string;label:string;directed:boolean;member:string|null};
+export type Wire = {source:string;target:string;label:string;description?:string;directed:boolean;member:string|null};
 export type Sheet = {
   pins:Record<string,Pin>; edges:Record<string,Wire>; drawings:Record<string,unknown>
 };

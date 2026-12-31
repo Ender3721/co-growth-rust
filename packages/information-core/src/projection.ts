@@ -6,11 +6,11 @@ export type Position = {
 };
 export type GraphInfo = {id:string; anchor:string; created:number; title:string; version:number};
 export type CanvasVertex = {id:string; title:string; x:number; y:number; added?:number};
-export type CanvasLink = StructuralLink & {label:string;directed:boolean;mergeTarget?:string};
+export type CanvasLink = StructuralLink & {label:string;description?:string;directed:boolean;mergeTarget?:string};
 export type ObjectStructure = {
   anchor:string;
   nodes:{id:string;card:string;x:number;y:number;added:number}[];
-  edges:{id:string;source:string;target:string;label:string;directed:boolean}[];
+  edges:{id:string;source:string;target:string;label:string;description?:string;directed:boolean}[];
 };
 type Prior = {positions:Position[];graphs:GraphInfo[];edges:CanvasLink[]};
 type Draft = {nodes:CanvasVertex[];edges:CanvasLink[]};
@@ -122,7 +122,7 @@ export function projectCanvas(prior:Prior, draft:Draft, now:number, allocate:()=
   for (const e of links.values()) {
     const a=positions.get(e.source)!, b=positions.get(e.target)!;
     if (!a.graph || a.graph!==b.graph) throw Error("inconsistent_graph_membership");
-    snapshots.get(a.graph)!.edges.push({id:e.id,source:a.member,target:b.member,label:e.label,directed:e.directed});
+    snapshots.get(a.graph)!.edges.push({id:e.id,source:a.member,target:b.member,label:e.label,...(e.description!==undefined?{description:e.description}:{}),directed:e.directed});
   }
   return {positions,graphs,changes,snapshots,relations,merged,emptied:plan.emptied};
 }
