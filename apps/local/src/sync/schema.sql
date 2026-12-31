@@ -70,3 +70,6 @@ CREATE TABLE IF NOT EXISTS sync_object_dates(
  version INTEGER NOT NULL, revision INTEGER NOT NULL,
  created INTEGER NOT NULL, modified INTEGER NOT NULL
 );
+
+-- Per-account, one-time metadata backfills. Never a content revision.
+CREATE TABLE IF NOT EXISTS sync_repairs(name TEXT PRIMARY KEY);

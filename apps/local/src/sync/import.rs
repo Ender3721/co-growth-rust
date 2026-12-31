@@ -353,11 +353,24 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
         // the revision under an editor and trigger a false conflict.
         if !changed && old.refresh && old.stamp == e.stamp && e.kind == "canvas" {
             let current = store.view(&old.local)?;
-            if let Some(object) = &object {
+            if old.verify_wires {
+                // A pre-migration cloud snapshot can keep the project stamp
+                // while changing all object identities. Never bind it by title.
+                let (Some(remote), Some(p)) = (&object, &placement) else {
+                    return Err(Error::Rule("无法核对原同步关系，已保留本机内容"));
+                };
+                if !placements::reflected(store, &old.local, remote, &p.sheet, &draft)? {
+                    return Err(Error::Rule(
+                        "云端与本机的同步关系不同，请核对配套备份。已保留本机内容",
+                    ));
+                }
+            } else if let Some(object) = &object {
                 queue::local_for(db, object, Some(&current.object))?;
             }
             if let Some(p) = &placement {
-                super::scopes::remember_all(db, &p.revisions)?;
+                if !old.verify_wires {
+                    super::scopes::remember_all(db, &p.revisions)?;
+                }
                 let mut assigned = BTreeMap::new();
                 for (id, pin) in &p.sheet.pins {
                     let local = current.sheet.pins.get(id).ok_or(Error::Conflict)?;
@@ -374,15 +387,26 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
                 // the same physical wires instead of inventing a conflict.
                 let mut updates = Vec::new();
                 for (id, wire) in &p.sheet.edges {
-                    let Some(here) = current.sheet.edges.get(id) else { continue };
-                    let (Some(new), Some(old)) = (&wire.member, &here.member) else { continue };
+                    let Some(here) = current.sheet.edges.get(id) else {
+                        continue;
+                    };
+                    let (Some(new), Some(old)) = (&wire.member, &here.member) else {
+                        continue;
+                    };
                     let graph = assigned.get(&wire.edge.source);
-                    if new != old && wire.edge == here.edge && graph.is_some()
-                        && graph == assigned.get(&wire.edge.target) {
+                    if new != old
+                        && wire.edge == here.edge
+                        && graph.is_some()
+                        && graph == assigned.get(&wire.edge.target)
+                    {
                         updates.push((id.as_str(), new.as_str()));
                     }
                 }
                 store.confirm_wire_members(current, updates)?;
+                if old.verify_wires {
+                    queue::note(db, &e, &old.local, old.clean, false)?;
+                    return Ok(Imported::Unchanged);
+                }
                 // An upgrade can fetch previously unavailable provenance with
                 // exactly the same document stamp. Keep the editor's revision.
                 for (remote, metadata) in &p.settings {

@@ -132,6 +132,29 @@ pub fn initialize(db: &Connection) -> Result<()> {
             WHERE r.space='personal' AND r.view=sync_items.local AND
             (o.parent IS NOT NULL OR EXISTS(SELECT 1 FROM objects b WHERE b.space=o.space AND b.parent=o.id))))",[])?;
     }
+    // Before the first-ack fix, already paired canvases could keep locally
+    // allocated graph edge members forever. Ask for the service's assignment
+    // once, via the regular authorized read. Never restage outstanding writes.
+    if migration.execute(
+        "INSERT OR IGNORE INTO sync_repairs(name) VALUES('wire-members-v1')",
+        [],
+    )? == 1
+    {
+        migration.execute(
+            "UPDATE sync_items SET refresh=2 WHERE kind='canvas' AND refresh=0
+             AND NOT EXISTS (SELECT 1 FROM sync_writes w WHERE w.kind='canvas' AND w.local=sync_items.local)
+             AND NOT EXISTS (SELECT 1 FROM sync_scope_changes c WHERE c.view=sync_items.local)
+             AND EXISTS (
+               SELECT 1 FROM views v JOIN refs r ON r.space=v.space AND r.view=v.id
+               JOIN objects o ON o.space=r.space AND o.id=r.object AND o.kind='graph'
+               JOIN sync_bindings b ON b.local=o.id
+               WHERE v.space='personal' AND v.id=sync_items.local AND v.revision=sync_items.clean
+               AND o.archived=0 AND o.redirect IS NULL
+               AND EXISTS (SELECT 1 FROM refs p WHERE p.space=r.space AND p.view=r.view
+                           AND p.object=r.object AND p.placement=r.placement AND p.node<>r.node))",
+            [],
+        )?;
+    }
     migration.commit()?;
     Ok(())
 }

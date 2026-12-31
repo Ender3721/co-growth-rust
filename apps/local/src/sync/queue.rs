@@ -8,6 +8,9 @@ pub struct Row {
     pub stamp: String,
     pub clean: u64,
     pub refresh: bool,
+    // An upgrade must verify existing bindings. Normal acknowledgements
+    // (refresh=1) may still need to allocate bindings for a new upload.
+    pub verify_wires: bool,
 }
 pub fn lookup(db: &Connection, e: &Entry) -> Result<Option<Row>> {
     Ok(db
@@ -20,6 +23,7 @@ pub fn lookup(db: &Connection, e: &Entry) -> Result<Option<Row>> {
                     stamp: r.get(1)?,
                     clean: r.get(2)?,
                     refresh: r.get(3)?,
+                    verify_wires: r.get::<_, i64>(3)? == 2,
                     version: r.get(4)?,
                 })
             },

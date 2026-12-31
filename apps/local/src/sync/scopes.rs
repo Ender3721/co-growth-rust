@@ -330,18 +330,64 @@ mod tests {
         for pin in remote.pins.values_mut() {
             pin.group.as_mut().unwrap().graph = "graph-src".into();
         }
+        remote.pins.get_mut("drop").unwrap().card = "card-src".into();
+        queue::local_for(&db, "card-pond", Some(&view.sheet.pins["pond"].card)).unwrap();
+        remote.pins.get_mut("pond").unwrap().card = "card-pond".into();
         remote.edges.get_mut("flow").unwrap().member = Some("server-wire".into());
         let reply = json!({"kind":"canvas","id":entry.id,"version":entry.version,"stamp":entry.stamp,
             "object":"canvas-src","draft":queue::draft(s,"canvas",&view.id).unwrap(),
             "placement":{"sheet":remote,"graphs":[]}});
         let incoming = || serde_json::from_value(reply.clone()).unwrap();
-        queue::note(&db, &entry, &view.id, view.version, true).unwrap();
+        db.execute_batch("DROP TABLE sync_repairs").unwrap();
+        initialize(&db).unwrap();
+        assert!(queue::lookup(&db, &entry).unwrap().unwrap().refresh);
+        let mut invalid = reply.clone();
+        invalid["placement"]["sheet"]["pins"]["drop"]["card"] = json!("new-generation");
+        let other = serde_json::from_value(invalid).unwrap();
+        assert!(matches!(
+            import::apply(&db, other, false),
+            Err(Error::Rule(_))
+        ));
+        assert_eq!(s.view(&view.id).unwrap(), view);
+        let extra: i64 = db
+            .query_row(
+                "SELECT count(*) FROM sync_bindings WHERE remote='new-generation'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(extra, 0);
         import::apply(&db, incoming(), false).unwrap();
         let mut expected = view.clone();
         expected.sheet.edges.get_mut("flow").unwrap().member = Some("server-wire".into());
         assert_eq!(s.view(&view.id).unwrap(), expected);
+        initialize(&db).unwrap();
+        assert!(!queue::lookup(&db, &entry).unwrap().unwrap().refresh);
         import::apply(&db, incoming(), false).unwrap();
         assert_eq!(s.view(&view.id).unwrap(), expected);
+    }
+    #[test]
+    fn wire_backfill_skips_dirty_and_queued_canvases() {
+        for queued in [false, true] {
+            let db = db::open(":memory:".as_ref()).unwrap();
+            let (s, view, entry) = initial(&db);
+            db.execute_batch("DROP TABLE sync_repairs").unwrap();
+            if queued {
+                db.execute(
+                    "INSERT INTO sync_writes VALUES('canvas',?,?,'{}')",
+                    params![view.id, view.version],
+                )
+                .unwrap();
+            } else {
+                queue::note(&db, &entry, &view.id, view.version - 1, false).unwrap();
+            }
+            initialize(&db).unwrap();
+            assert!(!queue::lookup(&db, &entry).unwrap().unwrap().refresh);
+            assert_eq!(s.view(&view.id).unwrap(), view);
+            assert!(queue::dirty(&db)
+                .unwrap()
+                .contains(&("canvas".into(), view.id)));
+        }
     }
     #[test]
     fn previous_profiles_refresh_metadata_once_without_advancing_an_open_canvas() {
