@@ -1,3 +1,5 @@
+import {SpeakerGem} from "./agentMarks";
+import {connectionSpeaker} from "./conversationMarks";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BookOpen, Check, Gem, Hexagon, LoaderCircle, Plus, RefreshCw, X } from "lucide-react";
@@ -139,9 +141,10 @@ type AgentGemIdentity=import("@co-growth/contracts/graph").CanvasAgentIdentity;
 function AgentCardGem({agent,role}:{agent:AgentGemIdentity;role:string}) {
   const [open,setOpen]=useState(false);
   const label=agentLabel(agent),number=agentNumber(agent);
+  const person=connectionSpeaker(agent.id,agent.name,agent.display_no);
   return <><button type="button" className="team-card-gem canvas-agent-gem nodrag nopan" data-gem-role="agent" title={`${role} · ${label}`}
-    aria-label={`${role} · ${label}`} style={{background:agentConnectionColor(agent.id)}} onClick={e=>{e.stopPropagation();setOpen(true);}}>{number.replace(/^A-/,"")}</button>
-    {open&&<GemDialog label={role} onClose={()=>setOpen(false)}><strong className="canvas-agent-portrait" style={{background:agentConnectionColor(agent.id)}}>{number}</strong>
+    aria-label={`${role} · ${label}`} onClick={e=>{e.stopPropagation();setOpen(true);}}><SpeakerGem person={person}/><bdi>{agent.name}</bdi><small>{number.replace(/^A-/,"")}</small></button>
+    {open&&<GemDialog label={role} onClose={()=>setOpen(false)}><strong className="canvas-agent-portrait" style={{background:agentConnectionColor(agent.id,agent.display_no)}}><SpeakerGem person={person}/>{number}</strong>
       <h2>{agent.name}</h2><p>{role}</p><details><summary>{t("完整 Agent ID")}</summary><code>{agent.id}</code></details><button className="text-button" onClick={()=>setOpen(false)}>{t("返回卡片")}</button></GemDialog>}</>;
 }
 export function TeamCanvasGems({ nodeId,author,recipient }: { nodeId: string;author?:AgentGemIdentity;recipient?:AgentGemIdentity|null }) {
@@ -151,6 +154,7 @@ export function TeamCanvasGems({ nodeId,author,recipient }: { nodeId: string;aut
   if (!gems.length&&!author&&!recipient) return null;
   return <span className="canvas-node-gems nodrag nopan" data-has-agent={author || recipient ? "" : undefined} aria-label={t("卡片宝石")} onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
     {author&&<AgentCardGem agent={author} role={t(author.id===recipient?.id?"创建与接收 Agent":"创建卡片的 Agent")}/>}
+    {recipient&&recipient.id!==author?.id&&<span aria-hidden="true">→</span>}
     {recipient&&recipient.id!==author?.id&&<AgentCardGem agent={recipient} role={t("指定接收 Agent")}/>}
     {gems.slice(0, 3).map(entry => <TeamCardGem key={entry.contributor.id} nodeId={nodeId} gemEntry={entry} />)}
   </span>;

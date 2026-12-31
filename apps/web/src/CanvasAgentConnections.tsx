@@ -1,3 +1,5 @@
+import {SpeakerGem} from "./agentMarks";
+import {connectionSpeaker} from "./conversationMarks";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import {agentConnectionColor,agentLabel,agentNumber} from "./canvasAgentIdentity";
@@ -70,14 +72,14 @@ export function CanvasAgentConnections(props:Props){
   if(!canEdit&&!active.length&&!value.error)return null;
   return <div className="canvas-agent-connections" role="group" aria-label={t("画布 Agent 连接")}>
     {active.map(row=><button key={row.connection_id} type="button" className="canvas-agent-circle is-connected"
-      style={{"--agent-color":agentConnectionColor(row.connection_id)} as CSSProperties}
+      style={{"--agent-color":agentConnectionColor(row.connection_id,row.display_no)} as CSSProperties}
       aria-label={`${agentLabel(row)} · ${listeningStatus(row)}`} aria-describedby={hinted===row?hintId:undefined}
       onPointerEnter={e=>{if(e.pointerType!=="touch")showHint(e.currentTarget,row.connection_id);}}
       onPointerLeave={e=>{if(!e.currentTarget.matches(":focus-visible"))setHint(null);}}
       onFocus={e=>{if(e.currentTarget.matches(":focus-visible"))showHint(e.currentTarget,row.connection_id);}}
       onBlur={()=>setHint(null)} onKeyDown={e=>{if(e.key==="Escape")setHint(null);}}
       onClick={e=>{setHint(null);trigger.current=e.currentTarget;setSelected(row.connection_id);setOpen(true);}}>
-      {agentNumber(row).replace(/^A-/,"")}
+      <SpeakerGem person={connectionSpeaker(row.connection_id,row.name,row.display_no)}/>{agentNumber(row).replace(/^A-/,"")}
     </button>)}
     {hint&&hinted&&!open&&createPortal(<div id={hintId} role="tooltip" className="canvas-group-point-tooltip" style={hint.style}>
       {agentLabel(hinted)} · {hinted.permission==="read"?t("只读画布"):t("读取与编辑画布、写入协作轨迹")}

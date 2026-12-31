@@ -39,31 +39,31 @@
     "from": "canvas.workspace",
     "to": "canvas.drawing",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 67
+    "line": 69
   },
   {
     "from": "canvas.workspace",
     "to": "canvas.engineering",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 25
+    "line": 27
   },
   {
     "from": "canvas.workspace",
     "to": "canvas.interaction",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 1
+    "line": 3
   },
   {
     "from": "canvas.workspace",
     "to": "canvas.layout",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 8
+    "line": 10
   },
   {
     "from": "canvas.workspace",
     "to": "graph.export",
     "file": "apps/web/src/KnowledgeCanvas.tsx",
-    "line": 136
+    "line": 138
   },
   {
     "from": "device.login",

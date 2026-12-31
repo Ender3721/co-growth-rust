@@ -94,6 +94,13 @@ try{
   const follow=page.getByRole("checkbox",{name:"跟随新消息"});
   assert(await follow.isChecked());
   await capture(page,"connected");
+  // A real room card and its feed entry must use the same sender mark.
+  for(const [index,item] of [first,second].entries()){
+    const color=await page.locator("#lc-talk article").nth(index).evaluate(el=>el.style.getPropertyValue("--speaker-color"));
+    assert.match(color,/^#[a-f0-9]{6}$/);
+    const card=page.locator('.react-flow__node[data-id="'+item.node+'"] .speaker-card').first();
+    assert.equal(await card.evaluate(el=>el.style.getPropertyValue("--speaker-color")),color);
+  }
   await page.locator("#lc-talk article").last().getByRole("button",{name:"回复"}).click();
   const composer=page.getByRole("textbox",{name:"在画布上留言"});
   await composer.fill("我想在一张图里看到这几条记录。");
@@ -117,6 +124,17 @@ try{
   assert(!await page.locator("#lc-talk").isVisible());
   assert(!await page.locator("#lc-talk input").isChecked());
   await page.setViewportSize({width:1440,height:900});
+  const beforeFilter=await app.call({action:"canvas"});
+  await page.locator(".speaker-open").click();
+  await page.getByRole("button",{name:"客户端 发出 1",exact:true}).click();
+  assert.equal(await page.locator(".speaker-match").count(),1);
+  await button(page,"下一张匹配卡片").click();
+  await page.locator('.react-flow__node.selected[data-id="'+second.node+'"]').waitFor();
+  await page.locator(".speaker-guide").getByRole("button",{name:"查看上文"}).click();
+  await page.locator('.react-flow__node.selected[data-id="'+first.node+'"]').waitFor();
+  await page.locator(".speaker-guide").getByRole("button",{name:"取消强调"}).click();
+  assert.equal((await app.call({action:"canvas"})).version,beforeFilter.version);
+  await page.waitForTimeout(400);
   await button(page,"新建卡片").click();
   const writing=page.locator('.react-flow__node [contenteditable="true"]:visible,.react-flow__node textarea:visible').last();
   await writing.fill("输入期间保留我的编辑");

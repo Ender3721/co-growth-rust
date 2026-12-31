@@ -1,0 +1,83 @@
+/* The color follows the speaker. Direction and identity remain readable
+   without color. Do not put an identity filter on a parent of flow handles. */
+.speaker-gem{display:block;flex:none;width:20px;height:20px;pointer-events:none}
+.speaker-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.speaker-route,.speaker-route bdi,.speaker-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.speaker-route{display:inline-flex;align-items:center;gap:4px;color:var(--ink);font-size:var(--ui-caption,.82rem);font-weight:650;max-width:100%}
+.speaker-route>svg{flex:none}
+.speaker-route bdi:first-of-type{flex-shrink:0;max-width:54%}
+.speaker-route bdi:last-child:not(:first-of-type){font-weight:500}
+.speaker-route .speaker-gem:not(:first-child){width:16px;height:16px}
+.speaker-route svg+.speaker-gem+.speaker-gem{margin-inline-start:-5px}
+.speaker-card{--speaker-mix:color-mix(in srgb,var(--speaker-color) 8%,var(--panel,#fff))}
+.react-flow .speaker-card:is(.canvas-node-card,.canvas-node-overview){
+  background:var(--speaker-mix);border-top-color:var(--speaker-color);
+  box-shadow:inset 4px 0 var(--speaker-color)
+}
+.react-flow .speaker-card.canvas-node-card>header{
+  background:color-mix(in srgb,var(--speaker-color) 17%,var(--panel,#fff));
+  border-color:color-mix(in srgb,var(--speaker-color) 24%,var(--panel,#fff))
+}
+.react-flow .speaker-card.speaker-card>.canvas-overview-title{
+  background:color-mix(in srgb,var(--speaker-color) 20%,var(--panel,#fff));
+  box-shadow:inset 0 7px var(--speaker-color),inset 6px 0 var(--speaker-color)
+}
+.speaker-pin{display:none;position:absolute;z-index:2;pointer-events:none;top:0;left:0;padding:2px;background:var(--panel,#fff);border-radius:0 0 7px 0}
+.react-flow[data-overview="full"] .speaker-pin,.speaker-card.reading-compact:not(.is-collapsed)>.speaker-pin,.canvas-node-overview>.speaker-pin{display:block}
+.react-flow[data-overview="full"] .speaker-pin{transform:translate(-32%,-32%);border-radius:30%}
+.react-flow[data-overview="full"] .speaker-pin svg{width:35px;height:35px}
+.speaker-card.canvas-node-card.reading-compact:not(.is-collapsed)>.node-card-body{padding-inline-start:27px}
+.flow-node.speaker-match:not(.selected) {outline:3px solid var(--ink);outline-offset:3px}
+.flow-node.speaker-other:not(.selected,:hover,:focus-within) .speaker-card{opacity:.61}
+.flow-node.speaker-other .speaker-card:focus-within{opacity:1}
+.speaker-card.canvas-node-card .node-header-leading{flex:1 1 auto;overflow:hidden}
+.canvas-node-card header .node-header-leading:has(.canvas-agent-gem)>.node-kind{min-width:2.1em;flex-shrink:0;max-width:5em}
+.canvas-node-card header .node-header-leading .canvas-node-gems[data-has-agent]{flex:0 1 auto;min-width:0}
+.canvas-node-card header .node-header-leading .canvas-node-gems .canvas-agent-gem{
+  display:inline-flex;align-items:center;gap:3px;width:auto;height:26px;min-width:24px;
+  max-width:150px;border-radius:5px;padding-inline:1px 4px;color:var(--ink);font-size:var(--ui-caption,.8rem);font-weight:650
+}
+.canvas-node-card .canvas-agent-gem bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.canvas-node-card .canvas-agent-gem:hover{background:var(--panel,#fff)}
+.canvas-node-card .canvas-agent-gem:focus-visible{outline-offset:-2px}
+.canvas-agent-portrait .speaker-gem{width:30px;height:30px}
+.canvas-agent-portrait:has(.speaker-gem){flex-direction:column}
+.canvas-agent-connections .canvas-agent-circle.is-connected{position:relative}
+.canvas-agent-connections .canvas-agent-circle.is-connected>.speaker-gem{
+  position:absolute;left:-5px;top:-5px;width:15px;height:15px;padding:1px;background:var(--panel,#fff);border-radius:50%
+}
+.speaker-card:is(.is-fitted,.is-collapsed) .node-header-leading:has(.speaker-route){flex:0 0 auto}
+.speaker-card:is(.is-fitted,.is-collapsed) .speaker-route bdi{position:absolute;width:1px;clip-path:inset(50%)}
+.speaker-card.canvas-node-card.is-fitted .node-card-body .node-content:not(:focus){background:color-mix(in srgb,var(--speaker-color) 4%,var(--panel,#fff))}
+.speaker-float{position:absolute;z-index:16;inset-block-start:8px;inset-inline-end:8px;max-width:calc(100% - 16px)}
+.cg-file-editor[data-file-panel] .speaker-float,.speaker-float:empty,.react-flow:has(.canvas-editor-toolbar[data-searching]) .speaker-float{display:none}
+.speaker-guide{display:flex;align-items:center;gap:2px;flex:none;align-self:flex-end;max-width:100%;border:1px solid var(--line);
+  border-radius:12px;padding:3px;background:var(--panel,#fff);color:var(--ink);box-shadow:0 2px 7px #19272f0c}
+.speaker-guide button{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-width:32px;min-height:32px;
+  font:inherit;font-size:var(--ui-caption,.82rem);color:inherit;background:transparent;border:0;padding:5px;cursor:pointer;border-radius:8px}
+.speaker-guide button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.speaker-guide button:not(:disabled):hover,.speaker-guide button[aria-pressed=true]{background:color-mix(in srgb,var(--teal) 13%,var(--panel,#fff))}
+.speaker-guide button:disabled{opacity:.5;cursor:default}
+.speaker-guide .speaker-open{min-width:0;flex:1 1 auto;font-weight:600}
+.speaker-open .speaker-verb,.speaker-open small{white-space:nowrap;flex:none}
+.speaker-open small,.speaker-grid button{font-variant-numeric:tabular-nums}
+.speaker-open small{color:var(--muted);font-size:inherit}
+.speaker-open .speaker-swatches{display:inline-flex;align-items:center}
+.speaker-swatches svg+svg{margin-left:-2px}
+.speaker-guide:has(.speaker-verb) .speaker-swatches svg{width:17px;height:17px}
+.speaker-picker{width:min(390px,calc(100vw - 24px));max-width:none;max-height:85dvh;overflow:auto;overscroll-behavior:contain;
+  border:1px solid var(--line);padding:0;background:var(--panel,#fff);color:var(--ink);border-radius:16px;box-shadow:0 18px 54px #10232430;text-align:start}
+.speaker-picker::backdrop{background:#11232854}
+.speaker-picker>div{padding:14px 18px}
+.speaker-picker p{margin:8px 0;font-size:var(--ui-caption,.84rem);line-height:1.55;color:var(--muted)}
+.speaker-picker .speaker-top{display:flex;align-items:center;justify-content:space-between;font-size:var(--ui-heading,1.04rem)}
+.speaker-grid{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(3.25rem,auto));gap:8px;align-items:center;border-top:1px solid var(--line);padding:7px 0}
+.speaker-grid>span{color:var(--muted);font-size:var(--ui-caption,.82rem);text-align:center}
+.speaker-grid>span:first-child{text-align:start}
+.speaker-grid strong{display:flex;min-width:0;align-items:center;gap:8px;font-size:var(--ui-body,.94rem);font-weight:600;overflow-wrap:anywhere}
+.speaker-picker .speaker-grid button{background:var(--paper);border:1px solid var(--line);min-height:37px;font-size:var(--ui-body,.94rem)}
+.speaker-picker .speaker-grid button[aria-pressed=true]{border-color:var(--teal)}
+.speaker-picker .speaker-clear{width:100%;margin-top:5px;color:var(--teal);font-weight:650}
+@media(pointer:coarse){.speaker-guide button{min-width:38px;min-height:38px}}
+@media(max-width:560px){.speaker-guide{gap:0}.speaker-guide button{padding:4px;gap:3px}.speaker-picker>div{padding:12px}}
+@media(forced-colors:active){.speaker-gem{forced-color-adjust:none}.flow-node.speaker-match{outline:3px double Highlight}.flow-node.speaker-other .speaker-card{opacity:1}}

@@ -1,3 +1,5 @@
+import {RoomByline, SpeakerGem, SpeakerGuide, useConversation} from "./agentMarks";
+import type {Byline} from "./conversationMarks";
 import { CanvasSurface, CanvasEnvelope, createCanvasSelectionBindings, useCanvasSelection, type Positions } from "./features/canvas-surface";
 import { afterNextPaint } from "./features/presentation";
 import { useCanvasGeneration, type GenerationTransport } from "./features/canvas-generation";
@@ -184,6 +186,7 @@ const CANVAS_EXPLAIN_SET_EVENT = "co-growth:canvas-explain-set";
 
 type CanvasCardAction = CardMenuAction;
 type CanvasFlowData = {
+  byline?: Byline;
   editingBody: boolean;
   bodyEditRequest: number;
   onEditBody: (id: string) => void;
@@ -1839,6 +1842,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     onToggleDirectory: useLatestCanvasCallback(toggleDirectory)
   };
   const flowNodeCacheRef = useRef(new Map<string, CanvasFlowNode>());
+  const speakers = useConversation(canvasNodes, canvasEdges, detail.canvas.id);
+  const {lines: bylines, matches: speakerMatches} = speakers;
   const flowNodes = useMemo<CanvasFlowNode[]>(() => {
     const previousNodes = flowNodeCacheRef.current;
     const summaries = foldedGroups.filter(group => [...group.nodeIds].some(id => directoryVisibleNodeIds.has(id)));
@@ -1878,6 +1883,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       position: resizing ? { x: resizing.bounds.x, y: resizing.bounds.y } : !canEdit && readOnlyGroupPositions[item.id] || { x: Number(shown.x), y: Number(shown.y) },
       data: {
         node: displayNode,
+        byline: foldedGroup ? undefined : bylines.get(item.id),
         basicFrame: frame, virtualize, deferFirstDetail,
         foldedGroup,
         onRestoreConcise: restoreConcise,
@@ -1938,7 +1944,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         onImageText: saveImageText,
         onRemoveMedia: removeMedia
       },
-      className: `flow-node ${objectOf(item) ? "free-object-node" : ""}${objectOf(item)?.annotation ? " canvas-annotation-node" : ""} flow-node-${item.type}${item.collapsed ? " is-collapsed" : ""}${item.maximized ? " is-maximized" : ""}`,
+      className: `flow-node ${speakerMatches && bylines.has(item.id) ? (speakerMatches.has(item.id) ? "speaker-match " : "speaker-other ") : ""}${objectOf(item) ? "free-object-node" : ""}${objectOf(item)?.annotation ? " canvas-annotation-node" : ""} flow-node-${item.type}${item.collapsed ? " is-collapsed" : ""}${item.maximized ? " is-maximized" : ""}`,
       style: { borderColor: nodeColors[item.type] || "var(--teal)", width: resizing?.bounds.width ?? canvasCardWidth(item), height: resizing?.bounds.height ?? (item.collapsed ? undefined : layout && !objectOf(item) ? (compact ? layout.compact : layout.normal) : item.height || undefined) }
     };
       if (frame === "fitted") {
@@ -1955,7 +1961,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     });
     flowNodeCacheRef.current = new Map(nextNodes.map(node => [node.id, node]));
     return nextNodes;
-  }, [fileCanvas, virtualize, deferFirstDetail, growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
+  }, [fileCanvas, virtualize, deferFirstDetail, bylines, speakerMatches, growth.active, growth.frame, canvasNodes, editingGroup, saveImageText, restoreConcise, updateConcise, readOnlyRestored, readOnlyGroupPositions, groupNames, renameGroup, foldedGroups, foldedByRepresentative, directoryVisibleNodeIds, connectedGroups, expandGroup, trackImageRead, addMedia, nodeActions.onAsk, nodeActions.onRetry, nodeActions.onStop, canvasNodesById, busyNodeId, canEdit, canUseAi, nodeActions.onCollect, collectionCardIds, nodeActions.onDelete, directoryIsExpanded, nodeActions.onExplain, instantExplainEnabled, markEditingActivity, markObjectTextActivity, pendingExplanationIds, htmlPendingIds, generateNodeHtml, stopNodeHtml, createWebpageNode, nodeActions.onCreateCard, registerEditorCommit, removeMedia, structureChildren, textAnchorsByNode, nodeActions.onToggleDirectory, nodeActions.onImportDirectory, nodeActions.onReadFileBody, readingFileBodyId, updateNode, visibleCanvasNodes, selectedNodeIds, interactionMode, editObject, editingTextSession, commitObjectText, finishObjectTextEdit, inspectNode, readingMode, editingBodyNodeId, bodyEditRequest, editNodeBody, finishNodeBodyEdit, pickNodeAttachment, registerCardAction, cardLayouts, reportCardLayout, cardResize, startCardResize, previewCardResize, finishCardResize]);
 
   // Keep the whole visible family, including offscreen cards sleeping in the
   // viewport cache. Positions and camera transforms never enter text sizing.
@@ -2263,7 +2269,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     const canvasId = detail.canvas.id;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (activeCanvasIdRef.current === canvasId) void flowInstanceRef.current?.fitView({
-        nodes: ids.map(id => ({id})), padding:ids.length === 1 ? .3 : .2, duration:300, maxZoom:1.1
+        nodes: ids.map(id => ({id})), padding:ids.length === 1 ? .3 : .2, duration:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300, maxZoom:1.1
       });
     }));
   };
@@ -3031,11 +3037,13 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           {drawingEnabled && (!inspectRelation||interactionMode==="draw") && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
         </CanvasToolDock>}
 
+        {touchBar && <div className="speaker-float"><SpeakerGuide key={detail.canvas.id} view={speakers} selection={selectedNodeIds} locate={locateNode}/></div>}
         <div ref={rightDockRef} className="canvas-right-dock nodrag nopan nowheel">
       <CanvasViewTools canvasOnly={canvasOnly} nodes={canvasNodes} reading={readingMode} onReadingChange={value=>{setReadingMode(value);try{localStorage.setItem("cg.canvas.reading-mode",String(value));}catch{}}} compacted={Boolean(compactRestore)} onCompact={canEdit && enabled("canvas.layout") ? compactCanvas : undefined}>
 
         {conciseBusy && <button onClick={()=>generation.stop("concise")}>停止简洁标注</button>}
       </CanvasViewTools>
+      {!touchBar && <SpeakerGuide key={detail.canvas.id} view={speakers} selection={selectedNodeIds} locate={locateNode}/>}
         {canEdit && contextItems.length>0 && <aside className="canvas-context-basket nodrag nopan nowheel" aria-label="已选上文"><header><strong>已选上文 · {contextItems.length}</strong><button onClick={()=>{contextItemsRef.current=[];setContextItems([]);}}>清空</button></header><ol>{contextItems.map((item,index)=><li key={item.id}><span title={item.text}>{index+1}. {item.title}：{item.text.slice(0,60)}</span><button aria-label={`移除上文 ${index+1}`} onClick={()=>{const next=contextItemsRef.current.filter(n=>n.id!==item.id);contextItemsRef.current=next;setContextItems(next);}}>×</button></li>)}</ol><button disabled={!canUseAi} onClick={()=>{const rect=canvasSurfaceRef.current!.getBoundingClientRect();openContextQuestion(flowInstanceRef.current!.screenToFlowPosition({x:rect.x+rect.width/2,y:rect.y+rect.height/2}));}}>取已选上文对话</button></aside>}
       {enabled("guide.ai") && <CanvasLearningGuide agents={agents} key={detail.canvas.id} canvasId={detail.canvas.id} canvasTitle={canvasTitle} open={learningGuideOpen}
         allowed={canUseAi && !sharePermission && !guest} prepare={prepareLearningGuide} onClose={() => setLearningGuideOpen(false)} onLocate={locateNode}
@@ -3054,7 +3062,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           {enabled("canvas.engineering") && <button type="button" aria-pressed={engineeringOpen} onClick={() => { flushPendingEditors(); fastMode.setEnabled(false); setLearningGuideOpen(false); setEngineeringOpen(!engineeringOpen); }}>{t("工程")}</button>}
         </div>
         {minimapVisible && <div className="canvas-minimap-area">
-          <MiniMap nodeColor={(node) => nodeColors[(node.data as CanvasFlowData).node.type] || "#65736e"} style={{ width: 300, height: 150 }} pannable zoomable />
+          <MiniMap nodeColor={(node) => (node.data as CanvasFlowData).byline?.from?.color || nodeColors[(node.data as CanvasFlowData).node.type] || "#65736e"} style={{ width: 300, height: 150 }} pannable zoomable />
         </div>}
           <button type="button" className="canvas-minimap-toggle" aria-label={t("小地图")} title={minimapVisible ? t("隐藏小地图") : t("显示小地图")} aria-pressed={minimapVisible} onClick={()=>changeMinimapVisible(!minimapVisible)}><MapIcon size={16}/></button>
           {enabled("canvas.growth") && <CanvasGrowthControls value={growth} onOpen={openGrowth}/>}
@@ -3607,7 +3615,8 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
       {annotations.some(mark => mark.field === "title") && <span className="annotation-title-mirror" data-annotation-title="" aria-hidden="true">{titleDraft}</span>}
     </CanvasFormattedTitle>
   </div>;
-  const cardStyle = { "--canvas-body-height": `${cardLayout?.body ?? 140}px`, "--node-color": nodeColors[node.type], "--node-tint": nodeTints[node.type] } as CSSProperties;
+  const speaker = data.byline?.from;
+  const cardStyle = { "--speaker-color": speaker?.color, "--canvas-body-height": `${cardLayout?.body ?? 140}px`, "--node-color": nodeColors[node.type], "--node-tint": nodeTints[node.type] } as CSSProperties;
 
   const handles = <>
       <Handle type="target" position={Position.Left} isConnectable={!readOnly} />
@@ -3616,7 +3625,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
       <Handle id="bottom" type="source" position={Position.Bottom} isConnectable={!readOnly} />
   </>;
   return (
-    <><CanvasImageTextContext.Provider value={imageTextContext}><article ref={cardRef} data-canvas-selection-card={node.id} aria-busy={generating} data-tour-node={node.id} className={`canvas-node-card${data.basicFrame ? " basic-frame" : ""}${fitted ? " is-fitted" : ""}${compact ? " reading-compact" : ""}${data.resizing ? " is-resizing" : ""}${node.collapsed ? " is-collapsed" : ""}${node.maximized ? " is-maximized" : ""}`} style={cardStyle}>
+    <><CanvasImageTextContext.Provider value={imageTextContext}><article ref={cardRef} data-canvas-selection-card={node.id} aria-busy={generating} data-tour-node={node.id} className={`canvas-node-card${speaker ? " speaker-card" : ""}${data.basicFrame ? " basic-frame" : ""}${fitted ? " is-fitted" : ""}${compact ? " reading-compact" : ""}${data.resizing ? " is-resizing" : ""}${node.collapsed ? " is-collapsed" : ""}${node.maximized ? " is-maximized" : ""}`} style={cardStyle}>
       <NodeResizer
         color={nodeColors[node.type]}
         isVisible={Boolean(selected && !readOnly && !node.collapsed && !generating)}
@@ -3643,7 +3652,8 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
         />;
       })}
       <header title={data.groupCardCount > 1 ? t("双击选中连通图；右键可收起或收藏") : t("Ctrl+C 复制卡片，Ctrl+V 粘贴；按住 Alt 拖动可复制")} >
-        <span className="node-header-leading">{data.basicFrame ? <span className="basic-card-grip" aria-hidden="true" /> : <span className="node-kind" title={nodeLabel(node.type)} aria-label={nodeLabel(node.type)}>{node.type === "folder" ? <Folder size={12} /> : node.type === "file" ? <File size={12} /> : null}{!(node.collapsed && isStructureNode) && (collected ? t("已收藏 · 个人卡片") : nodeLabel(node.type))}</span>}
+        <span className="node-header-leading">{speaker && !node.agentAuthor && data.byline ? <RoomByline line={data.byline}/> : <>{data.basicFrame ? <span className="basic-card-grip" aria-hidden="true" /> : <span className="node-kind" title={nodeLabel(node.type)} aria-label={nodeLabel(node.type)}>{node.type === "folder" ? <Folder size={12} /> : node.type === "file" ? <File size={12} /> : null}{!(node.collapsed && isStructureNode) && (collected ? t("已收藏 · 个人卡片") : nodeLabel(node.type))}</span>}
+        </>}
         <TeamCanvasGems nodeId={node.id} author={node.agentAuthor} recipient={node.agentRecipient} /></span>
         {titleInHeader && title}
         {node.collapsed&&node.agentRecipient&&<b className="canvas-agent-addressee">{recipientTitle(node.agentRecipient)}</b>}
@@ -3710,6 +3720,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
         {!fitted && !readOnly && !generating && showMedia && mediaEditor}
       </div>}
       <CanvasOverviewTitle id={node.id} title={titleDraft} />
+      {speaker&&<span className="speaker-pin" aria-hidden="true"><SpeakerGem person={speaker}/></span>}
     </article></CanvasImageTextContext.Provider>
     {!node.collapsed && !generating && (node.media || []).filter(item => item.sketch).map((item, index) => <CanvasSketch reference={{ title: titleDraft, content: contentDraft }} key={item.id} item={item} index={index} cardWidth={node.width || 320} readOnly={readOnly} onActivity={onEditingActivity} onRemove={() => onRemoveMedia(node.id, item.id)} onChange={value => onUpdate(node.id, { media: (node.media || []).map(media => media.id === value.id ? value : media) })} />)}
     {actionPanel && !readOnly && !generating && <CanvasCardActionDialog title={actionPanel === "question" ? (questionExcerpt ? t("对此提问") : t("继续提问")) : actionPanel === "html" ? t("HTML 展示") : t("管理附件与链接")} onClose={closeActionPanel}>

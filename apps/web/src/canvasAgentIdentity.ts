@@ -1,10 +1,9 @@
+import {connectionSpeaker} from "./conversationMarks";
 import {agentDisplayNumber, type CanvasAgentIdentity} from "@co-growth/contracts/graph";
 import {t} from "./i18n";
 
-export function agentConnectionColor(id:string) {
-  let hash=0;
-  for(const ch of id)hash=(hash*31+ch.charCodeAt(0))>>>0;
-  return `hsl(${hash%360} 40% 85%)`;
+export function agentConnectionColor(id:string,number?:number) {
+  return `color-mix(in srgb, ${connectionSpeaker(id,"",number).color} 21%, white)`;
 }
 type AgentLabel={id?:string;connection_id?:string;name:string;display_no?:number};
 export function agentNumber(agent:AgentLabel) {

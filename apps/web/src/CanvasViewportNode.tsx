@@ -1,3 +1,5 @@
+import {SpeakerGem} from "./agentMarks";
+import type {Byline} from "./conversationMarks";
 import { Activity, createContext, useContext, memo, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { Handle, Position, useStore, useStoreApi, type Node, type NodeProps, type ReactFlowState } from "@xyflow/react";
 import { CanvasOverviewTitle } from "./CanvasOverview";
@@ -37,7 +39,7 @@ export function viewportNode<T extends Node>(Card: ComponentType<NodeProps<T>>) 
     }, [key]);
     useEffect(() => () => { if (drafts.get(key) === setDraft) drafts.delete(key); }, [key]);
     const seen = useRef(false);
-    const data = props.data as {node?: {title?:string;content?:string;collapsed?:boolean;height?:number}; virtualize?:boolean; deferFirstDetail?:boolean; editingBody?:boolean;generating?:boolean;readingFileBody?:boolean};
+    const data = props.data as {byline?:Byline; node?: {title?:string;content?:string;collapsed?:boolean;height?:number}; virtualize?:boolean; deferFirstDetail?:boolean; editingBody?:boolean;generating?:boolean;readingFileBody?:boolean};
     const opening = data.deferFirstDetail && !data.virtualize && !seen.current;
     const immediate = (!data.virtualize && !opening) || draft || interacting || props.dragging || data.editingBody || data.generating || data.readingFileBody || (props.selected && (!data.virtualize || !overview));
     const requested = useStore(useCallback((state: ReactFlowState) => {
@@ -118,10 +120,11 @@ export function viewportNode<T extends Node>(Card: ComponentType<NodeProps<T>>) 
     }
     return <>
       {!visible && <div data-canvas-viewport-placeholder={props.id} data-canvas-node-overview={preview ? props.id : undefined}
-        className={preview ? `canvas-node-overview${data.node?.collapsed ? " is-collapsed" : ""}` : undefined}
-        aria-hidden={!preview} style={{height:Math.max(0,height-2),width:"100%",pointerEvents:preview ? "auto" : "none"}}>
+        className={preview ? `canvas-node-overview${data.byline?.from ? " speaker-card" : ""}${data.node?.collapsed ? " is-collapsed" : ""}` : undefined}
+        aria-hidden={!preview} style={{...{"--speaker-color":data.byline?.from?.color},height:Math.max(0,height-2),width:"100%",pointerEvents:preview ? "auto" : "none"}}>
         {preview && <><strong>{data.node?.title || t("未命名卡片")}</strong>
           {!data.node?.collapsed && <p>{data.node?.content?.slice(0,180)}</p>}
+          {data.byline?.from&&<span className="speaker-pin" aria-hidden="true"><SpeakerGem person={data.byline.from}/></span>}
           <CanvasOverviewTitle id={props.id} title={data.node?.title || ""}/></>}
         {handles.current ? (["source","target"] as const).flatMap(type=>(handles.current?.[type]||[]).map((handle,index)=><Handle key={type+index} id={handle.id ?? undefined} type={type} position={handle.position} isConnectable={false}
           style={{left:handle.x-1,top:handle.y-1,width:handle.width,height:handle.height,transform:"none",visibility:"hidden"}}/>)) : <>

@@ -1,3 +1,4 @@
+import {RoomMessages} from "../agentMarks";
 import {useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from "react";
 import {Files,Layers,LockKeyhole,PanelLeft,Plus,Trash2,X} from "lucide-react";
 import {KnowledgeCanvas} from "../KnowledgeCanvas";
@@ -665,9 +666,9 @@ export function Workbench({account}:{account:AccountControls}){
       </Chrome>
       <div className="canvas-fullscreen-stage">
         {editing&&detail&&!detail.nodes.length&&<div className="lc-welcome"><Brand size={34}/><strong>{t("从一张卡片开始")}</strong><span>{t("点下面的按钮写下想法")}</span><button onClick={()=>action.current?.create()}>{t("新建第一张卡片")}</button></div>}
-        {editing&&canvasDetail&&<KnowledgeCanvas key={stamp} host={host} detail={canvasDetail} titleTarget={titleElement} collectionWorkspaceId={space}
+        {editing&&canvasDetail&&<RoomMessages.Provider value={room.items}><KnowledgeCanvas key={stamp} host={host} detail={canvasDetail} titleTarget={titleElement} collectionWorkspaceId={space}
           initialOverview={account.roomView===current?.id} onRegisterRemoteUpdate={room.register}
-          onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/>}
+          onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/></RoomMessages.Provider>}
         {editing&&access&&access.canvasId===current?.id&&enabled("guide.tasks")&&<GuideTasks key={space+access.canvasId} canvas={access} store={guide} requestOpen={guideOpen}/>}
         {!enabled("canvas.workspace")&&<div className="lc-welcome"><Blocks size={26}/><strong>画布编辑已暂停</strong>
           <span>可从基础设置恢复，原有内容保留在本机。</span><button onClick={()=>open("settings")}>打开基础设置</button></div>}

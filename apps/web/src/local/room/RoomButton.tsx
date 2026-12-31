@@ -1,3 +1,6 @@
+import type {CSSProperties} from "react";
+import {RoomByline,SpeakerGem} from "../../agentMarks";
+import {localSpeaker} from "../../conversationMarks";
 import {useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ArrowDown,ArrowRight,ArrowUp,CornerUpLeft,LocateFixed,MessageCircleMore,RefreshCw,SendHorizontal,Unplug,X} from "lucide-react";
@@ -42,12 +45,12 @@ function ReplyBox({room,open,read,pause,go}:Replies){
     {page.error&&<p role="alert">{page.error}</p>}
     <div className="lc-talk-messages" role="log" ref={page.list} onScroll={page.scroll}>
       {!page.viewing&&!page.items.length&&<p>{t("发一条消息，或让已连接的会话在这里留下进展。")}</p>}
-      {page.items.map(m=><article key={m.node} data-kind={m.kind}>
-        <div className="lc-talk-by"><strong>{m.sender}</strong>{m.to&&<><ArrowRight size={13}/><strong>{m.to}</strong></>}
+      {page.items.map(m=><article key={m.node} data-kind={m.kind} style={{"--speaker-color":localSpeaker(m.sender).color} as CSSProperties}>
+        <div className="lc-talk-by"><RoomByline line={{from:localSpeaker(m.sender),to:m.to?[localSpeaker(m.to)]:[]}}/>
           <time dateTime={new Date(m.sent).toISOString()} title={new Date(m.sent).toLocaleString(intlLocale())}>
             {new Date(m.sent).toLocaleTimeString(intlLocale(),{hour:"2-digit",minute:"2-digit"})}</time></div>
         <p>{m.text}{m.truncated?"…":""}</p>
-        <footer>{m.reply_to&&m.kind==="answer"
+        <footer>{m.reply_to&&m.kind!=="answer"&&<small>{t(kinds[m.kind]??"进展")}</small>}{m.reply_to
           ?<button className="lc-talk-parent" type="button" onClick={()=>go(m.reply_to)}>{t("查看上文")}</button>
           :<small>{t(kinds[m.kind]??"进展")}</small>}
           <button type="button" onClick={()=>go(m.node)}><LocateFixed size={14}/>{t("定位")}</button>
@@ -56,7 +59,7 @@ function ReplyBox({room,open,read,pause,go}:Replies){
       </article>)}
     </div>
     <form className="lc-talk-compose" onSubmit={e=>{e.preventDefault();void send();}}>
-      {target&&<div><span>{t("回复 {0}",target.sender)}</span><button type="button" disabled={sending} aria-label={t("取消回复")} onClick={()=>reply(undefined)}><X size={14}/></button></div>}
+      {target&&<div><SpeakerGem person={localSpeaker(target.sender)}/><span>{t("回复 {0}",target.sender)}</span><button type="button" disabled={sending} aria-label={t("取消回复")} onClick={()=>reply(undefined)}><X size={14}/></button></div>}
       <textarea ref={input} rows={2} value={draft} onChange={e=>type(e.target.value)} disabled={sending} maxLength={2000}
         aria-label={t("在画布上留言")} placeholder={t("在画布上留言")} onKeyDown={e=>{
           if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();void send();}
