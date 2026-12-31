@@ -323,6 +323,27 @@ mod tests {
         );
     }
     #[test]
+    fn confirmed_wire_identity_survives_reload_without_invalidating_the_editor() {
+        let db = db::open(":memory:".as_ref()).unwrap();
+        let (s, view, entry) = initial(&db);
+        let mut remote = view.sheet.clone();
+        for pin in remote.pins.values_mut() {
+            pin.group.as_mut().unwrap().graph = "graph-src".into();
+        }
+        remote.edges.get_mut("flow").unwrap().member = Some("server-wire".into());
+        let reply = json!({"kind":"canvas","id":entry.id,"version":entry.version,"stamp":entry.stamp,
+            "object":"canvas-src","draft":queue::draft(s,"canvas",&view.id).unwrap(),
+            "placement":{"sheet":remote,"graphs":[]}});
+        let incoming = || serde_json::from_value(reply.clone()).unwrap();
+        queue::note(&db, &entry, &view.id, view.version, true).unwrap();
+        import::apply(&db, incoming(), false).unwrap();
+        let mut expected = view.clone();
+        expected.sheet.edges.get_mut("flow").unwrap().member = Some("server-wire".into());
+        assert_eq!(s.view(&view.id).unwrap(), expected);
+        import::apply(&db, incoming(), false).unwrap();
+        assert_eq!(s.view(&view.id).unwrap(), expected);
+    }
+    #[test]
     fn previous_profiles_refresh_metadata_once_without_advancing_an_open_canvas() {
         let db = db::open(":memory:".as_ref()).unwrap();
         let prior = include_str!("schema.sql")

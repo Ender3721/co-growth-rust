@@ -358,13 +358,31 @@ pub fn apply(db: &Connection, incoming: Incoming, conflict: bool) -> Result<Impo
             }
             if let Some(p) = &placement {
                 super::scopes::remember_all(db, &p.revisions)?;
+                let mut assigned = BTreeMap::new();
                 for (id, pin) in &p.sheet.pins {
                     let local = current.sheet.pins.get(id).ok_or(Error::Conflict)?;
                     queue::local_for(db, &pin.card, Some(&local.card))?;
                     if let (Some(group), Some(g)) = (&pin.group, &local.group) {
-                        queue::local_for(db, &group.graph, Some(&g.graph))?;
+                        let bound = queue::local_for(db, &group.graph, Some(&g.graph))?;
+                        if bound == g.graph && group.member == g.member {
+                            assigned.insert(id, &group.graph);
+                        }
                     }
                 }
+                // Both sides independently allocate structural member ids on
+                // first upload. A later edit in a second placement must reuse
+                // the same physical wires instead of inventing a conflict.
+                let mut updates = Vec::new();
+                for (id, wire) in &p.sheet.edges {
+                    let Some(here) = current.sheet.edges.get(id) else { continue };
+                    let (Some(new), Some(old)) = (&wire.member, &here.member) else { continue };
+                    let graph = assigned.get(&wire.edge.source);
+                    if new != old && wire.edge == here.edge && graph.is_some()
+                        && graph == assigned.get(&wire.edge.target) {
+                        updates.push((id.as_str(), new.as_str()));
+                    }
+                }
+                store.confirm_wire_members(current, updates)?;
                 // An upgrade can fetch previously unavailable provenance with
                 // exactly the same document stamp. Keep the editor's revision.
                 for (remote, metadata) in &p.settings {
