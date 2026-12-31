@@ -49,7 +49,7 @@ import { useChildToParentArrows } from "./graphArrowPreference";
 import { CanvasReadingDialog, CanvasToolbarSearch, CanvasViewTools } from "./CanvasReading";
 import { Map as MapIcon } from "lucide-react";
 import { canvasConnectedGroups, readFoldedCanvasGroups, readCanvasGroupTitles, type CanvasConnectedGroup } from "./canvasConnectedGroups";
-import { CanvasStructure, CardLayer, type CanvasHost, type CanvasAccess } from "./features/canvas-workspace";
+import { CanvasStructure, CanvasToolDock, compactCanvasTools, CardLayer, type CanvasHost, type CanvasAccess } from "./features/canvas-workspace";
 import { collectionId } from "./features/graph-structure";
 import { CanvasFormattedTitle } from "./CanvasFormattedTitle";
 import { freeCardPosition } from "./canvasExplanationLayout";
@@ -334,7 +334,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const engineeringFileTarget = useRef<{ id: string; canvasId: string; token: string; epoch: number } | null>(null);
   const [interactionMode, setInteractionMode] = useState<"select" | "pan" | "draw">("select");
   const [instantExplainEnabled, setInstantExplainEnabled] = useState(false);
-  const [foldToolbar, setToolbarCollapsed] = useState(narrowGuest && !touchBar);
+  const [foldToolbar, setToolbarCollapsed] = useState(() => !touchBar && compactCanvasTools());
   const toolbarCollapsed = !touchBar && foldToolbar;
   const [searchCanvasId, setSearchCanvasId] = useState<string | null>(null);
   const searching = searchCanvasId === detail.canvas.id;
@@ -367,7 +367,14 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
       return setting===null?fallback:setting==="true";
     }catch{return fallback;}
   });
-  const [studyMap, setMinimapVisible] = useState(() => { if (narrowGuest) return false; try { return localStorage.getItem("cg.canvas.minimap-visible") !== "false"; } catch { return true; } });
+  const [studyMap, setMinimapVisible] = useState(() => {
+    if (narrowGuest) return false;
+    try {
+      const saved = localStorage.getItem("cg.canvas.minimap-visible");
+      if (saved !== null) return saved === "true";
+    } catch { /* Use the screen-size default when storage is unavailable. */ }
+    return !compactCanvasTools();
+  });
   // An inspection view has its own temporary map preference. Don't hide the
   // reader's regular minimap when they return to the editing workflow.
   const [inspectionMap,showInspectionMap]=useState(false);
@@ -616,6 +623,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     const place = () => {
       const top = toolbar.offsetTop + toolbar.offsetHeight + 10;
       dock.style.top = `${top}px`;
+      canvasSurfaceRef.current?.style.setProperty("--canvas-dock-top", `${top}px`);
       noticeAreaRef.current?.style.setProperty("--canvas-notice-top", `${top}px`);
       stage?.style.setProperty("--canvas-tools-bottom", `${top+(tools?.offsetHeight??0)}px`);
     };
@@ -2327,7 +2335,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     if (!growth.active) return;
     const inside = (target: EventTarget | null) => target instanceof Element &&
       (shortcutWorkspaceRef.current?.contains(target) || titleTarget?.contains(target));
-    const exempt = (target: Element) => target.closest('[data-canvas-growth-controls],.canvas-view-tools,.react-flow__controls,.canvas-minimap-toggle,.canvas-toolbar-collapse,.canvas-toolbar-search');
+    const exempt = (target: Element) => target.closest('[data-canvas-growth-controls],.canvas-view-tools,.react-flow__controls,.canvas-minimap-toggle,.canvas-toolbar-collapse,.canvas-dock-toggle,.canvas-toolbar-search');
     const leave = () => flushSync(() => growthRef.current.close());
     const click = (event: Event) => {
       if (inside(event.target) && !exempt(event.target as Element) && (event.target as Element).closest('button,input,textarea,[contenteditable=true],summary')) leave();
@@ -2893,6 +2901,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         tabIndex={-1}
         onPointerDownCapture={event => {
           const target=event.target instanceof Element?event.target:null, id=target?.closest<HTMLElement>('.react-flow__node')?.dataset.id;
+          if(target?.closest(".canvas-dock-toggle")) return;
           if(!target?.closest('.canvas-object-transform,[data-canvas-object-style-ui],.canvas-layer-toolbar') && objectOf(latestCanvasStateRef.current.nodes.find(n=>n.id===id))?.groupId!==editingGroupRef.current)changeEditingGroup(null);
           selectionBindings.onPointerDown(event); canvasMenu.bindings.pointer(event);
         }}
@@ -3006,21 +3015,21 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         <CanvasPeerCursors value={collaboration} canvasId={detail.canvas.id} surface={canvasSurfaceRef} />
 
         {canEdit && drawingEnabled && !growth.active && <CanvasDrawingSurface tool={interactionMode === "draw" && !canvasContextMenu && !editingObjectId && !editingTextSession ? drawTool : null} setTool={chooseTool} style={objectStyle} autoShape={autoShape} onCreate={createFreeObject} onErase={eraseFreeObjects} onContextMenu={openCanvasContextMenu} />}
-        {canEdit && <div className="canvas-left-dock nodrag nopan nowheel" data-mode={interactionMode}>
-        {canEdit && <div className="canvas-interaction-mode nodrag nopan" role="group" aria-label={t("画布鼠标模式")}>
-          <button className={interactionMode === "pan" ? "active" : ""} aria-pressed={interactionMode === "pan"} title={t("在画布或卡片上按住拖动，或用触控板双指滑动")} onClick={() => chooseMode("pan")}><Hand size={14} />{t("拖动画布")}</button>
-          <button className={interactionMode === "select" ? "active" : ""} aria-pressed={interactionMode === "select"} title={shortcutTitle(t("左键框选卡片；按住 Ctrl 可追加框选或点选"), "canvas.select", shortcuts)} onClick={() => chooseMode("select")}><MousePointer2 size={14} />{t("框选卡片")}</button>
-          {drawingEnabled && <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title={t("使用画笔、图形或文本工具")} onClick={() => chooseMode("draw")}><Pencil size={14} />{t("自由绘写")}</button>}
-        </div>}
-        {canEdit && host?.explanation!=="hidden" && <button
-          className={`canvas-instant-explain-toggle nodrag nopan${instantExplainEnabled ? " active" : ""}`}
-          aria-pressed={instantExplainEnabled}
-          title={host?.explanation==="offline"?"当前解词模型需要联网":canExplain ? (instantExplainEnabled ? t("关闭后，划词只会选中内容") : t("开启后，划词会立即在画布中生成解释卡")) : t("登录后可开启划词即解")}
-          disabled={!canExplain}
-          onClick={() => setInstantExplainEnabled((enabled) => !enabled)}
-        ><Sparkles size={14} />{t("划词即解")}{host?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
-        {drawingEnabled && (!inspectRelation||interactionMode==="draw") && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
-        </div>}
+        {canEdit && <CanvasToolDock mode={interactionMode} initiallyOpen={touchBar ? true : undefined}>
+          <div className="canvas-interaction-mode nodrag nopan" role="group" aria-label={t("画布鼠标模式")}>
+            <button className={interactionMode === "pan" ? "active" : ""} aria-pressed={interactionMode === "pan"} title={t("在画布或卡片上按住拖动，或用触控板双指滑动")} onClick={() => chooseMode("pan")}><Hand size={14} />{t("拖动画布")}</button>
+            <button className={interactionMode === "select" ? "active" : ""} aria-pressed={interactionMode === "select"} title={shortcutTitle(t("左键框选卡片；按住 Ctrl 可追加框选或点选"), "canvas.select", shortcuts)} onClick={() => chooseMode("select")}><MousePointer2 size={14} />{t("框选卡片")}</button>
+            {drawingEnabled && <button className={interactionMode === "draw" ? "active" : ""} aria-pressed={interactionMode === "draw"} title={t("使用画笔、图形或文本工具")} onClick={() => chooseMode("draw")}><Pencil size={14} />{t("自由绘写")}</button>}
+          </div>
+          {host?.explanation!=="hidden" && <button
+            className={`canvas-instant-explain-toggle nodrag nopan${instantExplainEnabled ? " active" : ""}`}
+            aria-pressed={instantExplainEnabled}
+            title={host?.explanation==="offline"?"当前解词模型需要联网":canExplain ? (instantExplainEnabled ? t("关闭后，划词只会选中内容") : t("开启后，划词会立即在画布中生成解释卡")) : t("登录后可开启划词即解")}
+            disabled={!canExplain}
+            onClick={() => setInstantExplainEnabled((enabled) => !enabled)}
+          ><Sparkles size={14} />{t("划词即解")}{host?.explanation==="offline"&&<span className="lc-offline-tag">离线</span>}</button>}
+          {drawingEnabled && (!inspectRelation||interactionMode==="draw") && <CanvasObjectTools tool={drawTool} setTool={chooseTool} style={objectStyle} onStyle={setObjectStyle} autoShape={autoShape} onAutoShape={setAutoShape} onUndo={undoCanvas} onRedo={redoCanvas} onCreate={createFreeObject}/>}
+        </CanvasToolDock>}
 
         <div ref={rightDockRef} className="canvas-right-dock nodrag nopan nowheel">
       <CanvasViewTools canvasOnly={canvasOnly} nodes={canvasNodes} reading={readingMode} onReadingChange={value=>{setReadingMode(value);try{localStorage.setItem("cg.canvas.reading-mode",String(value));}catch{}}} compacted={Boolean(compactRestore)} onCompact={canEdit && enabled("canvas.layout") ? compactCanvas : undefined}>
@@ -3362,6 +3371,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
     if (!data.editingBody) return;
     let frame = 0;
     const outside = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(".canvas-dock-toggle")) return;
       if (event.target instanceof Element && event.target.closest("[data-canvas-editor-node]")?.getAttribute("data-canvas-editor-node") === node.id) { finishBodyRequested.current = false; cancelAnimationFrame(frame); return; }
       if (event.target instanceof globalThis.Node && (cardRef.current?.contains(event.target) || event.target === cardRef.current?.closest(".react-flow__node"))) { finishBodyRequested.current = false; cancelAnimationFrame(frame); return; }
       finishBodyRequested.current = true;

@@ -85,10 +85,9 @@
 }
 @media(max-width:640px){
  .lc-shell .lc-right .lc-mobile {display:inline-flex;}
- .lc-shell .lc-right .lc-mobile[aria-pressed=true] {background:var(--teal-soft);}
- .lc-shell[data-mobile-tools=false] :is(.canvas-left-dock,.canvas-right-dock,.react-flow__controls) {display:none;}
- .lc-shell[data-mobile-tools=true] .canvas-left-dock {left:7px;top:8px;transform:none;max-height:calc(100% - 120px);overflow-y:auto;scrollbar-width:thin;}
- .lc-shell .canvas-right-dock {top:8px!important;width:min(225px,calc(100% - 145px));}
+ .lc-shell .lc-right .lc-mobile[aria-expanded=true] {background:var(--teal-soft);}
+ .lc-shell[data-mobile-tools=false] :is(.canvas-right-dock,.react-flow__controls) {display:none;}
+ .lc-shell .canvas-right-dock {width:min(300px,calc(100% - 68px));}
  .lc-shell .canvas-right-dock .canvas-view-tools {max-width:100%;}
  .lc-shell .canvas-right-dock .canvas-bottom-controls {width:100%;max-width:100%;}
  .lc-shell .canvas-right-dock .canvas-minimap-area {max-width:100%;overflow:hidden;}

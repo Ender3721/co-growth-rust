@@ -1,7 +1,7 @@
 import {t} from "../i18n";
 import type {ReactNode} from "react";
 import {OfflineLabel} from "../workbench-ui";
-import {Library,PanelLeft,Plus,Settings2,Shapes} from "lucide-react";
+import {Library,PanelRight,Plus,Settings2,Shapes} from "lucide-react";
 export type HeaderProps={
   files?:ReactNode;space:string;offline:boolean;editing:boolean;canRead:boolean;more:boolean;mobile:boolean;
   open:(page:"settings"|"canvases"|"library"|"tools")=>void;
@@ -9,7 +9,7 @@ export type HeaderProps={
 };
 export function WorkspaceActions({files,editing,canRead,more,mobile,open,create,toggle,offline}:HeaderProps){
   return <div className="lc-right">
-    <button className="lc-mobile" aria-label={t("画布工具")} aria-pressed={mobile} onClick={toggle}><PanelLeft size={16}/></button>
+    <button className="lc-mobile" aria-label={t("画布查看工具")} title={t("画布查看工具")} aria-expanded={mobile} onClick={toggle}><PanelRight size={16}/></button>
     {files}
     {editing&&<button aria-label={t("新建卡片")} title={t("新建卡片")} onClick={create}><Plus size={16}/><span>{t("新卡片")}</span></button>}
     {canRead&&<button aria-label={t("对象库")} title={t("对象库")} onClick={()=>open("library")}><Library size={16}/><span>{t("对象库")}</span></button>}

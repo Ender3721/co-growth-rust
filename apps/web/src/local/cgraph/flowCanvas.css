@@ -78,7 +78,8 @@
 .cg-file-editor .cg-structure-tools[data-small=true] {padding:1px;gap:0;border-radius:7px}
 .cg-file-editor .cg-structure-tools[data-small=true] button {height:24px;padding-inline:6px;font-size:12px}
 @media(max-width:1120px) {
-  .cg-file-editor[data-flow-view=live] .react-flow .canvas-left-dock:not([data-mode=draw]) {left:5px;width:40px;padding:3px}
+  .cg-file-editor[data-flow-view=live] .react-flow .canvas-left-dock[data-collapsed=false]:not([data-mode=draw]) {left:5px;width:48px;}
+  .cg-file-editor[data-flow-view=live] .canvas-left-dock:not([data-mode=draw]) .canvas-dock-toggle span {display:none}
   .cg-file-editor[data-flow-view=live] .react-flow .canvas-left-dock:not([data-mode=draw]) .canvas-interaction-mode button {
     gap:0;padding:0;justify-content:center;min-height:32px;font-size:0;
   }
