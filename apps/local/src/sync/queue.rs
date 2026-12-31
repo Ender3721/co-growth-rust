@@ -211,11 +211,83 @@ pub fn clear(db: &Connection, kind: &str, local: &str) -> Result<()> {
     )?;
     Ok(())
 }
+fn conflict_title(name: &str) -> String {
+    title(&format!("本机冲突副本 · {name}"), "本机冲突副本")
+}
+
+// A draft is a flat export. Reimporting it would lose a singleton graph and
+// split a card used twice into two unrelated cards. Copy the local occurrence
+// and give each distinct visible object one independent identity.
+fn copy_canvas(s: Store<'_>, local: &str) -> Result<View> {
+    let source = s.view(local)?;
+    let objects = s.load(local)?;
+    let canvas = objects.get(&source.object).ok_or(Error::Missing)?;
+    let mut sheet = source.sheet;
+    let mut cards = Index::new();
+    let mut members: Index<Index<Id>> = Index::new();
+    for pin in sheet.pins.values_mut() {
+        if !cards.contains_key(&pin.card) {
+            let item = objects.get(&pin.card).ok_or(Error::Missing)?;
+            let copy = Object::new("card", &item.title, item.body.clone());
+            s.put(&copy)?;
+            cards.insert(pin.card.clone(), copy.id);
+        }
+        pin.card = cards[&pin.card].clone();
+        if let Some(g) = &pin.group {
+            members
+                .entry(g.graph.clone())
+                .or_default()
+                .entry(g.member.clone())
+                .or_insert_with(|| pin.card.clone());
+        }
+    }
+    let mut graphs = Index::new();
+    for (key, placed) in members {
+        let item = objects.get(&key).ok_or(Error::Missing)?;
+        let mut graph = item.graph()?;
+        for (member, node) in &mut graph.nodes {
+            // An independent placement can override the graph default. Never
+            // pull content from outside the conflicting canvas into the copy.
+            node.card = cards
+                .get(&node.card)
+                .or_else(|| placed.get(member))
+                .ok_or(Error::Missing)?
+                .clone();
+        }
+        let copy = Object::new("graph", &item.title, serde_json::to_value(graph)?);
+        s.put(&copy)?;
+        graphs.insert(key, copy.id);
+    }
+    for pin in sheet.pins.values_mut() {
+        if let Some(g) = &mut pin.group {
+            g.graph = graphs.get(&g.graph).ok_or(Error::Missing)?.clone();
+        }
+    }
+    let copy = Object::new(
+        "canvas",
+        &conflict_title(&canvas.title),
+        serde_json::to_value(&sheet)?,
+    );
+    s.put(&copy)?;
+    let view = View {
+        id: copy.id.clone(),
+        object: copy.id,
+        version: 1,
+        sheet,
+    };
+    s.put_view(&view)?;
+    Ok(view)
+}
 pub fn fork(s: Store<'_>, kind: &str, local: &str) -> Result<String> {
-    let mut data: Draft = serde_json::from_value(draft(s, kind, local)?)?;
-    data.title = title(&format!("本机冲突副本 · {}", data.title), "本机冲突副本");
-    let view = s.new_canvas(&data.title)?;
-    s.save(&view.id, view.version, data)?;
+    let view = if kind == "canvas" {
+        copy_canvas(s, local)?
+    } else {
+        let mut data: Draft = serde_json::from_value(draft(s, kind, local)?)?;
+        data.title = conflict_title(&data.title);
+        let view = s.new_canvas(&data.title)?;
+        s.save(&view.id, view.version, data)?;
+        view
+    };
     if kind == "canvas" {
         if let Some(doc) = s.document_parts(local, false)? {
             s.set_document(&view.id, doc, false)?;

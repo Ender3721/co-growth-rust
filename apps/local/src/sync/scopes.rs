@@ -367,6 +367,44 @@ mod tests {
         assert_eq!(s.view(&view.id).unwrap(), expected);
     }
     #[test]
+    fn conflict_copy_keeps_shared_card_and_split_singleton_independent_of_source() {
+        let db = db::open(":memory:".as_ref()).unwrap();
+        let (s, v, _) = initial(&db);
+        let mut draft = queue::draft(s, "canvas", &v.id).unwrap();
+        draft["edges"] = json!([]);
+        s.save(&v.id, v.version, serde_json::from_value(draft).unwrap())
+            .unwrap();
+        let original = s.view(&v.id).unwrap();
+        let key = &original.sheet.pins["drop"].card;
+        s.place(key, &v.id, original.version, false).unwrap();
+        let original = s.view(&v.id).unwrap();
+        let repeated = original
+            .sheet
+            .pins
+            .iter()
+            .find(|(id, pin)| id.as_str() != "drop" && pin.card == *key)
+            .unwrap()
+            .0;
+        let copy_id = queue::fork(s, "canvas", &v.id).unwrap();
+        let copy = s.view(&copy_id).unwrap();
+        let pin = &copy.sheet.pins["drop"];
+        assert_ne!(pin.card, *key);
+        assert_eq!(pin.card, copy.sheet.pins[repeated].card);
+        let group = pin.group.as_ref().unwrap();
+        assert_ne!(
+            group.graph,
+            original.sheet.pins["drop"].group.as_ref().unwrap().graph
+        );
+        let graph = s.get(&group.graph).unwrap().graph().unwrap();
+        assert_eq!(graph.nodes.len(), 1);
+        assert_eq!(graph.nodes[&group.member].card, pin.card);
+        assert_eq!(copy.sheet.pins[repeated].x, original.sheet.pins[repeated].x);
+        assert_eq!(s.view(&v.id).unwrap(), original);
+        assert!(!queue::dirty(&db)
+            .unwrap()
+            .contains(&("canvas".into(), copy_id)));
+    }
+    #[test]
     fn wire_backfill_skips_dirty_and_queued_canvases() {
         for queued in [false, true] {
             let db = db::open(":memory:".as_ref()).unwrap();
