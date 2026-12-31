@@ -30,6 +30,7 @@ export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:nu
 export function localLibrary(space:string) {
   const root="/spaces/"+encodeURIComponent(space);
   const objects=root+"/objects";
+  const restores=new Map<string,string>();
   return {
     catalog:()=>api<Catalog>(root+"/catalog"),
     cardCatalog:async(category:ProjectCategory,catalog:"cards"|"personal"|"packs"|"linked",lengths:boolean,signal:AbortSignal)=>{
@@ -71,7 +72,18 @@ export function localLibrary(space:string) {
     },
     history:(key:string)=>api<Version[]>(objects+"/"+encodeURIComponent(key)+"/history"),
     preview:async(request:LinkRequest,signal?:AbortSignal)=>linkPreviewSchema.parse(await post(root+"/commands/"+crypto.randomUUID(),{action:"preview",request:linkRequestSchema.parse(request)},{signal})),
-    send:(command:LocalCommand,key:string=crypto.randomUUID())=>post<Receipt>(root+"/commands/"+key,command)
+    send:async(command:LocalCommand,key?:string)=>{
+      const write=(id:string)=>post<Receipt>(root+"/commands/"+id,command);
+      if(command.action!=="restore"||key!==undefined)return write(key??crypto.randomUUID());
+      // The Rust command receipt already survives a lost response. Reuse
+      // its key until acknowledgement, then allow another deliberate copy.
+      const source=JSON.stringify([command.object,command.version]);
+      const id=restores.get(source)??crypto.randomUUID();
+      restores.set(source,id);
+      const receipt=await write(id);
+      if(restores.get(source)===id)restores.delete(source);
+      return receipt;
+    }
   };
 }
 export type Repository=ReturnType<typeof localLibrary>;
