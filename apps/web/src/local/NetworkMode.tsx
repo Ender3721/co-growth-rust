@@ -23,24 +23,24 @@ export function NetworkMode({account:a,settings}:Props){
     ref.current?.close();
     void a.setManualOffline(offline);
   }
-  const status=a.offline&&a.syncing&&!a.manualOffline?<small>{t("正在连接…")}</small>:a.offline?<OfflineLabel/>:<small className="lc-online-tag">在线</small>;
+  const status=a.offline&&a.syncing&&!a.manualOffline?<small>{t("正在连接…")}</small>:a.offline?<OfflineLabel/>:<small className="lc-online-tag">{t("在线")}</small>;
   return <>
-    {settings?<button className="lc-device" data-offline={a.offline} title="账号设置 · 右键切换在线状态"
+    {settings?<button className="lc-device" data-offline={a.offline} title={(a.device?.name||"")+" · "+t("账号设置 · 右键切换在线状态")}
       onClick={settings} onContextMenu={show}><span>{a.device?.name}</span>{status}</button>:
-      <button type="button" className="lc-status-choice" title="切换在线状态" aria-haspopup="dialog"
+      <button type="button" className="lc-status-choice" title={t("切换在线状态")} aria-haspopup="dialog"
         disabled={a.changingMode} onClick={show} onContextMenu={show}>{status}</button>}
-    <dialog className="lc-mode-menu" aria-label="切换在线状态" ref={ref}
+    <dialog className="lc-mode-menu" aria-label={t("切换在线状态")} ref={ref}
       onClick={e=>{if(e.target===ref.current)ref.current.close();}}>
-      <div role="menu" aria-label="在线状态" onKeyDown={event=>{
+      <div role="menu" aria-label={t("在线状态")} onKeyDown={event=>{
         if(!["ArrowUp","ArrowDown","Home","End"].includes(event.key))return;
         event.preventDefault();
         const choices=event.currentTarget.querySelectorAll("button");
         choices[event.key==="Home"?0:event.key==="End"?1:document.activeElement===choices[0]?1:0].focus();
       }}>
         <button role="menuitemradio" aria-checked={!a.manualOffline} onClick={()=>select(false)}>
-          <Cloud size={17}/>在线{!a.manualOffline&&<Check size={15}/>}</button>
+          <Cloud size={17}/>{t("在线")}{!a.manualOffline&&<Check size={15}/>}</button>
         <button role="menuitemradio" aria-checked={a.manualOffline} onClick={()=>select(true)}>
-          <CloudOff size={17}/>离线{a.manualOffline&&<Check size={15}/>}</button>
+          <CloudOff size={17}/>{t("离线")}{a.manualOffline&&<Check size={15}/>}</button>
       </div>
     </dialog>
   </>;

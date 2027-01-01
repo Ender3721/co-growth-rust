@@ -1,5 +1,6 @@
 import {useContext,useEffect,useRef,useState} from "react";
-import {ExternalLink,Send,X} from "lucide-react";
+import {useManager} from "../manage/service";
+import {UsersRound,Send,X,Globe,PanelsTopLeft,LockKeyhole} from "lucide-react";
 import type {ProjectSummary} from "@co-growth/contracts/graph";
 import {t,useUiLanguage} from "../../i18n";
 import {Connection,useAction,useRead} from "./service";
@@ -24,7 +25,12 @@ export function ProjectShare({item,friends,close}:{item:ProjectSummary;friends:b
     dialog.showModal();
     return ()=>dialog.close();
   },[]);
-  const url="https://co-growth.cn/#card/"+item.accountCard;
+  const manager=useManager();
+  function open(mode:string){
+    if(action.busy)return;
+    close();
+    manager.open({page:mode==="privacy"?"privacy":mode==="read"?"read":"share",item,mode});
+  }
   function send(){
     const cardId=item.accountCard;
     if(!share||!selected||!cardId||sent)return;
@@ -38,7 +44,7 @@ export function ProjectShare({item,friends,close}:{item:ProjectSummary;friends:b
     <header><h2>{item.title}</h2>
       <button className="lc-icon" type="button" aria-label={t("关闭")} onClick={close}><X size={16}/></button>
     </header>
-    {item.privacyLocked?<p>{item.viewProtected?t("强锁卡片须在网页版验证密钥后查看。"):t("此卡已上锁，解锁前无法分享。")}</p>:share?
+    {item.privacyLocked?<p>{item.viewProtected?t("每次查看强锁卡片都要验证密钥。"):t("此卡已上锁，解锁前无法分享。")}</p>:share?
       sent?<p role="status">{t("已发送给 {0}",selected?.name??"")}</p>:<>
         <Status {...people}/>
         {list?.length?<form onSubmit={e=>{e.preventDefault();send();}}>
@@ -55,8 +61,13 @@ export function ProjectShare({item,friends,close}:{item:ProjectSummary;friends:b
           </button>
         </form>:list&&<p>{t("目前没有可发送的好友。")}</p>}
       </>:null}
-    {!account.offline&&<a className="lc-text" href={url} target="_blank" rel="noreferrer noopener">
-      {item.viewProtected?t("去网页版验证"):item.privacyLocked?t("在网页管理隐私锁"):t("在网页分享或设置隐私锁")}<ExternalLink size={14}/>
-    </a>}
+    {!account.offline&&<div className="lc-project-targets">
+      {!item.privacyLocked&&<>
+        <button disabled={action.busy} onClick={()=>open("team")}><UsersRound size={16}/>{t("复制到团队")}</button>
+        <button disabled={action.busy} onClick={()=>open("canvas")}><PanelsTopLeft size={16}/>{t("加入个人画布")}</button>
+        <button disabled={action.busy} onClick={()=>open("trace")}><Globe size={16}/>{t("分享到广场")}</button>
+      </>}
+      <button disabled={action.busy} onClick={()=>open(item.viewProtected?"read":"privacy")}><LockKeyhole size={16}/>{t(item.viewProtected?"验证查看密钥":"管理隐私锁")}</button>
+    </div>}
   </dialog>;
 }

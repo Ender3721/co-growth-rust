@@ -86,3 +86,10 @@
 .workbench-overview .stat-band button.metric {background:transparent;border:0;text-align:left;font:inherit;cursor:pointer;color:inherit}
 .workbench-overview .stat-band button.metric:hover {color:var(--brand)}
 .workbench-overview .personal-activity-card footer {justify-content:flex-end}
+
+/* Leave enough room for the signed-in name before the search field grows. */
+@media (min-width:801px) {
+  .app-shell .lc-desktop .topbar:has(.lc-device) {grid-template-columns:minmax(12px,1fr) minmax(0,min(640px,68%)) minmax(132px,1fr);column-gap:12px}
+  .lc-desktop .lc-device {min-width:0}
+  .lc-desktop .lc-device small {flex-shrink:0}
+}

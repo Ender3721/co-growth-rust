@@ -1,3 +1,4 @@
+import {t} from "../../i18n";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {safeImageUrl} from "../../inlineImages";
@@ -10,7 +11,7 @@ export function Reading({body,media=[]}:{body:string;media?:Media[]}){
     .map(m=>["attachment:"+encodeURIComponent(m.id),safeImageUrl(m.url)]));
   return <div className="lc-net-reading"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]}
     urlTransform={(url,key)=>key==="src"?images.get(url)||"":""}
-    components={{a:({children})=><span>{children}</span>,img:({alt,src})=>src?<img src={src} loading="lazy" alt={alt||"图片"}/>:<span>{alt||"图片请在网页版查看"}</span>}}>
+    components={{a:({children})=><span>{children}</span>,img:({alt,src})=>src?<img src={src} loading="lazy" alt={alt||t("图片")}/>:<span className="lc-net-note">{t("未附带图片")}{alt&&" · "+alt}</span>}}>
     {body}
   </ReactMarkdown></div>;
 }

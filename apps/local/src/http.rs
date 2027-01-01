@@ -61,7 +61,7 @@ impl IntoResponse for Error {
             Error::Revoked => (401, "设备授权已失效，请重新登录。"),
             Error::ModelChanged => (409, "API 设置已经改变。请重新确认接收方。"),
             Error::Offline => (423, "已设为离线。切回在线后可继续。"),
-            Error::OnlineConsent => (412, "请先在官网确认这台设备的在线功能。"),
+            Error::OnlineConsent => (412, "请在本机联网权限中允许使用联网功能。"),
             Error::Limited => (429, "请求频繁，请稍后重试。"),
             Error::Unavailable => (503, "服务暂时不可用，输入已保留。"),
         };
@@ -339,28 +339,43 @@ async fn file_sync_choice(Extension(a): Extension<Active>) -> Reply {
     file_sync_preference(a, None).await
 }
 
-async fn set_file_sync_choice(Extension(a): Extension<Active>, Json(change): Json<FileSyncChoice>) -> Reply {
+async fn set_file_sync_choice(
+    Extension(a): Extension<Active>,
+    Json(change): Json<FileSyncChoice>,
+) -> Reply {
     file_sync_preference(a, Some(change.enabled)).await
 }
 
 async fn file_sync_preference(a: Active, change: Option<bool>) -> Reply {
-    let d = a.device.as_ref().filter(|d| d.personal && d.valid()).ok_or(Error::Revoked)?;
+    let d = a
+        .device
+        .as_ref()
+        .filter(|d| d.personal && d.valid())
+        .ok_or(Error::Revoked)?;
     let owner = d.account.clone();
     let audience = a.audience();
     a.run(move |db| {
-        Store::authorized(db, "personal")?.for_session(audience)
-            .require("file.cgraph")?.require("device.sync")?;
+        Store::authorized(db, "personal")?
+            .for_session(audience)
+            .require("file.cgraph")?
+            .require("device.sync")?;
         if let Some(enabled) = change {
-            db.execute("INSERT INTO progress(space,kind,id,version,data)
+            db.execute(
+                "INSERT INTO progress(space,kind,id,version,data)
                 VALUES ('personal','new_file_sync',?1,1,?2)
                 ON CONFLICT(space,kind,id) DO UPDATE SET version=version+1,data=excluded.data",
-                [&owner, &enabled.to_string()])?;
+                [&owner, &enabled.to_string()],
+            )?;
         }
-        let enabled: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM progress
+        let enabled: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM progress
             WHERE space='personal' AND kind='new_file_sync' AND id=?1 AND data='true')",
-            [&owner], |row| row.get(0))?;
+            [&owner],
+            |row| row.get(0),
+        )?;
         Ok(json!({"enabled":enabled, "account":owner}))
-    }).await
+    })
+    .await
 }
 
 async fn skin(Extension(a): Extension<Active>) -> Reply {
@@ -425,17 +440,22 @@ async fn save_guide(
         .await
 }
 async fn study(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
-    let audience=a.audience();
+    let audience = a.audience();
     a.run(move |db| Store::authorized(db, &space)?.for_session(audience).study())
         .await
 }
 async fn reading(
     Extension(a): Extension<Active>,
     Path(space): Path<Id>,
-    Json(input): Json<crate::progress::reading::Input>
+    Json(input): Json<crate::progress::reading::Input>,
 ) -> Reply {
-    let audience=a.audience();
-    a.run(move |db| Store::authorized(db, &space)?.for_session(audience).reading(input)).await
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .for_session(audience)
+            .reading(input)
+    })
+    .await
 }
 async fn answer(
     Extension(a): Extension<Active>,
@@ -486,7 +506,10 @@ pub fn router(a: App) -> Router {
                 .layer(DefaultBodyLimit::max(8192)),
         )
         .route("/api/runtime/visibility", post(visibility))
-        .route("/api/runtime/new-file-sync", get(file_sync_choice).post(set_file_sync_choice))
+        .route(
+            "/api/runtime/new-file-sync",
+            get(file_sync_choice).post(set_file_sync_choice),
+        )
         .route(
             "/api/runtime/skin",
             get(skin).post(save_skin).layer(DefaultBodyLimit::max(1024)),

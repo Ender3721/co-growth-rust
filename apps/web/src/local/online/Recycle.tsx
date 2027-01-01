@@ -1,3 +1,4 @@
+import {ManageButton} from "../manage/controls";
 import {t} from "../../i18n";
 import {useContext,useState} from "react";
 import {RefreshCw,RotateCcw,Trash2} from "lucide-react";
@@ -39,8 +40,7 @@ export function Recycle(){
         <option value="all">{t("全部")}</option><option value="canvas">{t("画布")}</option><option value="linked-graph">{t("联图")}</option>
       </select>
     </div>
-    {!account.workspaceAccess&&account.device?.personal&&account.reviewUrl&&<a className="lc-text" href={account.reviewUrl}
-      target="_blank" rel="noopener noreferrer">{t("授权后可彻底删除自己的回收项")}</a>}
+    {!account.workspaceAccess&&account.device?.personal&&account.accessChecked&&<ManageButton to="access" className="lc-text">{t("授权后可彻底删除自己的回收项")}</ManageButton>}
     <Status {...list}/><Status {...restore}/>
     {done&&<p role="status">{done}</p>}
     {items?.map(item=><div className="lc-net-bar lc-net-recycle" key={item.id}>

@@ -83,13 +83,13 @@
       "entry": "apps/web/src/local/online/KnowledgeQA.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/online/KnowledgeQA.tsx:75",
-        "apps/web/src/local/online/KnowledgeQA.tsx:78",
-        "apps/web/src/local/online/KnowledgeQA.tsx:85",
+        "apps/web/src/local/online/KnowledgeQA.tsx:76",
+        "apps/web/src/local/online/KnowledgeQA.tsx:79",
         "apps/web/src/local/online/KnowledgeQA.tsx:86",
-        "apps/web/src/local/online/KnowledgeQA.tsx:112",
-        "apps/web/src/local/online/KnowledgeQA.tsx:114",
-        "apps/web/src/local/online/KnowledgeQA.tsx:116"
+        "apps/web/src/local/online/KnowledgeQA.tsx:87",
+        "apps/web/src/local/online/KnowledgeQA.tsx:113",
+        "apps/web/src/local/online/KnowledgeQA.tsx:115",
+        "apps/web/src/local/online/KnowledgeQA.tsx:117"
       ],
       "role": "界面"
     },
@@ -102,14 +102,14 @@
       "layer": "extension",
       "actions": [
         "apps/web/src/local/online/Traces.tsx:81",
-        "apps/web/src/local/online/Traces.tsx:90",
-        "apps/web/src/local/online/Traces.tsx:97",
-        "apps/web/src/local/online/Traces.tsx:104",
-        "apps/web/src/local/online/Traces.tsx:105",
-        "apps/web/src/local/online/Traces.tsx:117",
-        "apps/web/src/local/online/Traces.tsx:123",
-        "apps/web/src/local/online/Traces.tsx:129",
-        "apps/web/src/local/online/Traces.tsx:130"
+        "apps/web/src/local/online/Traces.tsx:92",
+        "apps/web/src/local/online/Traces.tsx:99",
+        "apps/web/src/local/online/Traces.tsx:106",
+        "apps/web/src/local/online/Traces.tsx:107",
+        "apps/web/src/local/online/Traces.tsx:119",
+        "apps/web/src/local/online/Traces.tsx:125",
+        "apps/web/src/local/online/Traces.tsx:131",
+        "apps/web/src/local/online/Traces.tsx:132"
       ],
       "role": "界面"
     },
@@ -121,7 +121,7 @@
       "entry": "apps/web/src/local/online/Recycle.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/local/online/Recycle.tsx:35",
+        "apps/web/src/local/online/Recycle.tsx:36",
         "apps/web/src/local/online/Recycle.tsx:49",
         "apps/web/src/local/online/Recycle.tsx:50"
       ],
@@ -664,19 +664,19 @@
       "entry": "apps/web/src/local/ProjectLibrary.tsx",
       "layer": "base",
       "actions": [
-        "apps/web/src/local/ProjectLibrary.tsx:137",
-        "apps/web/src/local/ProjectLibrary.tsx:148",
-        "apps/web/src/local/ProjectLibrary.tsx:152",
-        "apps/web/src/local/ProjectLibrary.tsx:156",
-        "apps/web/src/local/ProjectLibrary.tsx:159",
+        "apps/web/src/local/ProjectLibrary.tsx:142",
+        "apps/web/src/local/ProjectLibrary.tsx:154",
+        "apps/web/src/local/ProjectLibrary.tsx:158",
         "apps/web/src/local/ProjectLibrary.tsx:162",
-        "apps/web/src/local/ProjectLibrary.tsx:164",
-        "apps/web/src/local/ProjectLibrary.tsx:173",
-        "apps/web/src/local/ProjectLibrary.tsx:191",
-        "apps/web/src/local/ProjectLibrary.tsx:196",
-        "apps/web/src/local/ProjectLibrary.tsx:205",
-        "apps/web/src/local/ProjectLibrary.tsx:208",
-        "apps/web/src/local/ProjectLibrary.tsx:210"
+        "apps/web/src/local/ProjectLibrary.tsx:165",
+        "apps/web/src/local/ProjectLibrary.tsx:168",
+        "apps/web/src/local/ProjectLibrary.tsx:170",
+        "apps/web/src/local/ProjectLibrary.tsx:179",
+        "apps/web/src/local/ProjectLibrary.tsx:199",
+        "apps/web/src/local/ProjectLibrary.tsx:204",
+        "apps/web/src/local/ProjectLibrary.tsx:213",
+        "apps/web/src/local/ProjectLibrary.tsx:216",
+        "apps/web/src/local/ProjectLibrary.tsx:218"
       ],
       "role": "界面"
     },
@@ -742,18 +742,20 @@
       "entry": "apps/web/src/PersonalPlans.tsx",
       "layer": "extension",
       "actions": [
-        "apps/web/src/PersonalPlans.tsx:108",
-        "apps/web/src/PersonalPlans.tsx:110",
-        "apps/web/src/PersonalPlans.tsx:112",
-        "apps/web/src/PersonalPlans.tsx:114",
-        "apps/web/src/PersonalPlans.tsx:118",
+        "apps/web/src/PersonalPlans.tsx:116",
         "apps/web/src/PersonalPlans.tsx:118",
         "apps/web/src/PersonalPlans.tsx:120",
-        "apps/web/src/PersonalPlans.tsx:120",
+        "apps/web/src/PersonalPlans.tsx:122",
         "apps/web/src/PersonalPlans.tsx:124",
-        "apps/web/src/PersonalPlans.tsx:124",
-        "apps/web/src/PersonalPlans.tsx:125",
-        "apps/web/src/PersonalPlans.tsx:125"
+        "apps/web/src/PersonalPlans.tsx:129",
+        "apps/web/src/PersonalPlans.tsx:129",
+        "apps/web/src/PersonalPlans.tsx:131",
+        "apps/web/src/PersonalPlans.tsx:131",
+        "apps/web/src/PersonalPlans.tsx:135",
+        "apps/web/src/PersonalPlans.tsx:135",
+        "apps/web/src/PersonalPlans.tsx:137",
+        "apps/web/src/PersonalPlans.tsx:139",
+        "apps/web/src/PersonalPlans.tsx:139"
       ],
       "role": "界面"
     }
@@ -840,7 +842,7 @@
       "from": "device.login",
       "to": "card.content",
       "file": "apps/local/src/account/mod.rs",
-      "line": 7,
+      "line": 8,
       "kind": "code"
     },
     {
@@ -1071,28 +1073,28 @@
       "from": "online.gateway",
       "to": "card.content",
       "file": "apps/local/src/online.rs",
-      "line": 7,
+      "line": 8,
       "kind": "code"
     },
     {
       "from": "online.gateway",
       "to": "device.login",
       "file": "apps/local/src/online.rs",
-      "line": 4,
+      "line": 5,
       "kind": "code"
     },
     {
       "from": "online.gateway",
       "to": "identity",
       "file": "apps/local/src/online.rs",
-      "line": 6,
+      "line": 7,
       "kind": "code"
     },
     {
       "from": "online.gateway",
       "to": "space.access",
       "file": "apps/local/src/online.rs",
-      "line": 5,
+      "line": 6,
       "kind": "code"
     },
     {
@@ -1134,7 +1136,7 @@
       "from": "projects.ui",
       "to": "canvas.drawing",
       "file": "apps/web/src/local/ProjectLibrary.tsx",
-      "line": 13,
+      "line": 15,
       "kind": "code"
     },
     {

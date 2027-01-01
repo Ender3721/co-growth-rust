@@ -21,46 +21,12 @@ pub fn site() -> String {
 #[cfg(any(test, feature = "native", all(windows, feature = "desktop")))]
 pub fn allows_external(url: &str) -> bool {
     let site = site();
-    if [
-        "model-reviews",
-        "information",
-        "file-reverse-rag",
-        "vision",
-        "team",
-        "settings",
-        "developer",
-        "cards-background",
-    ]
-    .iter()
-    .any(|tool| url == format!("{site}/#{tool}"))
+    if url == format!("{site}/#vision")
+        || url == format!("{site}/downloads/local-windows")
+        || url == "https://qm.qq.com/q/u62B0AEdQQ"
+        || url == "mailto:contact@co-growth.cn"
     {
         return true;
-    }
-    if url == format!("{site}/downloads/local-windows") {
-        return true;
-    }
-    if let Some(section) = url.strip_prefix(&format!("{site}/#settings/")) {
-        return matches!(
-            section,
-            "account"
-                | "profile"
-                | "appearance"
-                | "guide"
-                | "feedback"
-                | "api"
-                | "sources"
-                | "collaboration"
-                | "platform"
-                | "usage"
-                | "contact"
-                | "management"
-        );
-    }
-    if let Some(id) = url
-        .strip_prefix(&format!("{site}/#team/"))
-        .or_else(|| url.strip_prefix(&format!("{site}/#card/")))
-    {
-        return uuid::Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id);
     }
     let prefix = format!("{site}/#connect-device/");
     url.strip_prefix(&prefix)
@@ -88,7 +54,7 @@ pub async fn read(mut reply: Response, max: usize) -> Result<Value> {
     let mut bytes = Vec::new();
     while let Some(chunk) = reply.chunk().await.map_err(|_| Error::Unavailable)? {
         if bytes.len() + chunk.len() > max {
-            return Err(Error::Rule("这项内容过大，请在网页端查看。"));
+            return Err(Error::Rule("内容超过本机单次读取上限。"));
         }
         bytes.extend(&chunk);
     }
@@ -162,4 +128,29 @@ fn only_device_credentials() {
     for bad in ["pw1.", "ex1.", "ag1.", "sk-"] {
         assert!(!scoped(&format!("{bad}{opaque}")));
     }
+}
+
+#[test]
+fn only_explicit_handoffs_can_open_a_browser() {
+    let origin = site();
+    let pairing = format!("{origin}/#connect-device/{}", "A".repeat(32));
+    for url in [
+        format!("{origin}/#vision"),
+        format!("{origin}/downloads/local-windows"),
+        pairing.clone(),
+        format!("{pairing}/online"),
+    ] {
+        assert!(allows_external(&url));
+    }
+    for suffix in [
+        "/#account",
+        "/#settings",
+        "/#information",
+        "/#card/a",
+        "/#vision?next=x",
+    ] {
+        assert!(!allows_external(&format!("{origin}{suffix}")));
+    }
+    assert!(!allows_external(&format!("{pairing}/online/extra")));
+    assert!(!allows_external("https://example.invalid/#vision"));
 }

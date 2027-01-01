@@ -1,3 +1,4 @@
+import {ManageButton} from "../manage/controls";
 import {t} from "../../i18n";
 import {useContext,useEffect,useRef,useState} from "react";
 import {FileText,Network,X} from "lucide-react";
@@ -29,8 +30,8 @@ function SourceList({kind,choose}:{kind:Kind;choose:(value:FriendSource)=>void})
 export function FriendShare({source,change,busy}:{source?:FriendSource;change:(s?:FriendSource)=>void;busy:boolean}){
   const account=useContext(Connection)!;
   const [kind,pick]=useState<Kind>();
-  if(!account.workspaceAccess)return account.device?.personal&&account.reviewUrl?
-    <a href={account.reviewUrl} target="_blank" rel="noopener noreferrer">{t("授权后可发送卡片和联图")}</a>:null;
+  if(!account.workspaceAccess)return account.device?.personal&&account.accessChecked?
+    <ManageButton to="access" className="lc-text">{t("授权后可发送卡片和联图")}</ManageButton>:null;
   return <div className="lc-friend-share">
     <div>
       {(["card","graph"] as const).map(k=><button type="button" className="lc-text" key={k} aria-expanded={kind===k}
@@ -43,14 +44,17 @@ export function FriendShare({source,change,busy}:{source?:FriendSource;change:(s
   </div>;
 }
 
-export function ReceivedItem({id,message,title,kind}:{id:string;message:string;title:string;kind:string}){
+export function ReceivedItem({id,message,title,kind,index,size}:{id:string;message:string;title:string;kind:string;index:number;size?:number|null}){
   const account=useContext(Connection)!;
   const [open,show]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
-  const supported=account.workspaceAccess&&(kind==="card"||kind==="graph");
+  const supported=!index&&account.workspaceAccess&&(kind==="card"||kind==="graph");
   const result=useRead<Pick<Snapshot,"snapshot">>(open&&supported?{action:"friendSnapshot",id,message}:null);
   useEffect(()=>{if(open)dialog.current?.showModal();},[open]);
-  if(!supported)return <p>{title} {t("· 请在网页版查看")}</p>;
+  if(!account.workspaceAccess)return <div><p>{title}</p><ManageButton to="access" className="lc-text">{t("授权后在本机查看分享")}</ManageButton></div>;
+  if(kind==="file"||kind==="canvas")return <ManageButton className="lc-received" to={{page:"delivery",id,mode:kind,delivery:{title,message,index,size}}}>
+    {kind==="file"?<FileText size={17}/>:<Network size={17}/>}{title||t("打开分享内容")}</ManageButton>;
+  if(!supported)return <p>{title} · {t("无法识别分享内容")}</p>;
   return <>
     <button className="lc-received" onClick={()=>show(true)}>
       {kind==="card"?<FileText size={17}/>:<Network size={17}/>} {title||t("打开分享内容")}

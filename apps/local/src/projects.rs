@@ -32,8 +32,12 @@ impl Store<'_> {
         }
         if !matches!(q.kind.as_str(), "card" | "graph" | "canvas")
             || !matches!(
-                q.category.as_str(),
-                "all" | "pinned" | "starred" | "placed" | "unplaced" | "removed"
+                (q.kind.as_str(), q.category.as_str()),
+                (
+                    _,
+                    "all" | "pinned" | "starred" | "placed" | "unplaced" | "removed"
+                ) | ("canvas", "general" | "summary" | "local")
+                    | ("graph", "build" | "conversation" | "document" | "local")
             )
         {
             return Err(Error::Invalid);
@@ -74,9 +78,10 @@ impl Store<'_> {
             && active.contains("device.sync")
             && self.db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sync_items')", [], |r| r.get::<_,bool>(0))?
         {
-            Some(self.db.prepare_cached("SELECT remote,stamp FROM sync_items
+            Some(self.db.prepare_cached("SELECT remote,stamp,version FROM sync_items
                 WHERE kind='card' AND local=? AND clean=? AND refresh=0")?)
         } else { None };
+        let filtered = crate::sync::library::project_index(*self, &q.kind)?;
         let mut stmt = crate::sync::dates::query(
             *self,
             concat!(
@@ -85,7 +90,7 @@ impl Store<'_> {
             ),
         )?;
         let mut rows = stmt.query(params![
-            self.space, q.kind, q.category, PAGE, q.offset, q.ids
+            self.space, q.kind, q.category, PAGE, q.offset, q.ids, filtered
         ])?;
         let mut items = vec![];
         let mut total: usize = 0;
@@ -104,14 +109,19 @@ impl Store<'_> {
             let body = row.get::<_, Option<String>>(8)?.unwrap_or_default();
             if q.kind == "card" {
                 if let Some(ref mut stmt) = account_card {
-                    if let Some((remote, stamp)) = stmt
+                    if let Some((remote, stamp, account_version)) = stmt
                         .query_row(params![key, row.get::<_, u64>(2)?], |r| {
-                            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                r.get::<_, String>(1)?,
+                                r.get::<_, u64>(2)?,
+                            ))
                         })
                         .optional()?
                     {
                         if uuid::Uuid::parse_str(&remote).is_ok_and(|id| id.to_string() == remote) {
                             item["accountCard"] = json!(remote);
+                            item["accountVersion"] = json!(account_version);
                             if stamp.starts_with("protected:") {
                                 item["viewProtected"] = json!(true);
                                 item["privacyLocked"] = json!(true);

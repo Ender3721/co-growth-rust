@@ -66,6 +66,104 @@ pub(crate) fn cards(s: Store<'_>) -> Result<BTreeSet<String>> {
     Ok(keys)
 }
 
+// Historical snapshots are retained for the owner, but cannot be browsed
+// or restored while this replica carries the strong-lock marker.
+pub(crate) fn view_protected(s: Store<'_>, key: &str) -> Result<bool> {
+    if s.space != "personal"
+        || !s.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sync_items')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Ok(false);
+    }
+    Ok(s.db.query_row("SELECT EXISTS(SELECT 1 FROM sync_items WHERE kind='card' AND local=? AND stamp LIKE 'protected:%')",[key],|r|r.get(0))?)
+}
+
+// Recheck the clean mapping immediately before the remote operation. On
+// success, install a placeholder via the regular importer without waiting
+// for a second round trip. Never replace a concurrent local edit.
+fn transition(db: &Connection, id: &str, version: u64, apply: bool) -> Result<bool> {
+    let entry = Entry {
+        kind: "card".into(),
+        id: id.into(),
+        version,
+        stamp: version.to_string(),
+    };
+    let Some(row) = queue::lookup(db, &entry)? else {
+        return Ok(false);
+    };
+    let store = Store::authorized(db, "personal")?;
+    if row.version != version
+        || row.refresh
+        || queue::revision(store, "card", &row.local)? != row.clean
+    {
+        return Ok(false);
+    }
+    if apply && row.stamp == format!("protected:{version}") {
+        return Ok(true);
+    }
+    if row.stamp != entry.stamp {
+        return Ok(false);
+    }
+    if !apply {
+        return Ok(true);
+    }
+    let title = store.get(&row.local)?.title;
+    let data = json!({"kind":"card","id":id,"version":version,"stamp":format!("protected:{version}"),
+        "draft":{"title":title,"nodes":[{"id":id,"type":"note","title":title,
+        "content":"已开启强隐私锁，请联网验证查看密钥。","comment":"","media":[],"sourceTerm":"","x":0,"y":0}],"edges":[]}});
+    Ok(matches!(
+        import::apply(db, serde_json::from_value(data)?, false)?,
+        import::Imported::Applied | import::Imported::Unchanged
+    ))
+}
+
+pub(crate) async fn shield(a: &Active, id: String, version: u64, apply: bool) -> Result<bool> {
+    local(a, move |db| transition(db, &id, version, apply)).await
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+    #[test]
+    fn lock_follows_clean_remote_version_and_hides_history() {
+        let db = crate::db::open(":memory:".as_ref()).unwrap();
+        initialize(&db).unwrap();
+        let owner = Store::authorized(&db, "personal")
+            .unwrap()
+            .for_session(Audience::Personal);
+        let id = "cde88090-ffe6-40e6-8988-c49111516263";
+        let data = json!({"kind":"card","id":id,"version":7,"stamp":"7","draft":{
+            "title":"Private","nodes":[{"id":id,"type":"note","title":"Private","content":"Hidden material","x":0,"y":0}],"edges":[]}});
+        import::apply(&db, serde_json::from_value(data.clone()).unwrap(), false).unwrap();
+        assert!(owner
+            .history(id, Some(1))
+            .unwrap()
+            .to_string()
+            .contains("Hidden material"));
+        assert!(!transition(&db, id, 1, false).unwrap());
+        assert!(transition(&db, id, 7, false).unwrap());
+        assert!(transition(&db, id, 7, true).unwrap());
+        assert!(view_protected(owner, id).unwrap());
+        assert!(owner.history(id, None).is_err());
+        assert!(owner.restore_copy(id, 1).is_err());
+        assert!(!owner
+            .get(id)
+            .unwrap()
+            .body
+            .to_string()
+            .contains("Hidden material"));
+        import::apply(&db, serde_json::from_value(data).unwrap(), false).unwrap();
+        assert!(owner
+            .history(id, Some(1))
+            .unwrap()
+            .to_string()
+            .contains("Hidden material"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

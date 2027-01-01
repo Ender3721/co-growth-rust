@@ -1,3 +1,4 @@
+import {ManageButton} from "../manage/controls";
 import {useContext,useLayoutEffect,useState} from "react";
 import {api,post} from "../../api";
 import {ChatImageInput,ChatImagePreview,useChatImages} from "../../ChatImageInput";
@@ -15,7 +16,7 @@ const catalog=(q:string,offset:number,signal:AbortSignal)=>post("/online",{actio
 type Answer={images?:ChatImage[];materials_used?:string[];created_at?:string;history_created_at?:string;question:string;answer:string;model?:string;history_saved?:boolean;history_id?:string};
 export function KnowledgeQA(){
   const [question,type]=useState("");
-  const {device,offline,workspaceAccess:extended,reviewUrl}=useContext(Connection)!;
+  const {device,offline,workspaceAccess:extended}=useContext(Connection)!;
   const models=useRead<Models>(extended?{action:"questionModels"}:null);
   const [chosen,choose]=useState("");
   const model=extended?chosen||models.data?.default_model:"";
@@ -77,7 +78,7 @@ export function KnowledgeQA(){
       <div className="lc-net-list">
         {history.data?.items.map(item=><button key={item.id} aria-pressed={item.id===(selected||latest?.history_id)}
           disabled={action.busy} onClick={()=>select(item.id)}>
-          <span>{item.question_preview}</span><small>{date(item.created_at)}{item.image_count>0?(extended?t(" · 图片"):t(" · 原图请在网页版查看")):""}</small>
+          <span>{item.question_preview}</span><small>{date(item.created_at)}{item.image_count>0?(extended?t(" · 图片"):t(" · 授权后可查看原图")):""}</small>
         </button>)}
         {history.data&&!history.data.items.length&&<p className="lc-net-note">{t("还没有提问记录")}</p>}
       </div>
@@ -95,7 +96,7 @@ export function KnowledgeQA(){
         </select></label>}
       </div>
       {extended&&<Status {...models}/>}
-      {!extended&&reviewUrl&&<a href={reviewUrl} target="_blank" rel="noreferrer">{t("授权后可选模型、加图片和指定卡片")}</a>}
+      {!extended&&<ManageButton to="access" className="lc-text">{t("授权后可选模型、加图片和指定卡片")}</ManageButton>}
       <form onSubmit={e=>{e.preventDefault();ask();}} className="lc-net-question">
         <textarea aria-label={t("问题")} rows={4} value={question} maxLength={8000} disabled={blocked} onPaste={extended?pictures.onPaste:undefined}
           placeholder={t("例如，我最近在研究哪些问题？")} onChange={e=>{approve(false);type(e.target.value);action.clear();}}

@@ -9,7 +9,7 @@ import {Status} from "./Status";
 
 type Relation={gem?:GemSnapshot;id:string;name:string;status:string;version:number;incoming:boolean;can_chat:boolean;has_history:boolean;unread:number};
 type Directory={gem?:GemSnapshot;code:string;user_id:string;relations:Relation[]};
-type ChatMessage={id:string;sender_id:string;client_id:string;body:string;created_at:string;items?:{title:string;kind:string}[]};
+type ChatMessage={id:string;sender_id:string;client_id:string;body:string;created_at:string;items?:{title:string;kind:string;size?:number|null}[]};
 type Thread={messages:ChatMessage[];can_chat:boolean;more:boolean};
 type Draft={body:string;client:string;source?:FriendSource};
 function merge(prior:ChatMessage[],recent:ChatMessage[]){
@@ -85,7 +85,7 @@ function Chat({friend,me,draft,setDraft,refresh}:ChatProps){
       {merge(older,messages).map(m=><div key={m.id} className="lc-message" data-me={m.sender_id===me}>
         <small>{m.sender_id===me?t("我"):friend.name} · {date(m.created_at)}</small>
         {m.body&&<p>{m.body}</p>}
-        {m.items?.map((item,i)=><ReceivedItem key={i} id={id} message={m.id} title={item.title} kind={item.kind}/>)}
+        {m.items?.map((item,i)=><ReceivedItem key={i} id={id} message={m.id} index={i} title={item.title} kind={item.kind} size={item.size}/>)}
       </div>)}
     </div>
     <Status {...out}/>

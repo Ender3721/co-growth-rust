@@ -2,9 +2,10 @@ import {useState} from "react";
 import {ChevronsDownUp,ChevronsUpDown,Gem,LoaderCircle,RefreshCw} from "lucide-react";
 import {CardColumnPicker,cardColumnOptions,type CardColumns} from "../features/presentation";
 import {LibrarySortSelect} from "../LibraryListControls";
+import {ManageButton} from "./manage/controls";
 import {PersonalGemPreview} from "../PersonalGem";
 import {t} from "../i18n";
-import {universeUrl} from "./UniverseLink";
+import {useManager} from "./manage/service";
 import {contentKinds,personalKinds,typeNames,type CardDetails,type CardFilters} from "./cardBrowse";
 
 function preference(key:string,value?:string){
@@ -32,6 +33,7 @@ type Controls=Selection&{
   universe:boolean; personal:boolean; recycle?:()=>void;
 };
 export function CardControls({filters,update,blocked,display,empty,offline,hideOffline,universe,personal,recycle}:Controls){
+  const manager=useManager();
   const {view="list",order="original"}=filters;
   const fold=t(display.collapsed?"展开全部卡片":"收起全部卡片");
   const visible=!offline||!hideOffline;
@@ -51,7 +53,7 @@ export function CardControls({filters,update,blocked,display,empty,offline,hideO
         if(next==="cluster"||next==="trash"){
           event.currentTarget.value=view;
           if(offline)return;
-          if(next==="cluster"&&universe)window.open(universeUrl,"_blank","noopener,noreferrer");
+          if(next==="cluster"&&universe)manager.open("universe");
           if(next==="trash")recycle?.();
           return;
         }
@@ -59,7 +61,7 @@ export function CardControls({filters,update,blocked,display,empty,offline,hideO
       }}>
         <option value="list">{t("卡片列表")}</option>
         {personal&&<option value="packs">{t("卡片包")}</option>}
-        {universe&&visible&&<option disabled={offline} value="cluster">{t("语义宇宙")} · {t(offline?"离线":"网页版")}{!offline&&" ↗"}</option>}
+        {universe&&visible&&<option disabled={offline||!manager.account.device} value="cluster">{t("语义宇宙")}{offline?" · "+t("离线"):!manager.account.device?" · "+t("登录后可用"):""}</option>}
         <option value="linked">{t("按联图筛选")}</option>
         {recycle&&visible&&<option value="trash" disabled={offline}>{t("回收站")}{offline&&" · "+t("离线")}</option>}
       </select>
@@ -86,6 +88,11 @@ export function CardSections({filters,details,update,blocked,refreshLibrary,refr
       {gem?.ready&&gem.appearance?<PersonalGemPreview gem={gem}/>:<p className="lc-muted">
         {t(gem?"完成性格、学习和工作取向量表后，同步即可查看个性宝石。":"同步个人空间后，可在本机查看个人卡和个性宝石。")}
       </p>}
+      {!offline&&<div className="mg-row">
+        {gem&&!gem.ready&&<ManageButton to={{page:"gem",mode:"claim"}}>{t("领取你的宝石")}</ManageButton>}
+        <ManageButton to="gem">{t("宝石与匿名设置")}</ManageButton>
+        <ManageButton to="background">{t("个人背景卡")}</ManageButton>
+      </div>}
     </section>}
     {family&&<div className={"lc-card-types"+(view==="packs"&&personal?" lc-type-packs":"")} role="group" aria-label={t("卡片类型")}>
       <button aria-pressed={!subtype} disabled={blocked} onClick={()=>update({subtype:null})}>{t("全部")}<span>{Object.values(counts).reduce((sum,n)=>sum+n,0)}</span></button>

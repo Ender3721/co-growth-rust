@@ -122,13 +122,13 @@ try{
   await select("卡片包","second");assert.equal(await first(),"工程记录");
   await select("视图","linked");await projects.getByRole("heading",{name:"安静的书房"}).waitFor();
   assert.equal(await projects.locator("article").count(),1);
-  await page.context().route("https://co-growth.cn/**",route=>route.fulfill({body:"",contentType:"text/html"}));
-  const popup=page.context().waitForEvent("page");
+  const pages=page.context().pages().length;
   await pick("视图").selectOption("cluster");
-  const universe=await popup;
-  await universe.waitForURL("https://co-growth.cn/#information");
-  assert.equal(await universe.evaluate(()=>window.opener===null),true);
-  await universe.close();
+  const universe=page.locator('dialog.mg-dialog[data-page="universe"]');
+  await universe.getByText("确认当前账号",{exact:true}).waitFor();
+  assert.equal(await universe.getByRole("link").count(),0);
+  assert.equal(page.context().pages().length,pages);
+  await universe.getByRole("button",{name:"关闭",exact:true}).click();
   assert.equal(await pick("视图").inputValue(),"linked");
   await select("视图","list");
   await select("分类","unplaced");
@@ -156,7 +156,7 @@ try{
   await shot("offline");
   assert.equal(requests.length,requestCount);
   assert.deepEqual(errors,[]);
-  console.log("PASS account download, legacy upgrade without redownload, personal types, gem, packs, graph, global order, paging, fold, columns, web destination, offline and responsive layouts");
+  console.log("PASS account download, legacy upgrade without redownload, personal types, gem, packs, graph, global order, paging, fold, columns, in-app account confirmation, offline and responsive layouts");
 }catch(e){
   console.error(errors,requests.slice(-8),(await page.locator("body").innerText()).slice(0,550));
   await shot("failure");throw e;

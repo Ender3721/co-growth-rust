@@ -63,7 +63,7 @@ export function CardSummary({item,repo,collapsed}:{item:ProjectSummary;repo:Repo
     <h3 title={title}>{title}</h3>
     {!collapsed&&<div className={"lc-card-body"+(photo&&text?" with-image":"")}>
       {!item.privacyLocked&&photo&&<Cover item={item} name={name||title} repo={repo}/>}
-      {item.privacyLocked?<p className="lc-card-blank">{t(item.viewProtected?"强锁卡片须在网页版验证密钥后查看。":"打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
+      {item.privacyLocked?<p className="lc-card-blank">{t(item.viewProtected?"联网验证查看密钥后可阅读。":"打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
         <p className="lc-card-blank">{t("暂无正文")}</p>}
     </div>}
   </div>;

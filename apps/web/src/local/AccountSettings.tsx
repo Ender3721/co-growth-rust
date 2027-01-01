@@ -1,4 +1,6 @@
-import {ProfileInfo,SiteAction,type Profile} from "./SettingsOnline";
+import {ManageButton} from "./manage/controls";
+import {useManager} from "./manage/service";
+import {ProfileInfo,type Profile} from "./SettingsOnline";
 import {fileSyncChoice} from "./cgraph/space";
 import {useEffect,useRef,useState} from "react";
 import {Cloud,CheckCircle2,CloudDownload,CloudOff,CloudUpload,LockKeyhole,LogOut,RefreshCw,UserRound} from "lucide-react";
@@ -58,6 +60,7 @@ function FileSyncPreference({owner}:{owner:string}) {
 }
 
 export function AccountSettings({profile,account:a,leave,busy,perform,reload,available,configure,sync}:Props&{profile?:Profile}){
+  const management=useManager();
   const d=a.device,disabled=busy||a.busy||a.syncing||a.changingMode;
   const [choice,choose]=useState<Manual>();
   useEffect(()=>choose(undefined),[d?.id]);
@@ -76,16 +79,23 @@ export function AccountSettings({profile,account:a,leave,busy,perform,reload,ava
     {a.notice&&<p role="alert">{a.notice}</p>}
   </section>;
   return <section className="lc-account">
-    <h3><UserRound size={18}/> {d.name}<NetworkMode account={a}/></h3>
+    <h3><UserRound size={18}/> {profile?.name||d.name}<NetworkMode account={a}/></h3>
     {profile&&<ProfileInfo profile={profile} disabled={blocked}/>}
+    <div className="lc-buttons lc-owner-buttons">
+      <ManageButton to="identity" disabled={blocked}>{t("账号信息")}</ManageButton>
+      {!profile&&<ManageButton to="password" disabled={blocked}>{t("通过邮箱修改密码")}</ManageButton>}
+      <ManageButton to="devices" disabled={blocked}>{t("已授权设备")}</ManageButton>
+      <ManageButton to="key" disabled={blocked}>{t("卡片查看密钥")}</ManageButton>
+      {management.unlocked&&<button type="button" className="lc-text" onClick={management.lock}><LockKeyhole size={14}/>{t("锁定账号管理")}</button>}
+    </div>
     <p>{missing?t("账号连接或同步已暂停。之前的内容保存在本机。"):d.personal?t("个人空间自动双向同步。其他空间只保存在本机。"):t("已登录。本机库不同步，可以使用已授权的在线功能。")}</p>
-    <p className="lc-muted">{d.resumable?"离线授权至 "+new Date(d.until).toLocaleString():t("本次运行有效，关闭程序后需重新登录。")} {t("· 设备")} {d.id.slice(-6).toUpperCase()}</p>
+    <p className="lc-muted">{d.resumable?t("离线授权至 ")+new Date(d.until).toLocaleString():t("本次运行有效，关闭程序后需重新登录。")} {t("· 设备")} {d.id.slice(-6).toUpperCase()}</p>
     {!missing&&d.personal&&a.syncing&&!a.manualOffline&&<SyncProgress progress={a.progress}/>}
     {!missing&&a.summary&&(!d.personal||!a.syncing)&&<p className="lc-sync-result" role="status" data-warning={warning}>
       {a.notice||a.manualOffline?<CloudOff size={16}/>:v&&!warning?<CheckCircle2 size={16}/>:<Cloud size={16}/>}{a.summary}</p>}
     {!missing&&!a.syncing&&!a.manualOffline&&!!issues?.length&&<details className="lc-issues">
       <summary>{t("查看未同步原因")}</summary>
-      <ul>{issues.map((item,i)=><li key={i}>{item.direction==="upload"?t("上传"):t("下载")} · {names[item.kind]||"内容"} {item.title?"「"+item.title+"」":"尾号 "+item.key} · {item.reason}</li>)}</ul>
+      <ul>{issues.map((item,i)=><li key={i}>{item.direction==="upload"?t("上传"):t("下载")} · {t(names[item.kind]||"内容")} {item.title?"「"+item.title+"」":t("尾号 ")+item.key} · {item.reason}</li>)}</ul>
       {a.report!.skipped>issues.length&&<p>{t("仅显示前")} {issues.length} {t("项。")}</p>}
     </details>}
     {!missing&&v&&<details className="lc-issues lc-verification">
@@ -93,12 +103,12 @@ export function AccountSettings({profile,account:a,leave,busy,perform,reload,ava
       <p>{t("本次核对了 {0} 张卡片、{1} 幅联图和 {2} 幅画布。",v.cards,v.graphs,v.canvases)}
         {v.stored>0&&t("另有 {0} 个独立库对象。",v.stored)}</p>
       {v.pinnedCards!=null&&<p>{t("云端已置顶 {0} 张知识卡片，两端置顶差异 {1} 项。",v.pinnedCards,v.pinDifferences??0)}</p>}
-      {v.pinnedCards===0&&<p>{t("第一次同步旧置顶时，请在原浏览器打开网页版个人空间，再点「立即同步」。")}</p>}
+      {v.pinnedCards===0&&<details><summary>{t("旧浏览器里的置顶没有同步？")}</summary><p>{t("早期版本把置顶保存在浏览器里。只需在原浏览器打开一次个人空间，再在这里点「立即同步」。")}</p></details>}
       {!!v.lockedCards&&<p className="lc-protected"><LockKeyhole size={15}/>
         {t("其中 {0} 张卡片保留隐私锁。同步不会把内容发给第三方模型。",v.lockedCards)}</p>}
       {difference&&!report?.skipped&&!report?.pending&&<p>{t("同步期间内容有变化，请再点一次「立即同步」核对。")}</p>}
     </details>}
-    {!missing&&!!report?.protectedGraphs&&<p>{t("{0} 幅联图引用了已删除或无权访问的卡片，请在网页端检查。",report.protectedGraphs)}</p>}
+    {!missing&&!!report?.protectedGraphs&&<p>{t("{0} 幅联图引用了已删除或无权访问的卡片。请在回收空间恢复卡片或向团队确认权限，再点「立即同步」。",report.protectedGraphs)}</p>}
     {paused||d.personal&&sync!=="hidden"&&<div className="lc-sync-options">
       <div className="lc-sync-auto">
         <button className="lc-primary" disabled={blocked} onClick={()=>void a.sync()}><RefreshCw size={15}/>{t("立即同步")}{sync==="offline"&&<OfflineLabel/>}</button>
@@ -118,9 +128,9 @@ export function AccountSettings({profile,account:a,leave,busy,perform,reload,ava
         <CloudOff size={14}/>{t("切回离线")}</button>:a.offline&&(!missing||a.manualOffline)&&
         <button disabled={disabled} onClick={()=>void a.setManualOffline(false)}><RefreshCw size={14}/>{a.manualOffline?t("切回在线"):t("重新连接")}</button>}
       <button disabled={disabled} onClick={()=>{
-        if(leave()&&confirm("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。"))void perform(a.logout);
+        if(leave()&&confirm(t("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。")))void perform(a.logout);
       }}><LogOut size={14}/> {t("退出登录")}</button>
-      <SiteAction className="lc-delete-account" section="settings/account" offline={blocked}>{t("注销账号")}</SiteAction>
+      <ManageButton className="lc-delete-account" to="deletion" disabled={blocked}>{t("注销账号")}</ManageButton>
     </div>
     {available("online.gateway")&&<Consent account={a} compact/>}
     {!!a.report?.copies.length&&<>

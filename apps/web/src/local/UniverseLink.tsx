@@ -1,19 +1,21 @@
-import {ExternalLink,Orbit} from "lucide-react";
+import type {ReactNode} from "react";
+import {Orbit} from "lucide-react";
 import {t,useUiLanguage} from "../i18n";
+import {useManager} from "./manage/service";
 
-/** This is a fixed web destination. Never include device credentials or local card IDs. */
-export const universeUrl="https://co-growth.cn/#information";
+export function OnlineTool({page,icon,label,detail,offline}:{
+  page:"reviews"|"reverse"|"universe";icon:ReactNode;label:string;detail:string;offline:boolean;
+}){
+  const manager=useManager();
+  const unavailable=offline||!manager.account.device;
+  return <button type="button" className="lc-online-tool" disabled={unavailable} aria-label={t(label)}
+    onClick={()=>manager.open(page)}>
+    {icon}<span>{t(label)} {unavailable&&<em>{t(offline?"离线":"登录后可用")}</em>}</span><small>{t(detail)}</small>
+  </button>;
+}
 export function UniverseLink({offline,hideOffline}:{offline:boolean;hideOffline:boolean}){
   useUiLanguage();
   if(offline&&hideOffline)return null;
-  const detail=offline?t("联网后可打开网页版语义宇宙，查看网页账号的个人知识卡。"):t("在浏览器查看个人知识卡的 2D / 3D 聚类。仅使用网页版账号的资料。");
-  const label=t("语义宇宙");
-  const destination=offline?t("离线"):t("网页版");
-  return <a href={offline?undefined:universeUrl} target="_blank" rel="noopener noreferrer"
-    aria-disabled={offline}
-    aria-label={label+" · "+destination} title={detail}>
-    <Orbit size={24}/>
-    <span>{label} <em>{destination}{!offline&&<> <ExternalLink size={12}/></>}</em></span>
-    <small>{t("玩信息")} · {detail}</small>
-  </a>;
+  return <OnlineTool page="universe" label="语义宇宙" icon={<Orbit size={24}/>} offline={offline}
+    detail="用 2D 或 3D 查看个人知识卡之间的联系"/>;
 }

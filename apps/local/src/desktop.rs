@@ -35,7 +35,7 @@ pub fn create(host: &str, key: &str, data: &Path) -> Result<tauri::App, ()> {
     let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::External(entry))
         .title("Co-Growth · 本地版")
         .inner_size(1440., 900.)
-        .min_inner_size(820., 560.)
+        .min_inner_size(390., 520.)
         .center()
         .data_directory(profile)
         .disable_drag_drop_handler()
@@ -137,10 +137,26 @@ mod tests {
         let valid = format!("{}/#connect-device/{}", cloud::site(), "a".repeat(32));
         assert!(approval(&valid.parse().unwrap()));
         assert!(approval(&format!("{valid}/online").parse().unwrap()));
-        for tool in ["model-reviews", "information", "file-reverse-rag", "vision", "team", "settings", "team/573fa28a-003b-4cca-8d22-8c052e633b19"] {
-            let link = format!("{}/#{tool}", cloud::site());
+        for link in [
+            format!("{}/#vision", cloud::site()),
+            format!("{}/downloads/local-windows", cloud::site()),
+            "https://qm.qq.com/q/u62B0AEdQQ".into(),
+            "mailto:contact@co-growth.cn".into(),
+        ] {
             assert!(approval(&link.parse().unwrap()));
             assert!(!approval(&format!("{link}?extra").parse().unwrap()));
+        }
+        for section in [
+            "settings",
+            "settings/account",
+            "file-reverse-rag",
+            "model-reviews",
+            "team",
+            "information",
+        ] {
+            assert!(!approval(
+                &format!("{}/#{section}", cloud::site()).parse().unwrap()
+            ));
         }
         for denied in [
             format!("{valid}/online/extra"),

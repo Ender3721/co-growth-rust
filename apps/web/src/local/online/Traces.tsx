@@ -83,7 +83,9 @@ export function Traces({openCopy,canSync}:{openCopy:(target:CopyTarget)=>void;ca
       <Bookmark size={16} fill={saved?"currentColor":"none"}/>{t(label)}
     </button>;
   }
-  const status=!canSync?<p className="lc-net-note">{t("当前设备未开启个人空间同步。请在网页版保存，或开启同步后再试。")}</p>:
+  const status=!canSync?<p className="lc-net-note">
+    {!account.device?.personal?t("要保存副本，请在本地版退出并重新登录，勾选同步个人空间。"):
+      t("请先在构建空间恢复个人空间同步。")}</p>:
     notice&&(!chosen||chosen===notice.id)&&<p className="lc-net-note" role="status">{notice.message}</p>;
   if(chosen)return <>
     <div className="lc-net-bar">

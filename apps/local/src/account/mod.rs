@@ -3,6 +3,7 @@
 pub mod cloud;
 pub(crate) mod model_vault;
 mod routes;
+mod sign_in;
 mod vault;
 use crate::{db, model::*};
 pub use routes::routes;
@@ -45,6 +46,7 @@ pub struct Active {
     #[cfg(all(feature = "native", target_os = "macos"))]
     pub(crate) room_choice: Arc<crate::room::Choice>,
     pub(crate) models: Arc<model_vault::ModelVault>,
+    pub(crate) owner: Arc<crate::online::Owner>,
     #[cfg(windows)]
     pub(crate) directories: Arc<crate::file_tree::Hub>,
     pub(crate) progress: crate::sync::Progress,
@@ -92,6 +94,7 @@ impl Active {
             #[cfg(all(feature = "native", target_os = "macos"))]
             room_choice: Default::default(),
             progress: Default::default(),
+            owner: Default::default(),
             models: Arc::new(model_vault::ModelVault::new(dir, device.as_ref())),
             #[cfg(windows)]
             directories: Arc::new(crate::file_tree::Hub::new(
@@ -129,11 +132,37 @@ impl Active {
         }
     }
     pub fn identity(&self) -> Value {
-        json!({"device":self.device.as_ref().map(Device::visible),"localRooms":cfg!(any(not(feature = "native"),target_os = "macos"))})
+        let mut visible = self.device.as_ref().map(Device::visible);
+        if self.device.as_ref().is_some_and(|d| d.personal) {
+            if let (Some(view), Ok(db)) = (visible.as_mut(), self.db.try_lock()) {
+                if let Ok((workspace, name)) = db.query_row(
+                    "SELECT json_extract(data,'$.spaceName'),json_extract(data,'$.accountName')
+                     FROM sync_card_library WHERE singleton=1",
+                    [],
+                    |row| {
+                        Ok((
+                            row.get::<_, Option<String>>(0)?,
+                            row.get::<_, Option<String>>(1)?,
+                        ))
+                    },
+                ) {
+                    if let Some(value) = workspace {
+                        view["spaceName"] = json!(value);
+                    }
+                    if let Some(value) = name {
+                        view["name"] = json!(value);
+                    }
+                }
+            }
+        }
+        json!({"device":visible,"localRooms":cfg!(any(not(feature = "native"),target_os = "macos"))})
     }
 }
 struct Pending {
     id: String,
+    code: String,
+    expected: Option<String>,
+    owner: Option<Arc<crate::online::Owner>>,
     proof: String,
     expires: u64,
     next: u64,
@@ -148,7 +177,10 @@ pub struct Accounts {
 }
 impl Accounts {
     #[cfg(any(not(feature = "native"), target_os = "macos"))]
-    pub(crate) fn with_current<T>(&self, run: impl FnOnce(&Active, &Path) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_current<T>(
+        &self,
+        run: impl FnOnce(&Active, &Path) -> Result<T>,
+    ) -> Result<T> {
         let active = self.active.read().map_err(|_| Error::Storage)?;
         if active.device.as_ref().is_some_and(|device| !device.valid()) {
             return Err(Error::Revoked);
@@ -217,12 +249,24 @@ impl Accounts {
             next.offline = offline;
             vault::save(&self.dir, &next)?;
             active.device = Some(next);
+            active.owner.clear();
             active.offline.send_replace(offline);
         }
         Ok(active.identity())
     }
     pub fn switch(&self, previous: &Active, device: Option<Device>) -> Result<Value> {
-        let next = Active::open(&self.dir, device)?;
+        self.switch_with_owner(previous, device, None)
+    }
+    fn switch_with_owner(
+        &self,
+        previous: &Active,
+        device: Option<Device>,
+        owner: Option<Arc<crate::online::Owner>>,
+    ) -> Result<Value> {
+        let mut next = Active::open(&self.dir, device)?;
+        if let Some(owner) = owner {
+            next.owner = owner;
+        }
         let mut current = self.active.write().map_err(|_| Error::Storage)?;
         if previous.key != current.key {
             return Err(Error::Forbidden);
@@ -234,6 +278,7 @@ impl Accounts {
         }
         let mut result = next.identity();
         result["session"] = json!(next.key);
+        current.owner.clear();
         current.models.close();
         #[cfg(windows)]
         current.directories.close();

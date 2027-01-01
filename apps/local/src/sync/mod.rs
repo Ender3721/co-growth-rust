@@ -72,6 +72,10 @@ pub(crate) struct Options {
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    space_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account_name: Option<String>,
     direction: Direction,
     issues: Vec<Value>,
     online: bool,
@@ -245,6 +249,10 @@ async fn transfer(
     updates.publish(Stage::Comparing, 0, 0, &result);
     let download = direction != Direction::Upload;
     let index = manifest(client, d, direction).await?;
+    if let Some(ref library) = index.library {
+        result.space_name = library.space_name.clone();
+        result.account_name = library.account_name.clone();
+    }
     if direction == Direction::Library {
         // Refreshing the gem must never start a transfer, resolve a conflict
         // or change the timestamp of the last full synchronization.
@@ -467,7 +475,9 @@ async fn transfer(
             match local(a, move |db| import::stored(db, item, data)).await {
                 Ok(true) => result.downloaded += 1,
                 Ok(false) => {}
-                Err(Error::Missing) => skip(&mut result, "缺少关联卡片，请在网页端核对成员后重试"),
+                Err(Error::Missing) => {
+                    skip(&mut result, "缺少关联卡片，请核对空间权限和回收项后重试")
+                }
                 Err(Error::Conflict) => skip(&mut result, "本机与云端内容不同，已保留本机版本"),
                 Err(Error::Invalid) => skip(&mut result, "当前版本无法读取这项内容"),
                 Err(e) => return Err(e),

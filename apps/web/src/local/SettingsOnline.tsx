@@ -1,4 +1,6 @@
-import {useState,type ReactNode} from "react";
+import {ManageButton,Status as SaveStatus} from "./manage/controls";
+import {useManager,useSubmit} from "./manage/service";
+import {useEffect,useState} from "react";
 import {ExternalLink,Monitor,RefreshCw,ShieldCheck} from "lucide-react";
 import {api,post} from "../api";
 import {GemArtwork} from "../PersonalGem";
@@ -15,35 +17,41 @@ type Tokens={input_tokens:number;output_tokens:number;cached_input_tokens:number
 type Usage={today:Tokens;total:Tokens;day:string;canvases:{used:number;limit:number|null};
   total_cache_usage:{hit_rate:number|null;status:string}};
 const website="https://co-growth.cn/";
-export function SiteAction({section,children,offline,className=""}:{
-  children:ReactNode;section:string;offline:boolean;className?:string;
-}){
-  return <a href={offline?undefined:website+"#"+section} aria-disabled={offline} target="_blank"
-    rel="noreferrer noopener" className={"lc-site-action "+className}>
-    {children}<ExternalLink size={14}/>{offline&&<small>{t("离线")}</small>}
-  </a>;
-}
 export function ProfileInfo({profile,disabled}:{profile:Profile;disabled:boolean}){
   return <div className="lc-profile-info">
     <AvatarControl initial={profile.avatar} disabled={disabled} name={profile.name} save={(avatar,signal)=>
       post("/online",avatar?{action:"portrait",avatar}:{action:"clearPortrait",confirmed:true},{signal})}/>
     <span>{profile.email}</span>
-    <SiteAction offline={disabled} section="settings/account">{t("通过邮箱修改密码")}</SiteAction>
+    <ManageButton to="password">{t("通过邮箱修改密码")}</ManageButton>
   </div>;
 }
 export function Personalization({profile,offline}:{profile:Profile;offline:boolean}){
-  const gem=profile.gem;
+  const gem=profile.gem,m=useManager(),submit=useSubmit();
+  const [portrait,show]=useState(false);
+  const [anonymous,set]=useState(profile.preferences.anonymous);
+  useEffect(()=>set(profile.preferences.anonymous),[profile.preferences.anonymous]);
   return <section className="settings-section">
     <h3>{t("个性化")}</h3>
     <div className="lc-profile-gem">
       <GemArtwork gem={gem} size={gem?.ready?100:56}/>
-      <div>{gem?.ready&&gem.appearance?<p>{personalGemPortrait(gem.appearance)}</p>:
-        <SiteAction section="settings/profile" offline={offline}>{t("领取你的宝石")}</SiteAction>}
-        <p>{profile.preferences.anonymous?t("匿名参与（不展示宝石）"):t("团队卡片展示宝石")}</p>
+      <div>{gem?.ready&&gem.appearance?<><button type="button" className="lc-site-action" aria-expanded={portrait} onClick={()=>show(!portrait)}>
+        {t(portrait?"收起个人画像":"查看个人画像")}</button>
+        {portrait&&<p>{personalGemPortrait(gem.appearance)}</p>}</>:!gem?.ready&&
+        <ManageButton to={{page:"gem",mode:"claim"}}>{t("领取你的宝石")}</ManageButton>}
+        <label className="lc-anonymous"><input type="checkbox" checked={anonymous} disabled={offline||submit.busy}
+          onChange={e=>{
+            if(!m.unlocked){m.open("gem");return;}
+            const next=e.target.checked;
+            void submit.run(async call=>{
+              await call({action:"gemPreference",body:{anonymous:next}});
+              set(next);m.refresh();return t("展示偏好已保存");
+            });
+          }}/>{t("匿名参与（不展示宝石）")}</label>
+        <SaveStatus {...submit}/>
       </div>
     </div>
-    <div className="lc-buttons"><SiteAction section="settings/profile" offline={offline}>{t("匿名设置与遇见的宝石")}</SiteAction>
-      <SiteAction section="cards-background" offline={offline}>{t("前往个人背景卡")}</SiteAction></div>
+    <div className="lc-buttons"><ManageButton to="gem">{t("遇见的宝石")}</ManageButton>
+      <ManageButton to="background">{t("前往个人背景卡")}</ManageButton></div>
   </section>;
 }
 export function Version({version,count,offline}:{version:string;count:number;offline:boolean}){
@@ -77,8 +85,8 @@ export function PlatformUsage({profile,active,offline}:{profile?:Profile;active:
   return <>
     <section className="settings-section">
       <h3>{t("联系我们")}</h3>
-      <div className="lc-buttons"><SiteAction section="settings/contact" offline={offline}>{t("联系方式与隐私政策")}</SiteAction>
-        <SiteAction section="settings/feedback" offline={offline}>{t("反馈")}</SiteAction></div>
+      <div className="lc-buttons"><ManageButton to="contact">{t("联系方式与隐私政策")}</ManageButton>
+        <ManageButton to="feedback">{t("反馈")}</ManageButton></div>
     </section>
     <section className="settings-section">
       <h3>{t("平台用量")}</h3>
@@ -90,11 +98,11 @@ export function PlatformUsage({profile,active,offline}:{profile?:Profile;active:
           cache.hit_rate.toLocaleString(intlLocale(),{maximumFractionDigits:1})+"%"+(cache.status==="partial"?" · "+t("部分上报"):""):t("暂无记录")}</span></div>
         <small>{t("仅统计平台已记录的请求。")}</small>
       </>}
-      <SiteAction section="settings/usage" offline={offline}>{t("查看账号用量明细")}</SiteAction>
+      <ManageButton to="usage">{t("查看账号用量明细")}</ManageButton>
     </section>
     {profile&&(profile.management||profile.developer)&&<div className="lc-buttons">
-      {profile.developer&&<SiteAction section="developer" offline={offline}>{t("开发者选项")}</SiteAction>}
-      {profile.management&&<SiteAction section="settings/management" offline={offline}><ShieldCheck size={15}/>{t("管理者选项")}</SiteAction>}
+      {profile.developer&&<ManageButton to="developer">{t("开发者选项")}</ManageButton>}
+      {profile.management&&<ManageButton to="management"><ShieldCheck size={15}/>{t("管理者选项")}</ManageButton>}
     </div>}
   </>;
 }

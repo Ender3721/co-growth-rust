@@ -27,6 +27,7 @@ export const sourceSettingsSchema = z.object({
   card_ids: z.array(z.string().uuid()).max(100).default([]),
   pack_ids: z.array(z.string().uuid()).max(30).default([])
 }).strict();
+export const sourceEditSchema = z.object({expected:sourceSettingsSchema,settings:sourceSettingsSchema}).strict();
 export type SourceSettings = z.infer<typeof sourceSettingsSchema>;
 // A single question may override the card library, never saved search providers or account preferences.
 export const questionSelectionSchema = sourceSettingsSchema.pick({card_ids:true,pack_ids:true}).extend({

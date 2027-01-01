@@ -1,17 +1,17 @@
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {api,post,session} from "../api";
 import {t} from "../i18n";
 import {failure} from "./repository";
 import {restoreDeviceSkin} from "./deviceSkin";
 
 export type Direction="both"|"upload"|"download"|"library";
-export type Device={manualOffline?:boolean;id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
+export type Device={spaceName?:string;manualOffline?:boolean;id:string;account:string;name:string;personal:boolean;online?:boolean;until:number;resumable:boolean};
 type Identity={session?:string;device:Device|null;revoked?:boolean;localRooms?:boolean};
 type Pair={url:string;code:string;expires:number;interval:number};
 export type TransferProgress={stage:"checking"|"upload"|"comparing"|"download"|"favorites"|"finishing";
   completed:number;total:number;downloaded:number;uploaded:number;skipped:number;online:boolean|null};
 type Verification={total:number;matched:number;cards:number;graphs:number;canvases:number;stored:number;lockedCards?:number|null;favoriteDifferences:number;pinnedCards?:number|null;pinDifferences?:number|null};
-type Report={direction?:Direction;protectedGraphs?:number;pinChanges?:number;activityChanged?:boolean;privacyChanged?:boolean;libraryChanged?:boolean;verification?:Verification|null;
+type Report={spaceName?:string;accountName?:string;direction?:Direction;protectedGraphs?:number;pinChanges?:number;activityChanged?:boolean;privacyChanged?:boolean;libraryChanged?:boolean;verification?:Verification|null;
   issues?:{kind:string;title?:string|null;reason:string;direction:"upload"|"download";key:string}[];online:boolean;uploaded:number;downloaded:number;pending:number;favorites:number;skipped:number;
   conflicts:string[];copies:{id:string;title:string}[];lastSync:number};
 const direct="cg.local.guest";
@@ -63,7 +63,7 @@ export function useAccount(){
   const grantVersion=useRef(0),syncGrant=useRef(0);
   const probe=useRef<AbortController|undefined>(undefined);
   const [checkingOnline,checking]=useState(false);
-  const [reviewUrl,review]=useState("");
+  const [accessChecked,markAccessChecked]=useState(false);
   useEffect(()=>()=>probe.current?.abort(),[]);
   // Poll the loopback process only during this account's personal sync.
   // A new identity, completion or cancellation invalidates pending reads.
@@ -94,7 +94,7 @@ export function useAccount(){
     startRoom(undefined);
     if(value.session)session.token=value.session;
     early.current=false;probe.current?.abort();grantVersion.current++;
-    review("");checking(false);allowWorkspace(false);
+    markAccessChecked(false);checking(false);allowWorkspace(false);
     observe(undefined);refreshLibrary(0);allowOnline(!!value.device?.online);
     setDevice(value.device);
     reconnectQueued.current=false;
@@ -135,6 +135,11 @@ export function useAccount(){
       if(disconnected.current){lost();return false;}
       setOffline(false);
       if(direction!=="library")record(value);
+      if(value.spaceName||value.accountName)setDevice(d=>{
+        if(!d)return d;
+        const name=value.accountName||d.name,spaceName=value.spaceName||d.spaceName;
+        return name===d.name&&spaceName===d.spaceName?d:{...d,name,spaceName};
+      });
       if(syncGrant.current===grantVersion.current)allowOnline(!!value.online);
       if((!initial||early.current)&&(value.downloaded||value.conflicts.length||value.favorites||value.uploaded||value.activityChanged||value.privacyChanged||value.libraryChanged||value.pinChanges||requested)){
         if(value.downloaded||value.conflicts.length)mark(true);
@@ -280,21 +285,21 @@ export function useAccount(){
     if(!device?.personal || !onlineAccess) {allowWorkspace(false);return;}
     if(page!=="work"||offline)return;
     const probeAccess=()=>{if(!document.hidden)void checkOnline();};
-    if(!reviewUrl)probeAccess();
+    if(!accessChecked)probeAccess();
     window.addEventListener("focus",probeAccess);
     return ()=>window.removeEventListener("focus",probeAccess);
-  },[device?.id,device?.personal,onlineAccess,page,offline,reviewUrl,busy]);
-  async function checkOnline(){
-    if(!device||manual.current||disconnected.current||checkingOnline||busy)return;
+  },[device?.id,device?.personal,onlineAccess,page,offline,accessChecked,busy]);
+  async function checkOnline(fresh=false){
+    if(!device||manual.current||disconnected.current||(!fresh&&(checkingOnline||busy)))return;
     probe.current?.abort();
     const controller=new AbortController();
     probe.current=controller;
     checking(true);
     try{
-      const value=await api<{online:boolean;workspace?:boolean;url:string}>("/session/online",{signal:controller.signal});
+      const value=await api<{online:boolean;workspace?:boolean}>("/session/online",{signal:controller.signal});
       if(controller.signal.aborted)return;
       grantVersion.current++;
-      allowOnline(value.online);allowWorkspace(!!value.workspace);review(value.url);setOffline(false);
+      allowOnline(value.online);allowWorkspace(!!value.workspace);markAccessChecked(true);setOffline(false);
       if(offline)tell("");
     }catch(error){
       if(controller.signal.aborted)return;
@@ -337,6 +342,17 @@ export function useAccount(){
       else tell(failure(e));
     }finally{changeMode(false);}
   }
+  async function endSession(){
+    // Password changes and account deletion have already ended the login.
+    // Finish in the same profile even when a background sync was in flight.
+    const previous=session.token;
+    modeRevision.current++;
+    try{
+      const value=await post<Identity>("/session/logout");
+      if(session.token!==previous)return;
+      apply(value);show("welcome");tell(t("账号登录已结束。本机文件仍保留。"));
+    }catch{if(session.token===previous)locked();}
+  }
   async function logout(){
     if(busy||flight.current)return;
     wait(true);
@@ -344,14 +360,15 @@ export function useAccount(){
       const value=await post<Identity>("/session/logout");
       apply(value);
       show("welcome");
-      tell(value.revoked?"已退出。账号数据保留在本机，免登录使用独立的本机库。":"已在本机退出。请在网页端的基础设置里撤销这台设备。");
+      tell(t(value.revoked?"已退出。账号数据保留在本机，免登录使用独立的本机库。":"本机已退出。联网后请在「已授权设备」撤销这台设备。"));
     }finally{wait(false);}
   }
   const manualOffline=!!device?.manualOffline;
   const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":
     syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?describe(report):"");
-  return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,workspaceAccess:onlineAccess&&workspaceAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),localRooms,roomView,
-    guest,login,cancel,logout,manualOffline,changingMode,setManualOffline,
+  const updateName=useCallback((id:string,name:string)=>setDevice(d=>d?.account===id&&name&&name!==d.name?{...d,name}:d),[]);
+  return {page,device,updateName,pair,notice,summary,progress,libraryRevision,onlineAccess,workspaceAccess:onlineAccess&&workspaceAccess,checkingOnline,checkOnline,onlineError,accessChecked,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),localRooms,roomView,
+    guest,login,cancel,logout,endSession,manualOffline,changingMode,setManualOffline,
     sync:(direction:Direction="both")=>refresh(false,true,direction),skip:()=>{early.current=true;show("work");}};
 }
 export type AccountControls=ReturnType<typeof useAccount>;

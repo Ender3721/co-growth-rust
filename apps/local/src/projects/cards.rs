@@ -25,6 +25,7 @@ pub(super) fn catalog(
         category,
         lengths,
         serde_json::to_string(locked)?,
+        Option::<String>::None,
         Option::<String>::None
     ])?;
     let mut cards = vec![];

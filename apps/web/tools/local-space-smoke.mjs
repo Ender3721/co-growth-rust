@@ -323,23 +323,13 @@ async function check(signedIn){
         await page.getByRole("button",{name:label,exact:true}).waitFor();
       }
       for(const label of ["文件逆 RAG","模型评价广场"])assert(await page.getByLabel(label,{exact:true}).count());
-      const universe=page.getByRole("link",{name:"语义宇宙 · 网页版"});
-      const offlineUniverse=page.locator('a[aria-label="语义宇宙 · 离线"][aria-disabled=true]');
+      const universe=page.getByRole("button",{name:"语义宇宙",exact:true});
       const assertUniverse=async online=>{
-        if(online){
-          assert.equal(await universe.getAttribute("href"),"https://co-growth.cn/#information");
-          assert.equal(await universe.getAttribute("rel"),"noopener noreferrer");
-          assert.equal(await universe.getAttribute("target"),"_blank");
-          assert.equal(await offlineUniverse.count(),0);
-        }else{
-          await offlineUniverse.waitFor();
-          assert.equal(await offlineUniverse.getAttribute("href"),null);
-          assert.match(await offlineUniverse.innerText(),/联网后可打开网页版语义宇宙/);
-          assert.equal(await universe.count(),0);
-        }
+        await universe.getByText(online?"登录后可用":"离线",{exact:true}).waitFor();
+        assert(await universe.isDisabled(),"A guest must connect an account first");
+        assert.equal(await page.locator('a[href*="#information"]').count(),0);
       };
-      // Check the host's real starting state, including a fully isolated guest.
-      // Only simulate browser events. Never follow the external link.
+      // Exercise connection state without opening an external browser.
       const connected=await page.evaluate(()=>navigator.onLine);
       await assertUniverse(connected);
       const setNetwork=async value=>{
@@ -355,7 +345,7 @@ async function check(signedIn){
         await setNetwork(true);await shot("tools");
         await setNetwork(false);
       }finally{await setNetwork(null);}
-      console.log("PASS universe link disabled offline, restored online and disabled again, initial online:",connected);
+      console.log("PASS native universe requires login online and distinguishes offline, initial online:",connected);
       await click("客户端皮肤");await click("黑灰");await click("保存皮肤");
       await click("恢复默认外观");await click("保存皮肤");await click("所有功能");
       await click("玩转聊天记录");await page.getByLabel("原文",{exact:true}).fill("小明：发芽了\n小江：是的");
@@ -532,8 +522,11 @@ async function onlineExamples(page,shot){
   await button("立即同步").click();
   await status.filter({hasText:"同步成功"}).waitFor();
   const details=settings.locator(".lc-verification");
-  if(await details.getAttribute("open")===null)await details.locator("summary").click();
-  await settings.getByText(/第一次同步旧置顶时/).waitFor();
+  if(await details.getAttribute("open")===null)await details.getByText("同步详情",{exact:true}).click();
+  const oldPins=details.getByText(/早期版本把置顶保存在浏览器里/);
+  assert(!await oldPins.isVisible());
+  await details.getByText("旧浏览器里的置顶没有同步？",{exact:true}).click();
+  await oldPins.waitFor();
   scenario="success";
   const picture=await page.evaluate(()=>{
     const canvas=document.createElement("canvas");canvas.width=488;canvas.height=180;
@@ -722,6 +715,38 @@ async function onlineExamples(page,shot){
   await shot("qa-advanced");
   await nav("设置");
   await page.getByText("qa@example.invalid").waitFor();
+  // The packaged renderer must stay in this window, including owner confirmation.
+  // Stand in for the native process here. The HTTP tests separately cover its grants.
+  let unlocked=false,ownerName="小林";
+  const tabs=page.context().pages().length;
+  await page.route("**/api/online/owner",route=>{
+    const r=route.request();
+    if(r.method()==="POST")unlocked=r.postDataJSON().password==="temporary-fixture";
+    if(r.method()==="DELETE")unlocked=false;
+    return route.fulfill({json:{seconds:unlocked?1800:0}});
+  });
+  await page.route("**/api/online/manage",route=>{
+    const request=route.request().postDataJSON();
+    if(!unlocked||!["account","rename"].includes(request.action))return route.fulfill({status:403,json:{ok:false}});
+    if(request.action==="rename")ownerName=request.body.display_name;
+    return route.fulfill({json:{ok:true,data:{user:{id:"test",display_name:ownerName,email:"qa@example.invalid",email_verification_enabled:true}}}});
+  });
+  await button("账号信息").click();
+  const manage=page.locator("dialog.mg-dialog");
+  await manage.getByLabel("账号密码",{exact:true}).fill("temporary-fixture");
+  await manage.getByRole("button",{name:"确认并继续"}).click();
+  await manage.getByLabel("昵称",{exact:true}).fill("桌面验证");
+  await manage.getByRole("button",{name:"保存昵称"}).click();
+  await manage.getByText("昵称已保存",{exact:true}).waitFor();
+  assert.equal(ownerName,"桌面验证");
+  assert.equal(await manage.locator("a").count(),0);assert.equal(page.context().pages().length,tabs);
+  await shot("account-native");
+  await manage.getByRole("button",{name:"立即锁定账号管理"}).click();
+  await manage.waitFor({state:"hidden"});
+  await button("账号信息").click();await manage.getByText("确认当前账号",{exact:true}).waitFor();
+  assert.equal(unlocked,false);assert.equal(await manage.getByLabel("昵称",{exact:true}).count(),0);
+  await manage.getByRole("button",{name:"关闭",exact:true}).click();
+  console.log("PASS desktop owner confirmation, nickname save and lock without opening a browser");
   await page.getByRole("tab",{name:"平台信息"}).click();
   await page.getByText("14.3%",{exact:true}).waitFor();
   assert.equal(await page.getByText(/开发者选项|管理者选项/).count(),0);
@@ -730,9 +755,11 @@ async function onlineExamples(page,shot){
   await cardPage.getByRole("combobox",{name:"分类",exact:true}).selectOption("all");
   await cardPage.getByRole("button",{name:"打开卡片 私密笔记"}).click();
   const shortcut=page.locator(".lc-project-share");
-  assert.equal(await shortcut.getByRole("link",{name:"去网页版验证"}).getAttribute("href"),"https://co-growth.cn/#card/"+graphId);
-  assert.equal(await shortcut.getByRole("combobox").count(),0);
-  await shortcut.getByRole("button",{name:"关闭"}).click();
+  const reader=page.locator('dialog.mg-dialog[data-page="read"]');
+  await reader.getByRole("heading",{name:"查看强锁卡片"}).waitFor();
+  assert.equal(await reader.locator("a").count(),0);
+  assert.equal(await shortcut.count(),0);
+  await reader.getByRole("button",{name:"关闭",exact:true}).click();
   await cardPage.getByRole("button",{name:"分享与隐私 花园观察"}).click();
   await shortcut.getByRole("combobox").selectOption(friendId);
   await shortcut.getByRole("button",{name:"发送卡片"}).click();
@@ -763,7 +790,7 @@ async function onlineExamples(page,shot){
   assert.equal(await page.getByRole("log").getByText("分享graph").count(),1);
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("friends");
-  console.log("PASS protected card website, personal quick send with identical retry, accept friend, share graph and refresh");
+  console.log("PASS in-app protected card reader, personal quick send with identical retry, accept friend, share graph and refresh");
 
   console.log("PASS account opt-in, foreground grant refresh, model-specific consent and revocation, one-off references and scoped usage");
   console.log("PASS dated activity, verified sync, manual warnings, locked previews, traces and per-request model consent (fixtures)");

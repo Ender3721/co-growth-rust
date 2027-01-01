@@ -4,6 +4,9 @@ use serde_json::{json, Value};
 impl Store<'_> {
     pub fn history(&self, key: &str, rev: Option<u64>) -> Result<Value> {
         let obj = self.resolve(key)?;
+        if obj.kind == "card" && crate::sync::privacy::view_protected(*self, &obj.id)? {
+            return Err(Error::Rule("请先解除强隐私锁，再查看或恢复历史版本。"));
+        }
         if let Some(rev) = rev {
             let body: String = self.db.query_row(
                 "SELECT snapshot FROM history WHERE space=?1 AND id=?2 AND revision=?3",

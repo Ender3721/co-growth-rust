@@ -1,9 +1,11 @@
+import {ManageButton} from "./manage/controls";
+import {useManager} from "./manage/service";
 import {t} from "../i18n";
 import type {AccountControls} from "./useAccount";
 import {Connection,useRead} from "./online/service";
 import {Status} from "./online/Status";
 import {useState} from "react";
-import {ArrowRight,UsersRound,ExternalLink,Cloud,FolderOpen,HardDrive,Pencil,Plus,UserRound} from "lucide-react";
+import {ArrowRight,UsersRound,Cloud,FolderOpen,HardDrive,Pencil,Plus,UserRound} from "lucide-react";
 import type {Catalog, LocalCommand} from "./repository";
 import {LOCAL_FILES} from "./cgraph/space";
 import "./spaces.css";
@@ -16,11 +18,13 @@ type Props={
 type Team={id:string;name:string;role:"owner"|"admin"|"editor"|"viewer";members:number};
 function TeamList({online}:{online:boolean}){
   const {data,...state}=useRead<{teams:Team[]}>(online?{action:"teams"}:null);
+  const m=useManager();
   const labels={owner:"负责人",admin:"管理员",editor:"编辑",viewer:"只读"};
+  if(!m.account.device)return null;
   return <>
     <div className="lc-space-toolbar">
       <h3>{t("团队空间")}</h3>
-      <a className="lc-text" target="_blank" rel="noopener noreferrer" href="https://co-growth.cn/#team">{t("创建或管理团队")} <ExternalLink size={15}/></a>
+      <ManageButton to="teams" className="lc-text"><Plus size={16}/>{t("创建或管理团队")}</ManageButton>
     </div>
     <Status {...state} data={data}/>
     {data&&!data.teams.length&&<p className="lc-muted">{t("暂未加入团队")}</p>}
@@ -28,14 +32,15 @@ function TeamList({online}:{online:boolean}){
       <div className="lc-space-info">
         <span className="lc-space-avatar"><UsersRound size={21}/></span>
         <div><h3>{team.name}</h3><p>{t(labels[team.role])} · {t("{0} 位成员",team.members)}</p></div>
-        <a className="lc-text" href={"https://co-growth.cn/#team/"+team.id} target="_blank" rel="noopener noreferrer">
-          {t(team.role==="owner"||team.role==="admin"?"管理团队":"查看团队")} <ExternalLink size={15}/>
-        </a>
+        <ManageButton to={{page:"team",id:team.id}} className="lc-text">
+          {t(team.role==="owner"||team.role==="admin"?"管理团队":"查看团队")} <ArrowRight size={15}/>
+        </ManageButton>
       </div>
     </article>)}</div>
   </>;
 }
 export function SpaceManager({account,counts,spaces,current,owner,canCreate,files,busy,sync,offline,enter,run}:Props){
+  const {revision}=useManager();
   const [editing,edit]=useState<string>();
   const [name,type]=useState("");
   const selected=spaces.find(s=>s.id===editing);
@@ -65,7 +70,7 @@ export function SpaceManager({account,counts,spaces,current,owner,canCreate,file
       {rows.map(row=>{
         const personal=row.id==="personal",local=row.id===LOCAL_FILES;
         const Icon=local?FolderOpen:personal?UserRound:HardDrive;
-        const label=personal?(owner?t("{0}的个人空间",owner):t("个人空间")):local?t("本地空间"):row.title;
+        const label=personal?account.device?.spaceName||(owner?t("{0}的个人空间",owner):t("个人空间")):local?t("本地空间"):row.title;
         return <article key={row.id} aria-label={label} data-current={row.id===current}>
           <div className="lc-space-info">
             <span className="lc-space-avatar"><Icon size={21}/></span>
@@ -78,6 +83,7 @@ export function SpaceManager({account,counts,spaces,current,owner,canCreate,file
               </>}</p>
             </div>
             <div className="lc-space-actions">
+              {personal&&account.workspaceAccess&&<ManageButton to="personal" className="lc-text">{t("预览")}</ManageButton>}
               {!personal&&!local&&canCreate&&<button className="lc-icon" aria-label={"重命名 "+label} title={t("重命名")} disabled={busy}
                 onClick={()=>{type(row.title);edit(row.id);}}><Pencil size={16}/></button>}
               <button className="lc-text" aria-label={"进入 "+label} disabled={busy} onClick={()=>enter(row.id)}>{t("进入")}<ArrowRight size={15}/></button>
@@ -88,9 +94,8 @@ export function SpaceManager({account,counts,spaces,current,owner,canCreate,file
       })}
     </div>
     <Connection.Provider value={account}>
-      <TeamList key={account.device?.id||"guest"} online={account.workspaceAccess&&!offline}/>
+      <TeamList key={(account.device?.id||"guest")+revision} online={account.workspaceAccess&&!offline}/>
     </Connection.Provider>
-    {!account.workspaceAccess&&account.device?.personal&&account.reviewUrl&&<a className="lc-text" href={account.reviewUrl}
-      target="_blank" rel="noreferrer noopener">{t("授权后在本机查看团队列表")}</a>}
+    {!account.workspaceAccess&&account.device?.personal&&<ManageButton to="access" className="lc-text">{t("授权后在本机查看团队列表")}</ManageButton>}
   </>;
 }

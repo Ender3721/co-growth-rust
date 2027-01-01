@@ -11,6 +11,7 @@ import {Brand} from "./Brand";
 import {NetworkMode} from "./NetworkMode";
 import type {AccountControls} from "./useAccount";
 import {PersonalActivityHeatmap} from "../PersonalActivityHeatmap";
+import {useManager} from "./manage/service";
 import {PersonalPlans} from "../PersonalPlans";
 import {QuickStart} from "./QuickStart";
 import type {CanvasDetail} from "../types";
@@ -38,6 +39,7 @@ type Props={
 };
 
 function Overview({connection,catalog,createCanvas,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
+  const manager=useManager();
   const counts=catalog.counts;
   const read=enabled("object.operations");
   const go=(kind:ObjectKind)=>page("library",kind);
@@ -51,7 +53,9 @@ function Overview({connection,catalog,createCanvas,page,selectView,enabled,build
       connected={connected} enabled={enabled} page={page} createCanvas={createCanvas} open={selectView} build={build} busy={busy}/>}
     <div className="workbench-overview">
       {enabled("home.activity")?<PersonalActivityHeatmap key={space} activity={catalog.activity} accountActivity={catalog.accountActivity}>{metrics}</PersonalActivityHeatmap>:metrics}
-      {enabled("plans.ui")&&<PersonalPlans key={space} space={space} offline={connection.offline} cloud={space==="personal"&&connection.workspaceAccess}/>}
+      {enabled("plans.ui")&&<PersonalPlans key={space} space={space} offline={connection.offline} cloud={space==="personal"&&connection.workspaceAccess}
+        requestAccess={space==="personal"&&connection.device?.personal&&!connection.workspaceAccess&&!connection.offline&&enabled("online.gateway")
+          ? ()=>manager.open("access"):undefined}/>}
       <section className="dashboard-main dashboard-summaries">
         <a className="product-intro" href="https://co-growth.cn/#vision" target="_blank" rel="noreferrer noopener">
           <span><strong>{t("探索 Co-Growth")}</strong><small>{t("了解卡片、联图和画布怎样一起使用")}</small></span>
@@ -136,7 +140,7 @@ export function WorkHome(props:Props){
         {!onlinePanel(panel)&&panel!=="spaces"&&(panel||space!=="personal")&&<section className="workspace-switch-row" aria-label={t("当前内容空间")}>
           <UsersRound size={18}/><select data-personal={space==="personal"} aria-label={t("切换工作空间")} value={props.localPage?LOCAL_FILES:space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
-            {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?(account?t("{0}的个人空间",account):t("个人空间 · 本机")):s.title+" · "+t("本机")}</option>)}
+            {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?connection.device?.spaceName||(account?t("{0}的个人空间",account):t("个人空间 · 本机")):s.title+" · "+t("本机")}</option>)}
             {enabled("file.cgraph")&&<option value={LOCAL_FILES}>{t("本地空间 · 本地")}</option>}
           </select>
         </section>}

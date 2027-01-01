@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {ArrowLeft,Blocks,BriefcaseBusiness,ExternalLink,FileSearch,FileText,HardDrive,ListOrdered,MessageSquareText,Palette,Pencil,Radar} from "lucide-react";
-import {UniverseLink} from "./UniverseLink";
-import {documentText} from "./documentText";
+import {ArrowLeft,Blocks,BriefcaseBusiness,FileSearch,FileText,HardDrive,ListOrdered,MessageSquareText,Palette,Pencil,Radar} from "lucide-react";
+import {OnlineTool,UniverseLink} from "./UniverseLink";
+import {readMaterial} from "./readMaterial";
 import {SkinView} from "../SkinView";
 import {saveDeviceSkin} from "./deviceSkin";
 import {intlLocale,t,useUiLanguage} from "../i18n";
@@ -15,13 +15,6 @@ const names={points:"文本分点",chats:"玩转聊天记录",documents:"文档�
 type Tool=keyof typeof names;
 type Props={enabled:(id:string)=>boolean;offline:boolean;hideOffline:boolean;busy:boolean;space:string;
   build:()=>void;openFiles:()=>void;create:(draft:CanvasDraft)=>void;note:(title:string,content:string)=>void;children:ReactNode};
-
-async function readMaterial(file:File,signal:AbortSignal){
-  if(!file.size||file.size>20*1024*1024)throw Error("请选择 20 MB 以内、含有文字的文件。");
-  if(/\.(pdf|docx)$/i.test(file.name))return documentText(file,signal);
-  if(!/\.(txt|md|markdown|json)$/i.test(file.name))throw Error("请选择 PDF、DOCX、TXT、Markdown 或 JSON 文件。");
-  return new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
-}
 
 export function MoreTools(props:Props){
   useUiLanguage();
@@ -42,10 +35,9 @@ export function MoreTools(props:Props){
     const name=t(names[id]);
     return <button aria-label={name} onClick={()=>select(id)}>{icon}{name}<small>{t(detail)}</small></button>;
   }
-  function online(path:string,icon:ReactNode,label:string,detail:string){
+  function online(page:"reviews"|"reverse",icon:ReactNode,label:string,detail:string){
     if(offline&&props.hideOffline)return null;
-    return <a href={offline?undefined:"https://co-growth.cn/#"+path} aria-label={t(label)} aria-disabled={offline}
-      rel="noreferrer noopener" target="_blank">{icon}<span>{t(label)} <em>{offline?t("离线"):t("在云端空间打开")} <ExternalLink size={12}/></em></span><small>{t(detail)}</small></a>;
+    return <OnlineTool page={page} icon={icon} label={label} detail={detail} offline={offline}/>;
   }
   async function load(file:File){
     const abort=new AbortController();
@@ -70,9 +62,9 @@ export function MoreTools(props:Props){
       {option("diary",<Pencil/>,"将今天的记录保存为一张卡片")}
       {option("experience",<BriefcaseBusiness/>,"记录做法、结果和下次要改进的事")}
     </>}
-    {online("file-reverse-rag",<FileSearch/>,"文件逆 RAG","按内容分类并提交到卡片库")}
+    {online("reverse",<FileSearch/>,"文件逆 RAG","按内容分类并提交到卡片库")}
     <UniverseLink offline={offline} hideOffline={props.hideOffline}/>
-    {online("model-reviews",<Radar/>,"模型评价广场","查看公开评分，评价用过的模型")}
+    {online("reviews",<Radar/>,"模型评价广场","查看公开评分，评价用过的模型")}
     <button aria-label={t("自定义模块")} onClick={props.build}><Blocks/>{t("自定义模块")}<small>{t("进入构建空间，调整功能和接线")}</small></button>
     {enabled("ui.custom")&&option("skin",<Palette/>,"预览并保存配色、字体和圆角")}
     {enabled("file.cgraph")&&<button aria-label={t("打开图文档")} onClick={props.openFiles}><HardDrive/>{t("打开图文档")}<small>{t("在本地空间打开 .cgraph 或 .cgraphx 文件")}</small></button>}

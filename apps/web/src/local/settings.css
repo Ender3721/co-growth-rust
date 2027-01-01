@@ -47,6 +47,8 @@
 .lc-delete-account{color:var(--danger,#bc4743);font-weight:600}
 .lc-profile-info,.lc-profile-gem{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .lc-profile-info>span{overflow-wrap:anywhere}
+.lc-profile-gem .lc-anonymous{display:flex;align-items:center;gap:8px;margin-block:10px 4px;cursor:pointer}
+.lc-profile-gem .lc-anonymous input{width:17px;height:17px;accent-color:var(--teal);margin:0}
 .lc-profile-gem>div{min-width:min(100%,240px);flex:1;line-height:1.6}
 .lc-settings .lc-preference{flex-wrap:wrap}
 .lc-guide-steps{padding-inline-start:22px;line-height:1.8}

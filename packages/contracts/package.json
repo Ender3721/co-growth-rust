@@ -48,12 +48,36 @@
       "types": "./dist/share-import/index.d.ts",
       "import": "./dist/share-import/index.js",
       "default": "./dist/share-import/index.js"
+    },
+    "./settings": {
+      "types": "./dist/settings/index.d.ts",
+      "import": "./dist/settings/index.js",
+      "default": "./dist/settings/index.js"
+    },
+    "./product-feedback": {
+      "types": "./dist/product-feedback/index.d.ts",
+      "import": "./dist/product-feedback/index.js",
+      "default": "./dist/product-feedback/index.js"
+    },
+    "./model-review": {
+      "types": "./dist/model-review/index.d.ts",
+      "import": "./dist/model-review/index.js",
+      "default": "./dist/model-review/index.js"
+    },
+    "./trace-review": {
+      "types": "./dist/trace-review/index.d.ts",
+      "import": "./dist/trace-review/index.js",
+      "default": "./dist/trace-review/index.js"
     }
   },
   "typesVersions": {
     "*": {
-      "space-features": ["dist/space-features/index.d.ts"],
-      "explain": ["dist/explain/index.d.ts"],
+      "space-features": [
+        "dist/space-features/index.d.ts"
+      ],
+      "explain": [
+        "dist/explain/index.d.ts"
+      ],
       "company": [
         "dist/company/index.d.ts"
       ],

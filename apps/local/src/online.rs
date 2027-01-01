@@ -1,6 +1,7 @@
 //! Cloud operations are authorized twice. The local graph must have a live
 //! path to the account, then the service checks the owner grant on each call.
 mod command;
+mod manage;
 use crate::account::{cloud, Active, Device};
 use crate::db::Store;
 use crate::http::App;
@@ -11,6 +12,7 @@ use axum::{
     Extension, Json, Router,
 };
 use command::{Call, Command};
+pub(crate) use manage::Owner;
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -39,9 +41,7 @@ async fn access(State(app): State<App>, Extension(a): Extension<Active>) -> Repl
     let result = a.connected(cloud::permissions(&cloud::client()?, d)).await;
     app.accounts.unchanged(&a)?;
     let (online, workspace) = result?;
-    Ok(Json(
-        json!({"online":online,"workspace":workspace,"url":format!("{}/#connect-device/{}/online",cloud::site(),d.id)}),
-    ))
+    Ok(Json(json!({"online":online,"workspace":workspace})))
 }
 
 // Store one revocable choice per pairing. It never contains questions, pictures or credentials.
@@ -120,14 +120,14 @@ async fn send(d: &Device, call: Call) -> Result<Value> {
     Err(match body["error"].as_str().unwrap_or("") {
         "chat_image_model_unsupported" => Error::Rule("当前模型不支持图片，请更换模型或移除图片。"),
         "chat_image_ai_unavailable" => Error::Rule("当前图片模型不可用，已保留附件。"),
-        "device_workspace_required" => Error::Rule("请先在官网允许这台设备操作个人空间。"),
+        "device_workspace_required" => Error::Rule("请在本机联网权限中允许操作个人空间。"),
         "plan_version_conflict" | "plan_not_found" => Error::Conflict,
         "device_online_required" => Error::OnlineConsent,
         "friend_code_not_found" => Error::Rule("没有找到这个好友码，请检查后重试。"),
         "friend_self" => Error::Rule("不能添加自己为好友。"),
         "friend_request_cooldown" => Error::Rule("最近已发送过申请，请稍后再试。"),
         "friend_incoming_request" => Error::Rule("对方已发来好友申请，请刷新后查看。"),
-        "recycle_restore_conflict" => Error::Rule("同名记录已存在，请在网页端检查。"),
+        "recycle_restore_conflict" => Error::Rule("同名记录已存在，请核对当前空间的内容。"),
         "storage_quota_exceeded" => Error::Rule("云端剩余空间不足。"),
         "trace_import_changed" => Error::Rule("分享已更新，请刷新广场后重新保存。"),
         "trace_import_deleted" => Error::Rule("副本已删除，请到个人空间的回收空间查看。"),
@@ -183,6 +183,7 @@ async fn release(Extension(a): Extension<Active>) -> Reply {
 
 pub fn routes() -> Router<App> {
     Router::new()
+        .merge(manage::routes())
         .route("/api/runtime/windows-release", get(release))
         .route("/api/session/online", get(access))
         .route("/api/runtime/qa-consent", get(consent).post(change_consent))

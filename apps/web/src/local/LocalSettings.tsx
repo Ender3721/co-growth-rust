@@ -1,12 +1,15 @@
+import {ManageButton} from "./manage/controls";
+import {useManager} from "./manage/service";
+import {useEffect} from "react";
 import {t} from "../i18n";
 import {useState,type ReactNode} from "react";
-import {ArrowRight,Blocks,BookOpen,Database,Network,Palette,Sparkles} from "lucide-react";
+import {Blocks,BookOpen,Database,Network,Palette,Sparkles} from "lucide-react";
 import {setChildToParentArrows,useChildToParentArrows} from "../graphArrowPreference";
 import {SkinView} from "../SkinView";
 import {saveDeviceSkin} from "./deviceSkin";
 import {LanguageChoice} from "./LanguageChoice";
 import {TextSizeSetting} from "../workbench-ui";
-import {Personalization,PlatformUsage,SiteAction,Version,type Profile} from "./SettingsOnline";
+import {Personalization,PlatformUsage,Version,type Profile} from "./SettingsOnline";
 import type {AccountControls} from "./useAccount";
 import {useRead} from "./online/service";
 import {Status} from "./online/Status";
@@ -26,6 +29,11 @@ type Props={
 export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,account,open,children}:Props){
   const [category,select]=useState(0);
   const profile=useRead<Profile>(account.workspaceAccess&&!account.offline&&r.enabled.includes("online.gateway")?{action:"profile"}:null);
+  const management=useManager();
+  useEffect(()=>{
+    if(profile.data?.name&&account.device?.account)account.updateName(account.device.account,profile.data.name);
+  },[profile.data?.name,account.device?.account,account.updateName]);
+  useEffect(()=>{if(management.revision)profile.reload();},[management.revision,profile.reload]);
   const offline=account.offline;
   const reverse=useChildToParentArrows();
   const change=useModuleChanges(r,apply);
@@ -48,7 +56,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
         {available.map(id=><button key={id} aria-pressed={current===id}
           disabled={disabled||current!==id&&(!port.connectable.includes(id)||r.offline&&r.network.includes(id))}
           onClick={()=>{if(current!==id)change.edit({op:"connect",slot,id});}}>{t(modules[id].name)}</button>)}
-        {!current&&<button onClick={()=>configure(port.consumer)}>{t("查看接线")}</button>}
+        {!current&&slot==="baseUI"&&<button onClick={()=>configure(port.consumer)}>{t("在构建空间恢复")}</button>}
       </div>}
     </div>;
   }
@@ -66,7 +74,9 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
     {panel(0,<>
       {children(profile.data)}
       {account.workspaceAccess&&<Status {...profile}/>}
-      {profile.data&&<Personalization profile={profile.data} offline={offline}/>}
+      {profile.data?<Personalization profile={profile.data} offline={offline}/>:account.device&&<section className="settings-section">
+        <h3>{t("个性化")}</h3><ManageButton to="gem">{t("个性宝石")}</ManageButton><ManageButton to="background">{t("个人背景卡")}</ManageButton>
+      </section>}
       <section className="settings-section">
         <h3><Palette size={18}/>{t("外观与显示")}</h3>
         <div className="lc-preference"><strong>{t("界面语言")}</strong><LanguageChoice/></div>
@@ -93,8 +103,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
           </div>
         </details>
         <div className="lc-buttons">
-          <SiteAction section="settings/guide" offline={offline}>{t("网页版指引")}</SiteAction>
-          <SiteAction section="settings/feedback" offline={offline}>{t("反馈")}</SiteAction>
+          <ManageButton to="feedback">{t("反馈")}</ManageButton>
         </div>
       </section>
       <section className="settings-section">
@@ -112,24 +121,28 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
       </section>
       <section id="lc-model-settings" className="settings-section">
         <h3><Sparkles size={18}/>{t("模型与 API")}</h3>
+        <div className="lc-buttons">
+          <ManageButton to="providers">{t("账号模型连接")}</ManageButton>
+          <ManageButton to="keys">{t("平台 API 密钥")}</ManageButton>
+          <ManageButton to="agents">{t("智能体协作")}</ManageButton>
+        </div>
         {provider("model",t("解词模型"))}
         <p>{!r.enabled.includes("ai.explain")?t("解词已暂停，可在构建空间恢复。"):
           r.report.bound.model?.[0]==="ai.personal"?t("发送前会显示服务地址和你勾选的内容。"):
           r.report.bound.model?.[0]==="ai.hosted"?t("每次生成前需确认发送的词句和上下文。"):
           mobileModel(r.report.bound.model?.[0]??"")?t("本机模型需要另行安装。手机本地版未附带模型，文字和画布编辑不受影响。"):t("使用本机模型时，词句和上下文留在这台设备上。")}</p>
         {category===1&&<ModelAccess state={personal} disabled={disabled} selected={r.report.bound.model?.[0]==="ai.personal"}/>}
-        <button className="lc-configure" disabled={disabled} onClick={()=>configure("ai.explain")}>{t("配置解词模块")} <ArrowRight size={15}/></button>
-        <SiteAction section="settings/api" offline={offline}>{t("平台密钥与智能体协作")}</SiteAction>
       </section>
       <section className="settings-section">
         <h3>{t("提问入口")}</h3>
         <div className="lc-buttons">
-          <SiteAction section="settings/sources" offline={offline}>{t("提示词与参考资料")}</SiteAction>
-          <SiteAction section="settings/collaboration" offline={offline}>{t("协作记录")}</SiteAction>
+          <ManageButton to="preferences">{t("提问偏好与提示词")}</ManageButton>
+          <ManageButton to="sources">{t("按提问入口配置资料")}</ManageButton>
         </div>
       </section>
       <section className="settings-section">
-        <h3><Network size={18}/>{t("画布与联图")}</h3>
+        <h3><Network size={18}/>{t("高级选项")}</h3>
+        <ManageButton to="schedule">{t("协作记录")}</ManageButton>
         <label className="lc-choice"><input type="checkbox" checked={reverse}
           onChange={e=>setChildToParentArrows(e.currentTarget.checked)}/>{t("关系箭头由子指向父")}</label>
         <p>{t("只改变箭头的显示方向，文件中的关系保持不变。")}</p>
@@ -137,7 +150,7 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
     </>)}
     {panel(2,<>
       <Version version={r.appVersion} count={r.enabled.length} offline={offline}/>
-      <PlatformUsage profile={profile.data} active={category===2} offline={offline}/>
+      <PlatformUsage profile={profile.error?undefined:profile.data} active={category===2} offline={offline}/>
       <section className="settings-section">
         <h3><Database size={18}/>{t("本机存储")}</h3>
         <p>{t("当前空间为「{0}」。卡片、联图和画布保存在本机资料库。",spaceName)}</p>

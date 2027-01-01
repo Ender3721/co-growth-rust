@@ -25,14 +25,14 @@ export const projectSearchSchema=spaceObjectListSchema.extend({
 });
 export type SearchTarget=z.infer<typeof searchTargetSchema>;
 export type SearchHit=z.infer<typeof projectSearchSchema>["items"][number];
-export const projectCategorySchema=z.enum(["all","pinned","starred","placed","unplaced","removed"]);
+export const projectCategorySchema=z.enum(["general","summary","build","conversation","document","local","all","pinned","starred","placed","unplaced","removed"]);
 const previewNode=z.object({
   id,title:z.string(),x:z.number().finite(),y:z.number().finite(),width:z.number().positive(),height:z.number().positive(),
   drawing:z.unknown().optional()
 });
 export const projectSummarySchema=objectVersionSchema.extend({
   title:z.string(),pinned:z.boolean(),favorite:z.boolean(),locations:revision,view:id.nullable(),updated:revision,
-  accountCard:z.string().uuid().optional(),viewProtected:z.boolean().optional(),
+  accountCard:z.string().uuid().optional(),accountVersion:revision.optional(),viewProtected:z.boolean().optional(),
   excerpt:z.string().optional(),privacyLocked:z.boolean().optional(),count:revision.optional(),lines:revision.optional(),
   image:z.object({name:z.string(),embedded:z.boolean()}).optional(),
   preview_nodes:z.array(previewNode).max(200).optional(),

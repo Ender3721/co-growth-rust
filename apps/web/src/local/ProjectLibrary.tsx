@@ -1,4 +1,6 @@
 import {LinkedGraphPreview} from "./LinkedGraphPreview";
+import {useManager} from "./manage/service";
+import {CardLock} from "./manage/CardLock";
 import {ProjectShare} from "./online/ProjectShare";
 import {Connection} from "./online/service";
 import type {AccountControls} from "./useAccount";
@@ -26,10 +28,11 @@ const descriptions={
   graph:"点击项目打开全屏联图。可以缩放、移动视野、展开节点查看正文。",
   card:"点击项目阅读全文。在卡片详情中查看使用位置、联动和版本记录。"
 };
-const options:Record<ProjectCategory,string>={all:"综合",pinned:"已置顶",starred:"已收藏",placed:"已放置",unplaced:"未放置",removed:"已移出"};
+const sections={canvas:{general:"综合",summary:"摘要"},graph:{build:"搭建",conversation:"对话",document:"文档"},card:{}};
+const options:Partial<Record<ProjectCategory,string>>={pinned:"已置顶",starred:"已收藏",placed:"已放置",unplaced:"未放置",removed:"已移出"};
 
-export type ProjectPosition={category:ProjectCategory;offset:number;scroll?:number;cards?:CardFilters};
-export const firstPage:ProjectPosition={category:"all",offset:0};
+export type ProjectPosition={initial?:boolean;category:ProjectCategory;offset:number;scroll?:number;cards?:CardFilters};
+export const firstPage:ProjectPosition={category:"all",offset:0,initial:true};
 type Props={
   account:AccountControls; friends:boolean;
   study:boolean;cloudStudy:boolean;kind:ObjectKind; space:string; repo:Repository; stars:boolean; canEdit:boolean; canCreate:boolean;
@@ -58,7 +61,8 @@ function summary(item:ProjectSummary,kind:ObjectKind){
 
 export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable,offline,hideOffline,refreshLibrary,refreshing,recycle}:Props){
   const label=projectNames[kind];
-  const category=!stars&&position.category==="starred"?"all":position.category;
+  const category=position.initial&&personal&&kind!=="card"?(kind==="canvas"?"general":"build"):
+    !stars&&position.category==="starred"?"all":position.category;
   const {offset}=position;
   const removed=category==="removed";
   const cards=kind==="card";
@@ -68,6 +72,7 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
   const [data,show]=useState<LibraryPage>();
   const [loading,wait]=useState(true);
   const [error,report]=useState("");
+  const manager=useManager();
   const [sharing,choose]=useState("");
   const sharingCard=data?.items.find(item=>item.id===sharing&&item.accountCard);
   const [working,lock]=useState(false);
@@ -124,7 +129,7 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
     const linked=Boolean(cards&&personal&&syncAvailable&&item.accountCard&&!removed);
     const shareLabel=t(item.privacyLocked?"管理隐私锁":"分享与隐私");
     function openProject(){
-      if(linked&&item.viewProtected&&!offline){choose(item.id);return;}
+      if(linked&&item.viewProtected){if(offline)report(t("联网验证查看密钥后可阅读。"));else manager.open({page:"read",item});return;}
       if(view)open(view);
       else if(kind==="canvas")inspect(item.id);
       else read(item.id);
@@ -145,7 +150,8 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
         </>}
         {kind!=="card"&&<span className="canvas-open-hint">{view?<><Maximize2 size={15}/>{t("打开全屏画布")}</>:<><ArrowUpRight size={15}/>{t("查看"+label)}</>}</span>}
       </button>
-      {linked&&!offline&&<button className="canvas-project-action lc-project-send" type="button" disabled={blocked}
+      {linked&&!offline&&<CardLock key={item.id} item={item} disabled={blocked} report={report}/>}
+      {linked&&!offline&&!item.privacyLocked&&<button className="canvas-project-action lc-project-send" type="button" disabled={blocked}
         aria-label={shareLabel+" "+item.title} title={shareLabel} onClick={()=>choose(item.id)}>
         {item.privacyLocked?<LockKeyhole size={16}/>:<Send size={16}/>}
       </button>}
@@ -180,10 +186,12 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
       <div className="library-header-controls">
         <label className="card-view-selector"><span>{t("分类")}</span>
           <select aria-label={t("分类")} value={family??category} disabled={blocked} onChange={e=>classify(e.target.value)}>
-            <option value="all">{t(cards?"全部":"综合")}</option>
+            {personal&&Object.entries(sections[kind]).map(([key,text])=><option value={key} key={key}>{t(text)}</option>)}
+            <option value="all">{t("全部")}</option>
+            {!cards&&personal&&<option value="local">{t("未同步到账号")}</option>}
             {cards&&<option value="content">{t("内容")}</option>}
             {cards&&personal&&<option value="personal">{t("个人")}</option>}
-            {(Object.keys(options) as ProjectCategory[]).filter(k=>k!=="all"&&(k!=="starred"||stars)).map(k=><option value={k} key={k}>{t(options[k])}</option>)}
+            {(Object.keys(options) as ProjectCategory[]).filter(k=>k!=="all"&&(k!=="starred"||stars)).map(k=><option value={k} key={k}>{t(options[k]!)}</option>)}
           </select>
         </label>
         {cards&&<CardControls filters={filters??{}} update={update} blocked={blocked} display={display} empty={!data?.items.length}

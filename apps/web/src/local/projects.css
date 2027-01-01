@@ -167,7 +167,7 @@ dialog.lc-panel.lc-compose {
   .lc-projects .library-header-controls { justify-content: flex-start; }
   .lc-projects .canvas-project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@container projects (max-width: 490px) {
+@container projects (max-width: 510px) {
   .lc-projects .canvas-project-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
@@ -277,3 +277,14 @@ dialog.lc-panel.lc-compose {
 .lc-project-share form { margin:16px 0; }
 .lc-project-share select { max-width:60%; min-width:0; }
 .lc-project-share .lc-text { display:inline-flex; align-items:center; gap:6px; margin-top:14px; }
+
+.lc-projects .lc-project-lock { top:9px; right:51px; bottom:auto; user-select:none; touch-action:manipulation; }
+.lc-projects .lc-project-lock[aria-pressed=true] { color:var(--teal); background:var(--teal-soft); }
+.lc-projects .lc-project-lock ~ .lc-project-send { right:92px; }
+.lc-projects .canvas-project-card:has(.lc-project-lock) .lc-card-meta {margin-right:76px;flex-wrap:wrap}
+.lc-projects .canvas-project-card:has(.lc-project-send) .lc-card-meta {margin-right:116px}
+.lc-project-targets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.lc-project-targets button {background:var(--paper,#fff);border:1px solid var(--line);border-radius:6px;color:var(--ink);display:flex;align-items:center;gap:7px;justify-content:center;min-height:38px;padding:8px;font:inherit;cursor:pointer}
+.lc-project-targets button:hover {color:var(--teal);background:var(--teal-soft)}
+.lc-project-targets button svg {flex-shrink:0}
+@container card-preview (max-width:265px){.lc-projects .canvas-project-card:has(.lc-project-lock) .lc-card-meta time{display:none}}

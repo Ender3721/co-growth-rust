@@ -7,7 +7,7 @@ use axum::{
 };
 use reqwest::Method;
 type Reply = Result<Json<Value>>;
-async fn allow_login(a: &Active) -> Result<()> {
+pub(super) async fn allow_login(a: &Active) -> Result<()> {
     let _ = a
         .run(|db| {
             db::Store::authorized(db, "personal")?.require("device.login")?;
@@ -69,6 +69,9 @@ async fn start(State(app): State<App>, Extension(a): Extension<Active>) -> Reply
     let url = format!("{}/#connect-device/{id}", cloud::site());
     *pending = Some(Pending {
         id,
+        code: code.clone(),
+        expected: None,
+        owner: None,
         proof,
         expires,
         next: now() + interval * 1000,
@@ -122,9 +125,16 @@ async fn poll(State(app): State<App>, Extension(a): Extension<Active>) -> Reply 
     if device.id != p.id || !device.valid() {
         return Err(Error::Invalid);
     }
+    if p.expected.as_ref().is_some_and(|id| id != &device.account) {
+        *slot = None;
+        return Err(Error::Forbidden);
+    }
+    let owner = p.owner.take();
     *slot = None;
     let _transfer = app.accounts.transfers.lock().await;
-    app.accounts.switch(&a, Some(device)).map(Json)
+    app.accounts
+        .switch_with_owner(&a, Some(device), owner)
+        .map(Json)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -164,6 +174,10 @@ pub fn routes() -> Router<App> {
     Router::new()
         .route("/api/session", get(status))
         .route("/api/session/login", post(start))
+        .route(
+            "/api/session/confirm",
+            post(sign_in::confirm).layer(axum::extract::DefaultBodyLimit::max(8192)),
+        )
         .route("/api/session/cancel", post(cancel))
         .route("/api/session/poll", post(poll))
         .route("/api/session/network", post(network))

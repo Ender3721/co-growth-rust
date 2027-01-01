@@ -1,4 +1,4 @@
-//! Display metadata for the personal card library. Never part of an object
+//! Display metadata for the personal library. Never part of an object
 //! snapshot, an upload, a conflict copy or a guest workspace.
 use crate::{db::Store, model::Result, runtime::Audience};
 use rusqlite::{Connection, OptionalExtension};
@@ -42,7 +42,25 @@ pub(crate) struct Gem {
 }
 
 #[derive(Deserialize, Serialize)]
+struct Section {
+    id: String,
+    category: String,
+    #[serde(rename = "updatedAt", default, skip_serializing_if = "Option::is_none")]
+    updated_at: Option<u64>,
+}
+
+#[derive(Deserialize, Serialize)]
 pub(super) struct Library {
+    #[serde(rename = "spaceName", default, skip_serializing_if = "Option::is_none")]
+    pub(super) space_name: Option<String>,
+    #[serde(
+        rename = "accountName",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) account_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sections: Vec<Section>,
     types: Vec<CardType>,
     packs: Vec<Pack>,
     gem: Option<Gem>,
@@ -66,6 +84,32 @@ pub(crate) struct LocalLibrary {
     pub packs: Vec<Pack>,
     pub gem: Option<Gem>,
     pub available: bool,
+}
+
+// Join by the signed-in owner's replicated object/view, never title. Keep
+// category through edits, but only reuse the online timestamp for a clean
+// revision. An old server may omit sections. Local objects still stay usable.
+pub(crate) fn project_index(s: Store<'_>, kind: &str) -> Result<Option<String>> {
+    if kind=="card" || s.space!="personal" || s.audience!=Audience::Personal || !s.db.query_row(
+        "SELECT count(*)=2 FROM sqlite_schema WHERE type='table' AND name IN ('sync_card_library','sync_items')",
+        [],|r|r.get::<_,bool>(0))? {
+        return Ok(None);
+    }
+    Ok(Some(s.db.query_row(
+        "WITH catalog AS MATERIALIZED (
+           SELECT json_extract(j.value,'$.id') AS remote,
+             json_extract(j.value,'$.category') AS section,json_extract(j.value,'$.updatedAt') AS saved
+           FROM sync_card_library lib,json_each(lib.data,'$.sections') j
+           WHERE lib.singleton=1 AND
+             ((?1='canvas' AND json_extract(j.value,'$.category') IN ('general','summary')) OR
+              (?1='graph' AND json_extract(j.value,'$.category') IN ('build','conversation','document')))
+         )
+         SELECT json_group_array(json_array(COALESCE(v.object,i.local),c.section,
+           CASE WHEN i.refresh=0 AND i.clean=COALESCE(v.revision,o.revision) THEN c.saved END,i.remote))
+         FROM sync_items i LEFT JOIN views v ON v.space='personal' AND v.id=i.local
+           LEFT JOIN objects o ON o.space='personal' AND o.id=i.local AND o.kind=i.kind
+           LEFT JOIN catalog c ON c.remote=i.remote
+         WHERE i.kind=?1", [kind], |row|row.get(0))?))
 }
 
 pub(crate) fn read(s: Store<'_>, visible: &BTreeSet<String>) -> Result<LocalLibrary> {
@@ -116,6 +160,66 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn owner_categories_precede_pagination_and_do_not_overwrite_local_edits() {
+        let db = crate::db::open(":memory:".as_ref()).unwrap();
+        initialize(&db).unwrap();
+        let guest = Store::authorized(&db, "personal").unwrap();
+        let owner = guest.for_session(Audience::Personal);
+        let mut sections = vec![];
+        for n in 0..30 {
+            let view = owner.new_canvas("Duplicate name").unwrap();
+            let section = if n % 2 == 0 { "general" } else { "summary" };
+            let remote = format!("canvas-{n:02}");
+            db.execute(
+                "INSERT INTO sync_items(kind,remote,local,stamp,version,clean)
+                VALUES('canvas',?,?,'1',1,?)",
+                rusqlite::params![remote, view.id, view.version],
+            )
+            .unwrap();
+            sections.push(json!({"id":remote,"category":section,"updatedAt":10000+n}));
+        }
+        let metadata = json!({"sections":sections,"types":[],"packs":[]});
+        assert!(remember(&db, Some(serde_json::from_value(metadata.clone()).unwrap())).unwrap());
+        assert!(!remember(&db, Some(serde_json::from_value(metadata).unwrap())).unwrap());
+        let page = |store: Store<'_>, category: &str| {
+            store
+                .projects(ProjectQuery {
+                    kind: "canvas".into(),
+                    category: category.into(),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+        assert_eq!(page(owner, "general")["total"], 15);
+        let summaries = page(owner, "summary");
+        assert_eq!(summaries["total"], 15);
+        assert_eq!(summaries["items"][0]["updated"], 10029);
+        assert_eq!(page(owner, "all")["total"], 30);
+        assert_eq!(page(owner, "local")["total"], 0);
+        assert_eq!(page(guest, "summary")["total"], 0);
+        owner.new_canvas("Duplicate name").unwrap();
+        assert_eq!(page(owner, "local")["total"], 1);
+        db.execute(
+            "UPDATE sync_items SET clean=clean+1 WHERE remote='canvas-29'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(page(owner, "summary")["total"], 15);
+        assert!(!page(owner, "summary")["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["updated"] == 10029));
+        remember(
+            &db,
+            Some(serde_json::from_value(json!({"types":[],"packs":[]})).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(page(owner, "summary")["total"], 0);
+        assert_eq!(page(owner, "general")["total"], 31);
+    }
+
+    #[test]
     fn project_action_matches_the_owners_clean_sync_identity() {
         let db = crate::db::open(":memory:".as_ref()).unwrap();
         initialize(&db).unwrap();
@@ -137,6 +241,7 @@ mod tests {
                 .clone()
         };
         assert_eq!(list()["accountCard"], remote);
+        assert_eq!(list()["accountVersion"], 1);
         db.execute(
             "UPDATE sync_items SET stamp='protected:1' WHERE kind='card'",
             [],
