@@ -180,7 +180,11 @@ try{
   running=await launch(false);
   page=await start(running);
   await button(page,"暂不登录，直接使用").click();
-  await page.locator(".lc-resume button").first().click();
+  await page.getByRole("button",{name:/最近编辑的画布|Recently edited canvases/i}).click();
+  const recent=page.locator(".dashboard-recent-list .canvas-project-open");
+  await recent.waitFor({state:"visible"});
+  assert.equal(await recent.count(),1,"the isolated workspace has a single recent canvas");
+  await recent.click();
   await button(page,"会话协作").click();
   await button(page,"只读").waitFor();
   await page.setViewportSize({width:1150,height:800});
