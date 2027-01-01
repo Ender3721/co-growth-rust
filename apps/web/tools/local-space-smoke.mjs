@@ -142,8 +142,9 @@ async function check(signedIn){
         await page.setViewportSize({width,height:800});
         const sidebar=page.locator("#app-sidebar");
         const trigger=page.locator(".lc-desktop .menu-button");
-        assert.equal(await sidebar.isVisible(),width>800,"sidebar follows the shared shell at "+width);
-        assert.equal(await trigger.isVisible(),width<=800,"navigation remains available at "+width);
+        // The closing drawer delays visibility:hidden until its slide completes.
+        await sidebar.waitFor({state:width>800?"visible":"hidden"});
+        await trigger.waitFor({state:width<=800?"visible":"hidden"});
         const layout=await heading.evaluate(async title=>{
           await document.fonts.ready;
           const head=title.closest(".canvas-library-head"),controls=head.querySelector(".library-header-controls");
