@@ -96,7 +96,16 @@ try{
       });
       async function copy(action,expected){
         offered=null;
-        await Promise.all([page.waitForResponse(r=>r.url().endsWith("/cgraph/files/copy")),action()]);
+        const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/cgraph/files/copy")),action()]);
+        assert(response.ok());
+        assert.equal(await response.finished(),null);
+        // A response starts before the editor has consumed the cancelled Save As.
+        // Only issue the next shortcut once the save controls are interactive.
+        if(await editor.isVisible()){
+          await dialog.waitFor({state:"detached"});
+          await editor.locator(".lc-header button:enabled:has(.cg-syntax)").waitFor();
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+        }
         assert.equal(graph(offered).split("\n")[0],line(expected));
         return offered;
       }

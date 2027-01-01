@@ -51,8 +51,6 @@
 @media(max-width:1000px){
   .lc-shell .lc-left .lc-brand span {display:none}
   .lc-desktop .lc-device {display:none}
-  .lc-dismiss {display:block;position:fixed;inset:0;z-index:15;background:#142d2833;border:0}
-  .app-shell .sidebar.sidebar-open {z-index:20}
 }
 @media(max-width:760px){
   .lc-desktop .lc-panel.lc-page {padding:0 14px 18px}

@@ -140,6 +140,10 @@ async function check(signedIn){
       };
       const checkHeader=async width=>{
         await page.setViewportSize({width,height:800});
+        const sidebar=page.locator("#app-sidebar");
+        const trigger=page.locator(".lc-desktop .menu-button");
+        assert.equal(await sidebar.isVisible(),width>800,"sidebar follows the shared shell at "+width);
+        assert.equal(await trigger.isVisible(),width<=800,"navigation remains available at "+width);
         const layout=await heading.evaluate(async title=>{
           await document.fonts.ready;
           const head=title.closest(".canvas-library-head"),controls=head.querySelector(".library-header-controls");
@@ -161,7 +165,7 @@ async function check(signedIn){
       await checkHeader(852);
       await changeLanguage("语言设置","en");
       await page.locator("#local-space-title",{hasText:"Local files"}).waitFor();
-      for(const width of [390,720,852,1280])await checkHeader(width);
+      for(const width of [390,720,800,801,852,1000,1001,1280])await checkHeader(width);
       await changeLanguage("Language settings","auto");
       await page.locator("#local-space-title",{hasText:"本地空间"}).waitFor();
       console.log("PASS local file heading, category and file actions fit Chinese and English split views");
