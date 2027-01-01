@@ -1,3 +1,5 @@
+import {ProfileInfo,SiteAction,type Profile} from "./SettingsOnline";
+import {fileSyncChoice} from "./cgraph/space";
 import {useEffect,useRef,useState} from "react";
 import {Cloud,CheckCircle2,CloudDownload,CloudOff,CloudUpload,LockKeyhole,LogOut,RefreshCw,UserRound} from "lucide-react";
 import {t} from "../i18n";
@@ -31,7 +33,31 @@ function TransferConfirmation({mode,disabled,cancel,confirm}:{mode:Manual;disabl
 }
 type Props={leave:()=>boolean;sync:Availability;available:(id:string)=>boolean;configure:(id:string)=>void;account:AccountControls;busy:boolean;perform:(op:()=>Promise<void>)=>Promise<void>;
   reload:(id?:string)=>Promise<void>};
-export function AccountSettings({account:a,leave,busy,perform,reload,available,configure,sync}:Props){
+function FileSyncPreference({owner}:{owner:string}) {
+  const [enabled, set]=useState<boolean>();
+  const [error, report]=useState("");
+  const [saving, wait]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    void fileSyncChoice(owner).then(v=>{if(active)set(v);}).catch(()=>{if(active)report(t("无法读取图文档同步设置"));});
+    return ()=>{active=false;};
+  },[owner]);
+  async function change(value:boolean){
+    if(saving||enabled===undefined)return;
+    wait(true);report("");
+    try {set(await fileSyncChoice(owner,value));}
+    catch {report(t("设置未保存，请重试。"));}
+    finally {wait(false);}
+  }
+  return <div className="lc-file-preference">
+    <label><input type="checkbox" disabled={saving||enabled===undefined} checked={enabled??false}
+      onChange={e=>void change(e.target.checked)}/> {t("新建图文档默认同步到个人空间")}</label>
+    <p>{t("开启后，新建文件的内容和附件会在联网时上传。已有文件、打开的外部文件和另存副本不受影响。")}</p>
+    {error&&<p role="alert">{error}</p>}
+  </div>;
+}
+
+export function AccountSettings({profile,account:a,leave,busy,perform,reload,available,configure,sync}:Props&{profile?:Profile}){
   const d=a.device,disabled=busy||a.busy||a.syncing||a.changingMode;
   const [choice,choose]=useState<Manual>();
   useEffect(()=>choose(undefined),[d?.id]);
@@ -51,6 +77,7 @@ export function AccountSettings({account:a,leave,busy,perform,reload,available,c
   </section>;
   return <section className="lc-account">
     <h3><UserRound size={18}/> {d.name}<NetworkMode account={a}/></h3>
+    {profile&&<ProfileInfo profile={profile} disabled={blocked}/>}
     <p>{missing?t("账号连接或同步已暂停。之前的内容保存在本机。"):d.personal?t("个人空间自动双向同步。其他空间只保存在本机。"):t("已登录。本机库不同步，可以使用已授权的在线功能。")}</p>
     <p className="lc-muted">{d.resumable?"离线授权至 "+new Date(d.until).toLocaleString():t("本次运行有效，关闭程序后需重新登录。")} {t("· 设备")} {d.id.slice(-6).toUpperCase()}</p>
     {!missing&&d.personal&&a.syncing&&!a.manualOffline&&<SyncProgress progress={a.progress}/>}
@@ -77,6 +104,7 @@ export function AccountSettings({account:a,leave,busy,perform,reload,available,c
         <button className="lc-primary" disabled={blocked} onClick={()=>void a.sync()}><RefreshCw size={15}/>{t("立即同步")}{sync==="offline"&&<OfflineLabel/>}</button>
         <p>{t("先比较两端的版本，只同步有变化的内容。两端都改过时，会保留本机冲突副本。")}</p>
       </div>
+      {available("file.cgraph")&&<FileSyncPreference owner={d.account} key={d.account}/>}
       <div className="lc-transfer-choice" role="group" aria-label={t("手动单向同步")}>
         <span>{t("手动单向同步")}</span>
         <button disabled={blocked} onClick={()=>choose("upload")}><CloudUpload size={15}/>{t("上传到云端")}</button>
@@ -92,6 +120,7 @@ export function AccountSettings({account:a,leave,busy,perform,reload,available,c
       <button disabled={disabled} onClick={()=>{
         if(leave()&&confirm("退出后将回到启动页。本机保留账号内容，待同步的改动会在下次登录同一账号后继续同步。"))void perform(a.logout);
       }}><LogOut size={14}/> {t("退出登录")}</button>
+      <SiteAction className="lc-delete-account" section="settings/account" offline={blocked}>{t("注销账号")}</SiteAction>
     </div>
     {available("online.gateway")&&<Consent account={a} compact/>}
     {!!a.report?.copies.length&&<>

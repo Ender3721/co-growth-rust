@@ -50,9 +50,17 @@ export function Builder({data:r,initial,signedIn,apply,back}:Props){
         {mobile&&<p className="run-access">{!signedIn?t("本机模式。登录授权后可使用云端模块。"):
           r.offline?t("离线模式。联网后可使用已授权的云端模块。"):t("本机和已授权的云端模块。")}</p>}
         {!items.length&&<p role="status">{t("没有匹配的模块")}</p>}
-        {items.map(m=><button data-id={m.id} className="run-item" key={m.id} aria-current={chosen===m.id}
+        {items.map(m=><div className="run-list-module" key={m.id}>
+          <button data-id={m.id} className="run-item" aria-current={chosen===m.id}
           onClick={()=>choose(m.id)}><i data-layer={m.layer}/><span>{t(m.name)}
-            <small>{mobile?locationLabel(r,m):t(layers[m.layer])} · {phase(r,m.id)}</small></span>{list&&<span>{t(m.task)}</span>}<ChevronRight/></button>)}
+            <small>{mobile?locationLabel(r,m):t(layers[m.layer])} · {phase(r,m.id)}</small></span>{list&&<span>{t(m.task)}</span>}<ChevronRight/></button>
+          {m.layer==="extension"&&(r.device.installed[m.id]===undefined?
+            <button className="run-install" type="button" disabled={busy} aria-label={t("加入{0}",t(m.name))}
+              onClick={()=>edit({op:"install",id:m.id})}>{t("加入")}</button>:
+            <button role="switch" className="run-toggle" type="button" aria-label={t(m.name)}
+              aria-checked={!!r.device.installed[m.id]} disabled={busy}
+              onClick={()=>edit({op:r.device.installed[m.id]?"disable":"enable",id:m.id})}/>)}
+        </div>)}
       </nav>:<ModuleMap overview={!initial} diagram={r.diagram} storage="local.v2" focus={chosen} locate={locate}
         select={set} edit={edit} status={m=>m.layer==="core"?t("常驻"):phase(r,m.id)}/>}
       {chosen&&modules[chosen]&&<aside key={chosen}>

@@ -84,7 +84,7 @@ const enter=async(first)=>{
   await page.locator(".lc-desktop .stat-band").waitFor();
   if(first){
     await click("新的探索与构建");await click("随心小记");
-  }else await page.locator(".lc-resume button").first().click();
+  }else await openRecent(page);
   await page.locator(".react-flow__node").first().waitFor();
   await click("工程");
   await panel.waitFor();
@@ -198,4 +198,10 @@ try{
 } finally{
   await browser.close();
   await stop();
+}
+
+async function openRecent(page){
+  const open=page.locator(".dashboard-recent-list .canvas-project-open").first();
+  if(!await open.isVisible())await page.getByRole("button",{name:/最近编辑的画布|Recently edited canvases/i}).first().click();
+  await open.click();
 }

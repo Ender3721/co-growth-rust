@@ -1,12 +1,16 @@
 import {t} from "../i18n";
 import {useState,type ReactNode} from "react";
-import {ArrowRight,Blocks,Database,Monitor,Network,Palette,Search,SlidersHorizontal,Sparkles} from "lucide-react";
+import {ArrowRight,Blocks,BookOpen,Database,Network,Palette,Sparkles} from "lucide-react";
 import {setChildToParentArrows,useChildToParentArrows} from "../graphArrowPreference";
 import {SkinView} from "../SkinView";
 import {saveDeviceSkin} from "./deviceSkin";
 import {LanguageChoice} from "./LanguageChoice";
 import {TextSizeSetting} from "../workbench-ui";
-import {mobileModel,phase,type Runtime} from "./runtime";
+import {Personalization,PlatformUsage,SiteAction,Version,type Profile} from "./SettingsOnline";
+import type {AccountControls} from "./useAccount";
+import {useRead} from "./online/service";
+import {Status} from "./online/Status";
+import {mobileModel,type Runtime} from "./runtime";
 import {useModuleChanges} from "./RuntimeInspector";
 import "./settings.css";
 import {ModelAccess,useModelAccess} from "./ModelAccess";
@@ -15,18 +19,19 @@ const tabs=[["basic","基础设置"],["advanced","进阶设置"],["platform","�
 type Props={
   data:Runtime;apply:(next:Runtime)=>void;configure:(id:string)=>void;
   busy:boolean;spaceName:string;
-  visibility:(hide:boolean)=>void;children:ReactNode;
+  visibility:(hide:boolean)=>void;account:AccountControls;
+  open:(panel:"canvases"|"tools"|"study")=>void;
+  children:(profile?:Profile)=>ReactNode;
 };
-export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,children}:Props){
-  const [category,select]=useState(0),[query,search]=useState("");
+export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,account,open,children}:Props){
+  const [category,select]=useState(0);
+  const profile=useRead<Profile>(account.workspaceAccess&&!account.offline&&r.enabled.includes("online.gateway")?{action:"profile"}:null);
+  const offline=account.offline;
   const reverse=useChildToParentArrows();
   const change=useModuleChanges(r,apply);
-  const personal=useModelAccess(category===0);
+  const personal=useModelAccess(category===1);
   const disabled=busy||change.busy;
   const {modules}=r.catalog;
-  const extensions=Object.values(modules).filter(m=>m.layer==="extension");
-  const matches=extensions.filter(m=>[m.scope,m.name,m.task,m.id,t(m.scope),t(m.name),t(m.task)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
-  const scopes=Array.from(new Set(matches.map(m=>m.scope)));
   function panel(index:number,content:ReactNode){
     const id=tabs[index][0];
     return <div id={"settings-panel-"+id} className="settings-category-panel" role="tabpanel"
@@ -59,9 +64,11 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
     </div>
     {change.error&&<p role="alert">{change.error} <button onClick={change.retry}>{t("重新载入配置")}</button></p>}
     {panel(0,<>
-      {children}
+      {children(profile.data)}
+      {account.workspaceAccess&&<Status {...profile}/>}
+      {profile.data&&<Personalization profile={profile.data} offline={offline}/>}
       <section className="settings-section">
-        <h3><Palette size={18}/>{t("个性化")}</h3>
+        <h3><Palette size={18}/>{t("外观与显示")}</h3>
         <div className="lc-preference"><strong>{t("界面语言")}</strong><LanguageChoice/></div>
         {r.enabled.includes("ui.custom")?<>
           <TextSizeSetting/>
@@ -72,60 +79,65 @@ export function LocalSettings({data:r,apply,configure,busy,spaceName,visibility,
           onChange={e=>visibility(e.currentTarget.checked)}/>{t("离线时隐藏不可用的模块")}</label>
       </section>
       <section className="settings-section">
-        <h3><Sparkles size={18}/>{t("模型与解词")}</h3>
-        {provider("model",t("解词模型"))}
-        <p>{!r.enabled.includes("ai.explain")?t("解词已暂停，可在进阶设置中查看。"):
-          r.report.bound.model?.[0]==="ai.personal"?t("发送前会显示服务地址和你勾选的内容。"):
-          r.report.bound.model?.[0]==="ai.hosted"?t("每次生成前需确认发送的词句和上下文。"):
-          mobileModel(r.report.bound.model?.[0]??"")?t("本机模型需要另行安装。手机本地版未附带模型，文字和画布编辑不受影响。"):t("使用本机模型时，词句和上下文留在这台设备上。")}</p>
-        {category===0&&<ModelAccess state={personal} disabled={disabled} selected={r.report.bound.model?.[0]==="ai.personal"}/>}
-        <button className="lc-configure" disabled={disabled} onClick={()=>configure("ai.explain")}>{t("配置解词模块")} <ArrowRight size={15}/></button>
+        <h3><BookOpen size={18}/>{t("新手指引")}</h3>
+        <details className="lc-subtool"><summary>{t("从哪里开始")}</summary>
+          <ol className="lc-guide-steps">
+            <li>{t("在「我的画布」新建一幅画布，双击空白处写下第一张卡片。")}</li>
+            <li>{t("在「其他功能」选文本分点，把笔记分成卡片。")}</li>
+            <li>{t("在卡片库勾选学习，再到「交互学习」开始阅读。")}</li>
+          </ol>
+          <div className="lc-buttons">
+            {r.enabled.includes("canvas.library")&&<button type="button" onClick={()=>open("canvases")}>{t("我的画布")}</button>}
+            <button type="button" onClick={()=>open("tools")}>{t("其他功能")}</button>
+            {r.enabled.includes("study.session")&&<button type="button" onClick={()=>open("study")}>{t("交互学习")}</button>}
+          </div>
+        </details>
+        <div className="lc-buttons">
+          <SiteAction section="settings/guide" offline={offline}>{t("网页版指引")}</SiteAction>
+          <SiteAction section="settings/feedback" offline={offline}>{t("反馈")}</SiteAction>
+        </div>
       </section>
       <section className="settings-section">
-        <h3><Blocks size={18}/>{t("模块管理")}</h3>
-        <p>{t("在进阶设置中开关常用模块，或进入构建空间调整模块之间的连接。")}</p>
+        <h3>{t("快捷入口")}</h3>
         <div className="lc-buttons">
-          <button className="lc-primary" disabled={disabled} onClick={()=>configure("all")}>{t("进入构建空间")}</button>
-          <button disabled={disabled} onClick={()=>{
-            select(1);document.getElementById("settings-tab-advanced")?.focus();
-          }}>{t("调整模块")}</button>
+          <button type="button" onClick={()=>{select(1);requestAnimationFrame(()=>document.getElementById("lc-model-settings")?.scrollIntoView());}}>{t("配置模型与 API")}</button>
+          <button type="button" disabled={disabled} onClick={()=>configure("all")}>{t("进入构建空间")}</button>
         </div>
       </section>
     </>)}
     {panel(1,<>
+      <section className="settings-section">
+        <h3><Blocks size={18}/>{t("构建空间")}</h3>
+        <button className="lc-primary" disabled={disabled} onClick={()=>configure("all")}>{t("进入构建空间")}</button>
+      </section>
+      <section id="lc-model-settings" className="settings-section">
+        <h3><Sparkles size={18}/>{t("模型与 API")}</h3>
+        {provider("model",t("解词模型"))}
+        <p>{!r.enabled.includes("ai.explain")?t("解词已暂停，可在构建空间恢复。"):
+          r.report.bound.model?.[0]==="ai.personal"?t("发送前会显示服务地址和你勾选的内容。"):
+          r.report.bound.model?.[0]==="ai.hosted"?t("每次生成前需确认发送的词句和上下文。"):
+          mobileModel(r.report.bound.model?.[0]??"")?t("本机模型需要另行安装。手机本地版未附带模型，文字和画布编辑不受影响。"):t("使用本机模型时，词句和上下文留在这台设备上。")}</p>
+        {category===1&&<ModelAccess state={personal} disabled={disabled} selected={r.report.bound.model?.[0]==="ai.personal"}/>}
+        <button className="lc-configure" disabled={disabled} onClick={()=>configure("ai.explain")}>{t("配置解词模块")} <ArrowRight size={15}/></button>
+        <SiteAction section="settings/api" offline={offline}>{t("平台密钥与智能体协作")}</SiteAction>
+      </section>
+      <section className="settings-section">
+        <h3>{t("提问入口")}</h3>
+        <div className="lc-buttons">
+          <SiteAction section="settings/sources" offline={offline}>{t("提示词与参考资料")}</SiteAction>
+          <SiteAction section="settings/collaboration" offline={offline}>{t("协作记录")}</SiteAction>
+        </div>
+      </section>
       <section className="settings-section">
         <h3><Network size={18}/>{t("画布与联图")}</h3>
         <label className="lc-choice"><input type="checkbox" checked={reverse}
           onChange={e=>setChildToParentArrows(e.currentTarget.checked)}/>{t("关系箭头由子指向父")}</label>
         <p>{t("只改变箭头的显示方向，文件中的关系保持不变。")}</p>
       </section>
-      <section className="settings-section">
-        <h3><SlidersHorizontal size={18}/>{t("模块设置")}</h3>
-        <p>{t("这台设备上的空间共用模块设置。更改前可以查看影响范围。")}</p>
-        <label className="lc-module-search"><Search size={16}/><input type="search" value={query}
-          aria-label={t("搜索设置中的模块")} placeholder={t("搜索模块名称或功能")} onChange={e=>search(e.target.value)}/></label>
-        {!matches.length&&<p role="status">{t("没有匹配的模块")}</p>}
-        {scopes.map(scope=><section key={scope} aria-label={scope}>
-          <h4>{t(scope)}</h4>
-          {matches.filter(m=>m.scope===scope).map(m=>{
-            const on=r.device.installed[m.id];
-            return <div key={m.id} className="lc-module-setting">
-              <div><strong>{t(m.name)}</strong> <small>{phase(r,m.id)}</small><p>{t(m.task)}</p></div>
-              <button className="lc-configure" disabled={disabled} aria-label={t("配置{0}",t(m.name))} onClick={()=>configure(m.id)}>{t("配置")}</button>
-              {on===undefined?<button disabled={disabled} onClick={()=>change.edit({op:"install",id:m.id})}>{t("加入")}</button>:
-                <button role="switch" aria-checked={on} aria-label={t(m.name)} disabled={disabled}
-                  onClick={()=>change.edit({op:on?"disable":"enable",id:m.id})}/>}
-            </div>;
-          })}
-        </section>)}
-      </section>
     </>)}
     {panel(2,<>
-      <section className="settings-section">
-        <h3><Monitor size={18}/>{t("Co-Growth 本地版")}</h3>
-        <div className="lc-preference"><strong>{t("当前版本")}</strong><span>{r.appVersion}</span></div>
-        <div className="lc-preference"><strong>{t("已启用模块")}</strong><span>{r.enabled.length} {t("个")}</span></div>
-      </section>
+      <Version version={r.appVersion} count={r.enabled.length} offline={offline}/>
+      <PlatformUsage profile={profile.data} active={category===2} offline={offline}/>
       <section className="settings-section">
         <h3><Database size={18}/>{t("本机存储")}</h3>
         <p>{t("当前空间为「{0}」。卡片、联图和画布保存在本机资料库。",spaceName)}</p>

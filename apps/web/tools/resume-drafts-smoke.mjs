@@ -33,7 +33,7 @@ export async function resumeMaterial({page,click,more,shot,read,modelCalls}){
   await close(panel);
   await more("AI 解词");await click("单次提问");
   await question.fill("为什么有年轮？");await close(ai);
-  await click("更多功能");
+  await click("其他功能");
   await page.getByText("继续本画布的联图草稿").waitFor();
   await page.getByText("继续本画布的问答草稿").waitFor();
   await shot("draft-menu");

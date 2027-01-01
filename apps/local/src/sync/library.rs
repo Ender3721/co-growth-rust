@@ -116,6 +116,47 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn project_action_matches_the_owners_clean_sync_identity() {
+        let db = crate::db::open(":memory:".as_ref()).unwrap();
+        initialize(&db).unwrap();
+        let guest = Store::authorized(&db, "personal").unwrap();
+        let owner = guest.for_session(Audience::Personal);
+        let remote = "cde88090-ffe6-40e6-8988-c49111516263";
+        let data = json!({"kind":"card","id":remote,"version":1,"stamp":"1","draft":{
+            "title":"Same","nodes":[{"id":"one","type":"note","title":"Same",
+            "content":"content","x":0,"y":0}],"edges":[]}});
+        import::apply(&db, serde_json::from_value(data).unwrap(), false).unwrap();
+        let list = || {
+            owner
+                .projects(ProjectQuery {
+                    kind: "card".into(),
+                    category: "all".into(),
+                    ..Default::default()
+                })
+                .unwrap()["items"][0]
+                .clone()
+        };
+        assert_eq!(list()["accountCard"], remote);
+        db.execute(
+            "UPDATE sync_items SET stamp='protected:1' WHERE kind='card'",
+            [],
+        )
+        .unwrap();
+        let locked = list();
+        assert_eq!(locked["viewProtected"], true);
+        assert!(locked["excerpt"].is_null());
+        db.execute("UPDATE sync_items SET clean=clean+1 WHERE kind='card'", [])
+            .unwrap();
+        assert!(list()["accountCard"].is_null());
+        db.execute(
+            "UPDATE sync_items SET refresh=1,clean=clean-1 WHERE kind='card'",
+            [],
+        )
+        .unwrap();
+        assert!(list()["accountCard"].is_null());
+    }
+
+    #[test]
     fn card_catalog_uses_only_visible_current_owner_mappings() {
         let db = crate::db::open(":memory:".as_ref()).unwrap();
         initialize(&db).unwrap();

@@ -36,11 +36,51 @@ async fn permit<'a>(a: &'a Active, module: &'static str) -> Result<&'a Device> {
 async fn access(State(app): State<App>, Extension(a): Extension<Active>) -> Reply {
     let d = permit(&a, "device.login").await?;
     app.accounts.unchanged(&a)?;
-    let result = a.connected(cloud::current(&cloud::client()?, d)).await;
+    let result = a.connected(cloud::permissions(&cloud::client()?, d)).await;
     app.accounts.unchanged(&a)?;
+    let (online, workspace) = result?;
     Ok(Json(
-        json!({"online":result?,"url":format!("{}/#connect-device/{}/online",cloud::site(),d.id)}),
+        json!({"online":online,"workspace":workspace,"url":format!("{}/#connect-device/{}/online",cloud::site(),d.id)}),
     ))
+}
+
+// Store one revocable choice per pairing. It never contains questions, pictures or credentials.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Consent {
+    model: Option<String>,
+}
+
+async fn consent(Extension(a): Extension<Active>) -> Reply {
+    question_consent(a, None).await
+}
+
+async fn change_consent(Extension(a): Extension<Active>, Json(change): Json<Consent>) -> Reply {
+    question_consent(a, Some(change)).await
+}
+
+async fn question_consent(a: Active, change: Option<Consent>) -> Reply {
+    let d = permit(&a, "knowledge.qa").await?;
+    let key = format!("{}:{}", d.account, d.id);
+    a.run(move|db|{
+        if let Some(value)=change {
+            match value.model {
+                Some(model) if !model.trim().is_empty()&&model.encode_utf16().count()<=120=>{
+                    db.execute("INSERT INTO progress(space,kind,id,version,data)
+                      VALUES ('personal','qa_consent',?1,1,?2)
+                      ON CONFLICT(space,kind,id) DO UPDATE SET version=version+1,data=excluded.data",
+                      [&key,&model])?;
+                }
+                None=>{
+                    db.execute("DELETE FROM progress WHERE space='personal' AND kind='qa_consent' AND id=?1",[&key])?;
+                }
+                _=>return Err(Error::Invalid)
+            }
+        }
+        let model:Option<String>=db.query_row("SELECT MAX(data) FROM progress WHERE space='personal'
+            AND kind='qa_consent' AND id=?1",[key],|r|r.get(0))?;
+        Ok(json!({"model":model}))
+    }).await
 }
 
 async fn send(d: &Device, call: Call) -> Result<Value> {
@@ -66,13 +106,22 @@ async fn send(d: &Device, call: Call) -> Result<Value> {
         .map_err(|_| Error::Unavailable)?;
     let status = reply.status().as_u16();
     if matches!(status, 200 | 201) {
-        return cloud::read(reply, 8 * 1024 * 1024).await;
+        let limit = if call.path.starts_with("/knowledge-qa/history/") {
+            10
+        } else {
+            8
+        };
+        return cloud::read(reply, limit * 1024 * 1024).await;
     }
     if status == 401 {
         return Err(Error::Revoked);
     }
     let body = cloud::read(reply, 16384).await.unwrap_or_default();
     Err(match body["error"].as_str().unwrap_or("") {
+        "chat_image_model_unsupported" => Error::Rule("当前模型不支持图片，请更换模型或移除图片。"),
+        "chat_image_ai_unavailable" => Error::Rule("当前图片模型不可用，已保留附件。"),
+        "device_workspace_required" => Error::Rule("请先在官网允许这台设备操作个人空间。"),
+        "plan_version_conflict" | "plan_not_found" => Error::Conflict,
         "device_online_required" => Error::OnlineConsent,
         "friend_code_not_found" => Error::Rule("没有找到这个好友码，请检查后重试。"),
         "friend_self" => Error::Rule("不能添加自己为好友。"),
@@ -114,8 +163,28 @@ async fn perform(
     app.accounts.unchanged(&a)?;
     Ok(Json(result?))
 }
+// A manual public update check. No device token, account information or machine identifier is sent.
+async fn release(Extension(a): Extension<Active>) -> Reply {
+    let current = a
+        .connected(async {
+            let reply = cloud::client()?
+                .get(format!("{}/api/local-windows/release", cloud::site()))
+                .send()
+                .await
+                .map_err(|_| Error::Unavailable)?;
+            if !reply.status().is_success() {
+                return Err(Error::Unavailable);
+            }
+            cloud::read(reply, 1024).await
+        })
+        .await?;
+    Ok(Json(current))
+}
+
 pub fn routes() -> Router<App> {
     Router::new()
+        .route("/api/runtime/windows-release", get(release))
         .route("/api/session/online", get(access))
+        .route("/api/runtime/qa-consent", get(consent).post(change_consent))
         .route("/api/online", post(perform))
 }

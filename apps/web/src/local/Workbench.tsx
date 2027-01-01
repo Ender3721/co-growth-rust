@@ -35,6 +35,7 @@ import type {AccountControls} from "./useAccount";
 import {SyncProgress} from "./SyncProgress";
 import {onlinePanel,onlineModules,names,panelFor} from "./online/features";
 import {OnlineSection} from "./online";
+import {Connection} from "./online/service";
 import {LocalSettings} from "./LocalSettings";
 import {AccountSettings} from "./AccountSettings";
 import {Header} from "./Header";
@@ -46,7 +47,7 @@ import {Brand} from "./Brand";
 import {clampSidebarWidth,SIDEBAR_COUNTS_WIDTH} from "../SidebarResizeHandle";
 import type {Filter} from "./repository";
 import {SpaceManager} from "./SpaceManager";
-const labels={...names,library:"对象库",settings:"设置",spaces:"空间管理",canvases:"我的画布",tools:"更多功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
+const labels={...names,library:"对象库",settings:"设置",spaces:"空间管理",canvases:"我的画布",tools:"其他功能",study:"交互学习",generate:"联图生成",explain:"AI 解词"};
 const unavailableHere=new Set(["canvas.agents","guide.ai","canvas.fast","canvas.growth","canvas.generation","card.auto-title"]);
 function Construction(props:Parameters<typeof Builder>[0]){
   const ref=useRef<HTMLDialogElement>(null);
@@ -63,7 +64,7 @@ function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:ReactNod
     const dialog=ref.current!;dialog.showModal();
     return ()=>dialog.close();
   },[inline]);
-  const heading=<header><h2>{title??t(labels[panel])}</h2><button className="lc-icon" aria-label={t("关闭")} onClick={close}><X size={18}/></button></header>;
+  const heading=<header><h2>{title??t(labels[panel])}</h2>{(!inline||panel!=="settings")&&<button className="lc-icon" aria-label={t("关闭")} onClick={close}><X size={18}/></button>}</header>;
   if(inline)return <section className={"lc-panel lc-page page-enter lc-"+panel}>{heading}{children}</section>;
   return <dialog ref={ref} className={"lc-panel lc-"+panel} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
     if(e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right)close();}
@@ -359,7 +360,7 @@ export function Workbench({account}:{account:AccountControls}){
   const createCanvas=()=>run({action:"newCanvas",title:t("画布")+" "+new Date().toLocaleDateString(language)});
   function open(next:Panel,key?:string){
     void perform(async()=>{
-      if(next==="library"&&!canRead)throw Error("请先在基础设置中恢复对象操作。");
+      if(next==="library"&&!canRead)throw Error("请在构建空间恢复对象操作。");
       if(next==="canvases"||next==="library")list(await repo.catalog());
       if(next==="library"&&!key)filterBy("card");
       choose(key);setPanel(next);
@@ -449,7 +450,7 @@ export function Workbench({account}:{account:AccountControls}){
       if(panel==="settings")close();
       return;
     }
-    if(!app||!enabled(key)){close();report("当前模块未接入，请在基础设置中恢复。");return;}
+    if(!app||!enabled(key)){close();report("当前模块未接入，请在构建空间恢复。");return;}
     if(app.scope==="学习"&&enabled("study.session"))setPanel("study");
     else if(app.scope==="内容扩展"&&enabled("graph.generate")&&editing)setPanel("generate");
     else if(app.scope==="解词"&&enabled("ai.explain")&&editing)setPanel("explain");
@@ -537,7 +538,7 @@ export function Workbench({account}:{account:AccountControls}){
   const projectStars=enabled("favorites")&&projectSlot("projectStars");
   const projectEditor=enabled("canvas.workspace")&&projectSlot("projectCanvas");
   const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
-      title={projectPage?projectNames[projectKind]+"详情":panel==="settings"?<>{t("设置")} <small className="lc-app-version">{t("本地版")} · v{runtime.appVersion}</small></>:undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
+      title={projectPage?projectNames[projectKind]+"详情":undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
       {panel==="tools"&&<MoreTools enabled={enabled} offline={offline} hideOffline={runtime.hideOffline} busy={busy}
         space={space==="personal"&&spaceName==="个人空间"?t("个人空间"):spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
@@ -550,7 +551,7 @@ export function Workbench({account}:{account:AccountControls}){
         {editing&&enabled("graph.generate")&&<button onClick={()=>setPanel("generate")}><Network/>{t("联图生成")}<small>{drafts.generate.read()?t("继续本画布的联图草稿"):t("把文章或对话整理成卡片")}</small></button>}
         {enabled("study.session")&&<button onClick={()=>setPanel("study")}><BookOpen/>{t("交互学习")}<small>{t("回想、对照并记录学习进度")}</small></button>}
       </MoreTools>}
-      {panel==="study"&&enabled("study.session")&&<Study space={space} repo={repo} practice={enabled("study.practice")} configure={()=>enterBuilder("study.session")}/>}
+      {panel==="study"&&enabled("study.session")&&<Study key={space} cloud={space==="personal"&&account.workspaceAccess&&!offline&&enabled("device.sync")} space={space} repo={repo} practice={enabled("study.practice")} configure={()=>enterBuilder("study.session")}/>}
       {panel==="generate"&&<div hidden={!enabled("graph.generate")||!editing}>
         <Generate key={draftKey} slot={drafts.generate} reset={()=>clearDraft("generate")} runtime={runtime} busy={busy} commit={insert} configure={()=>enterBuilder("graph.generate")}/></div>}
       {panel==="explain"&&<div hidden={!loaded("ai.explain")||!editing}>
@@ -560,7 +561,7 @@ export function Workbench({account}:{account:AccountControls}){
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
       {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
-      {panel==="spaces"&&<SpaceManager key={space+JSON.stringify(catalog.spaces.map(s=>s.title))} spaces={catalog.spaces} current={local&&enabled("file.cgraph")?LOCAL_FILES:space}
+      {panel==="spaces"&&<SpaceManager key={space+JSON.stringify(catalog.spaces.map(s=>s.title))} spaces={catalog.spaces} account={account} counts={space==="personal"?catalog.counts:null} current={local&&enabled("file.cgraph")?LOCAL_FILES:space}
         canCreate={enabled("canvas.library")} files={enabled("file.cgraph")} busy={busy} run={run}
         owner={account.device?.name} sync={!!account.device?.personal&&enabled("device.sync")} offline={offline}
         enter={id=>void perform(async()=>{
@@ -589,7 +590,7 @@ export function Workbench({account}:{account:AccountControls}){
             if(confirm("移除「"+v.title+"」的这个位置？画布仍保留在对象库。"))run({action:"removeView",view:v.id,version:v.version});
           }}><Trash2 size={15}/></button></div>)}
       </>}
-      {panel==="settings"&&<LocalSettings data={{...runtime,offline}} apply={configure} configure={enterBuilder}
+      {panel==="settings"&&<Connection.Provider value={account}><LocalSettings key={account.device?.id||"guest"} account={account} open={open} data={{...runtime,offline}} apply={configure} configure={enterBuilder}
         spaceName={spaceName}
         busy={busy||savingVisibility} visibility={hide=>{
           const before=runtime.hideOffline;
@@ -601,8 +602,8 @@ export function Workbench({account}:{account:AccountControls}){
             configure(r=>r&&({...r,hideOffline:before}));handle(e);
           }).finally(()=>saveVisibility(false));
         }}>
-        <AccountSettings leave={drafts.leave} available={loaded} sync={accessPolicy.state("device.sync")} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>
-      </LocalSettings>}
+        {profile=><AccountSettings profile={profile} leave={drafts.leave} available={loaded} sync={accessPolicy.state("device.sync")} configure={enterBuilder} account={account} busy={busy} perform={perform} reload={async id=>{await load(id?"personal":space,id||current?.id);if(!id)setPanel("settings");}}/>}
+      </LocalSettings></Connection.Provider>}
     </Drawer>;
 
   const wide=!collapsed&&width>=SIDEBAR_COUNTS_WIDTH;
@@ -645,7 +646,7 @@ export function Workbench({account}:{account:AccountControls}){
         <p>项目列表已暂停，已保存的内容仍在本机。</p>
         <button className="lc-text" onClick={()=>enterBuilder("projects.ui")}>在构建空间查看</button>
       </section>}
-      {projectPage&&!localPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
+      {projectPage&&!localPage&&enabled("projects.ui")&&canRead&&<ProjectLibrary account={account} friends={accessPolicy.usable(onlineModules.friends)} study={enabled("study.session")} cloudStudy={space==="personal"&&account.workspaceAccess&&!offline&&enabled("device.sync")} key={space+"-"+projectKind} kind={projectKind} space={space} repo={repo}
         offline={offline} hideOffline={runtime.hideOffline}
         refreshing={account.syncing} refreshLibrary={account.device?.personal&&accessPolicy.usable("device.sync")?()=>account.sync("library"):undefined}
         recycle={space==="personal"&&accessPolicy.state(onlineModules.recycle)!=="hidden"?()=>page("recycle"):undefined}
@@ -678,7 +679,7 @@ export function Workbench({account}:{account:AccountControls}){
           onSave={save} requestedNodeId={requested} onRequestedNodeHandled={()=>locate(undefined)} onRegisterExitSave={registerSave}/></RoomMessages.Provider>}
         {editing&&access&&access.canvasId===current?.id&&enabled("guide.tasks")&&<GuideTasks key={space+access.canvasId} canvas={access} store={guide} requestOpen={guideOpen}/>}
         {!enabled("canvas.workspace")&&<div className="lc-welcome"><Blocks size={26}/><strong>画布编辑已暂停</strong>
-          <span>可从基础设置恢复，原有内容保留在本机。</span><button onClick={()=>open("settings")}>打开基础设置</button></div>}
+          <span>可从构建空间恢复，原有内容保留在本机。</span><button onClick={()=>open("settings")}>打开基础设置</button></div>}
         {!detail&&enabled("canvas.workspace")&&<button className="lc-start" onClick={()=>open("canvases")}><PanelLeft size={16}/>新建或打开画布</button>}
         {!panel&&!error&&!conflict&&account.changed&&<div className="lc-alert lc-remote" role="status">本机库有更新<button onClick={()=>void perform(async()=>{await load(space,current?.id);account.loaded();})}>载入</button><button aria-label="稍后载入" onClick={account.loaded}><X size={15}/></button></div>}
         {!panel&&error&&<div className="lc-alert" role="alert">{error}<button aria-label="关闭提示" onClick={()=>report("")}><X size={15}/></button></div>}

@@ -35,7 +35,7 @@ if(process.env.CG_TEST_WEBVIEW_PORT){
     await view.screenshot({path:join(evidence,"window.png")});
     await view.getByRole("button",{name:"返回工作界面"}).first().click();
     await view.getByRole("button",{name:"首页",exact:true}).first().click();
-    await view.locator(".lc-resume button").first().click();
+    await openRecent(view);
     await view.locator(".react-flow__pane").first().waitFor();
     assert.equal(context.pages().length,1);
     await view.getByRole("button",{name:"新建卡片",exact:true}).first().click();
@@ -119,7 +119,10 @@ try{
       await shot("dashboard");
       await click("设置");
       await page.getByRole("tab",{name:"基础设置",selected:true}).waitFor();
-      assert.equal(await page.locator(".lc-app-version").innerText(),"本地版 · v"+guest.appVersion);
+      await page.getByRole("tab",{name:"平台信息"}).click();
+      await page.getByText("Co-Growth 本地版",{exact:true}).waitFor();
+      assert.equal(await page.locator(".lc-app-version").innerText(),"v"+guest.appVersion);
+      await page.getByRole("tab",{name:"基础设置"}).click();
       await click("进入构建空间");await page.locator(".mm-tile").first().waitFor();
       assert.equal(await page.locator(".run-info").count(),0);
       await click("返回工作界面");
@@ -128,7 +131,7 @@ try{
       await click("新的探索与构建");await click("随心小记");
     }else{
       await page.locator(".plans-list").getByText("本机复习计划",{exact:true}).first().waitFor();
-      await page.locator(".lc-resume button").first().click();
+      await openRecent(page);
     }
     await expectCanvas();
   };
@@ -181,7 +184,7 @@ try{
   assert.equal(await page.locator(".run-info").count(),0);
   assert.equal(await page.locator(".run-header .cg-local-brand").count(),1);
   await click("返回工作界面");
-  await page.locator(".lc-resume button").first().click();
+  await openRecent(page);
   await expectCanvas();
   await click("对象库");
   await page.locator(".lc-library .lc-main").first().click();
@@ -241,7 +244,7 @@ try{
   await shot("linked");
   await click("关闭");
   const more=async name=>{
-    await click("更多功能");
+    await click("其他功能");
     await page.locator(".lc-options button",{hasText:name}).click();
   };
   const module=async id=>page.getByLabel("定位模块").selectOption(id);
@@ -334,6 +337,22 @@ try{
   await exerciseQuestions({page,click,more,shot,server,headers,view:views[stored.indexOf(target)].id,modelCalls});
   await more("交互学习");
   await page.getByLabel("我的回答").fill("先自己答一道题");
+  const study=page.locator(".lc-study");
+  await study.getByRole("button",{name:"阅读式学习",exact:true}).click();
+  await study.locator(".lc-reading-selector input[type=checkbox]").first().check();
+  const dwellCard=study.locator(".study-reading-card").first();
+  await dwellCard.hover();
+  await study.locator(".study-reading-meter[data-phase=reading]").waitFor();
+  await study.getByRole("button",{name:"返回复习",exact:true}).hover();
+  await study.locator(".study-reading-meter").waitFor({state:"detached"});
+  await dwellCard.hover();
+  await study.locator(".study-reading-meter[data-phase=reading]").waitFor();
+  await shot("reading");
+  await study.locator(".study-reading-meter[data-phase=done]").waitFor({timeout:22000});
+  await dwellCard.getByText(/熟练度 5%.*今日已读/).waitFor();
+  await study.getByRole("button",{name:"返回复习",exact:true}).click();
+  assert.equal(await page.getByLabel("我的回答").inputValue(),"先自己答一道题");
+  console.log("PASS reading board, continuous dwell, cancellation and return to unfinished practice");
   await click("查看原卡片");await click("还需复习");
   await page.getByText(/已完成 1 次/).waitFor();
   await click("学习设置");
@@ -479,7 +498,8 @@ try{
   await click("新建联图");await page.getByLabel("联图标题").fill("三步联图");
   await page.getByLabel("节点标题").fill("种子\n发芽\n长叶");await retryCreation("newGraph","创建联图");
   await projects.getByRole("heading",{name:"三步联图"}).waitFor();
-  assert.equal(await projects.locator(".canvas-preview-links line").count(),2);
+  assert.equal(await projects.locator(".linked-preview-graph>path[marker-end]").count(),2);
+  assert.equal(await projects.locator(".linked-preview-node").count(),3);
   await shot("projects-graph");
   await click("打开联图 三步联图");
   const reader=page.getByRole("dialog",{name:"全屏联图"});
@@ -572,7 +592,7 @@ try{
   await projects.getByRole("heading",{name:"第一张本地卡片",exact:true}).waitFor();
   await projects.locator(".lc-card-body",{hasText:"已在本机修改的草稿"}).waitFor();
   assert.equal(await projects.getByText("只保存在当前测试空间").count(),0);
-  await click("首页");await page.locator(".lc-resume button").first().waitFor();
+  await click("首页");await page.locator(".product-intro").first().waitFor();
   console.log("PASS full project grids, space isolation, canvas return, actual graph and card creation, distinct pins and stars, reversible list removal");
   await stop(server.child);
   server=await run();
@@ -714,4 +734,10 @@ try{
   model.close();
   await browser.close();
   await stop(server?.child);
+}
+
+async function openRecent(page){
+  const open=page.locator(".dashboard-recent-list .canvas-project-open").first();
+  if(!await open.isVisible())await page.getByRole("button",{name:/最近编辑的画布|Recently edited canvases/i}).first().click();
+  await open.click();
 }

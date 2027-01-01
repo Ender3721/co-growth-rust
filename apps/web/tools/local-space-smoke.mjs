@@ -96,6 +96,8 @@ async function check(signedIn){
     const thumbnail=page.locator(".cg-reopen .cg-structure");
     await page.locator(".cg-reopen").getByRole("img",{name:"本地画布图结构缩略图"}).waitFor();
     const checkStructure=async(first="起点")=>{
+      await thumbnail.scrollIntoViewIfNeeded();
+      await thumbnail.locator(".canvas-preview-title-face").first().waitFor();
       assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),2);
       assert.deepEqual(await thumbnail.locator(".canvas-overview-title span").allTextContents(),[first,"终点"]);
       assert.equal((await thumbnail.locator(".canvas-preview-count").innerText()).trim(),"2 个节点");
@@ -152,6 +154,7 @@ async function check(signedIn){
     await click("关闭图文档");await workspace.selectOption("personal");
     const cards=page.locator(".lc-projects[data-kind=canvas] .canvas-project-card",{hasText:"本地画布"});
     await cards.first().waitFor();assert.equal(await cards.count(),2);
+    await cards.filter({hasText:"同步后的内容"}).first().waitFor();
     assert.equal(await cards.filter({hasText:"同步后的内容"}).count(),1);
     if(!signedIn){
       const api=async(path,body)=>{
@@ -208,28 +211,35 @@ async function check(signedIn){
       const tab=name=>page.getByRole("tab",{name,exact:true});
       const review=page.getByRole("alertdialog",{name:"确认影响范围"});
       const settings=page.locator(".lc-settings");
-      await settings.locator(".lc-app-version").waitFor();
-      assert.match(await settings.locator(".lc-app-version").innerText(),/v\d+\.\d+\.\d+/);
+      assert.equal(await settings.locator("header button[aria-label=关闭]").count(),0);
       await shot("settings-basic");
       await tab("基础设置").focus();await page.keyboard.press("End");
       await tab("平台信息").and(page.locator('[aria-selected="true"]')).waitFor();
       const version=await settings.locator(".lc-app-version").innerText();
+      assert.match(version,/v\d+\.\d+\.\d+/);
+      await page.route("**/api/runtime/windows-release",r=>r.fulfill({json:{version:"99.0.0"}}));
+      await click("检查更新");
+      await settings.getByRole("link",{name:/下载新版/}).waitFor();
       assert((await page.getByRole("tabpanel").innerText()).includes(version.split("v").at(-1)));
       await shot("settings-platform");
-      await page.keyboard.press("ArrowLeft");
-      const query=page.getByRole("searchbox",{name:"搜索设置中的模块"});
-      await query.waitFor();
+      await tab("平台信息").focus();await page.keyboard.press("ArrowLeft");
+      const query=page.getByRole("searchbox",{name:"搜索模块"});
+      assert.equal(await query.count(),0);
       await shot("settings-advanced");
       await page.getByLabel("关系箭头由子指向父").check();
-      await query.fill("引领模式");
+      const openBuilder=async()=>{
+        await click("进入构建空间");await page.locator(".run-app").waitFor();
+        await click("模块列表");await query.fill("引领模式");
+      };
+      await openBuilder();
       const guide=page.getByRole("switch",{name:"引领模式"});
       assert.equal(await guide.getAttribute("aria-checked"),"true");
       await guide.click();await review.getByRole("button",{name:"取消"}).click();
       assert.equal(await guide.getAttribute("aria-checked"),"true");
       await guide.click();await review.getByRole("button",{name:"确认应用"}).click();
       await guide.and(page.locator('[aria-checked="false"]')).waitFor();
-      await tab("基础设置").click();await tab("进阶设置").click();
       assert.equal(await query.inputValue(),"引领模式");
+      await click("返回工作界面");
       await workspace.selectOption("local-files");await click("打开 "+name);await title.waitFor();
       await page.locator(".canvas-mode-switch button",{hasText:"极速"}).waitFor();
       assert.equal(await page.getByRole("button",{name:"引领",exact:true}).count(),0);
@@ -237,8 +247,10 @@ async function check(signedIn){
       await click("设置");await tab("进阶设置").click();
       assert(await page.getByLabel("关系箭头由子指向父").isChecked());
       await page.getByLabel("关系箭头由子指向父").uncheck();
+      await openBuilder();
       await guide.click();await review.getByRole("button",{name:"确认应用"}).click();
       await guide.and(page.locator('[aria-checked="true"]')).waitFor();
+      await click("返回工作界面");
       await workspace.selectOption("local-files");await thumbnail.waitFor();
     }
     assert.equal(sessions,1);
@@ -252,7 +264,7 @@ async function check(signedIn){
       r.request().postDataJSON()?.action==="visit"&&r.ok()),page.keyboard.press("Control+s")]);
     await page.locator(".cg-file-name",{hasText:"本地空间 · 本地"}).waitFor();
     await page.keyboard.press("Control+w");
-    await thumbnail.waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
+    await thumbnail.locator(".canvas-preview-title-face").nth(3).waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
     await click("打开 "+name);await title.waitFor();
     await click("引领");
     await page.getByLabel("学习目标").fill("测试放弃");
@@ -260,7 +272,7 @@ async function check(signedIn){
     await click("放入画布");
     await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===5);
     await page.keyboard.press("Control+w");await click("放弃修改");
-    await thumbnail.waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
+    await thumbnail.locator(".canvas-preview-title-face").nth(3).waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
     page.once("dialog",d=>d.accept());await click("移除记录 "+name);await page.locator(".cg-reopen").waitFor({state:"detached"});
     assert((await readFile(file)).length>0);
     if(!signedIn){
@@ -326,7 +338,9 @@ async function check(signedIn){
       await click("放入画布");await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===3);
       await click("引领");await click("查看任务与进度");await click("退出引领");await click("工程");
       await shot("engineering");
-      await click("返回工作台");await click("其他功能");await click("自定义模块");
+      await click("返回工作台");
+      await page.locator("#app-sidebar").getByRole("button",{name:"其他功能",exact:true}).click();
+      await click("自定义模块");
       await page.locator(".mm-tile").first().waitFor();
     }
     if(signedIn)await onlineExamples(page,shot);
@@ -341,6 +355,12 @@ async function onlineExamples(page,shot){
   const nav=name=>page.locator("#app-sidebar").getByRole("button",{name,exact:true}).click();
   const button=name=>page.getByRole("button",{name,exact:true}).first();
   const actions=[];
+  let workspace=false,automatic=false;
+  await page.route("**/api/session/online",r=>r.fulfill({json:{online:true,workspace,url:"https://example.invalid/#connect-device/test/online"}}));
+  await page.route("**/api/runtime/new-file-sync",r=>{
+    if(r.request().method()==="POST")automatic=r.request().postDataJSON().enabled;
+    return r.fulfill({json:{enabled:automatic,account:"test"}});
+  });
   let scenario="success";
   await page.unroute("**/api/session");
   await page.route("**/api/session",r=>r.fulfill({json:{device:{id:"example-39",account:"test",
@@ -359,8 +379,8 @@ async function onlineExamples(page,shot){
   });
   await page.route("**/api/runtime",async r=>{
     const data=await (await r.fetch()).json();
-    data.enabled=[...new Set([...data.enabled,"device.sync","device.login","trace.square","online.gateway","knowledge.qa"])];
-    data.network=["device.sync","trace.square","online.gateway","knowledge.qa"];
+    data.enabled=[...new Set([...data.enabled,"device.sync","device.login","trace.square","online.gateway","knowledge.qa","friends.chat"])];
+    data.network=["device.sync","trace.square","online.gateway","knowledge.qa","friends.chat"];
     await r.fulfill({json:data});
   });
   const activity=Array.from({length:29},(_,i)=>({day:new Date(Date.now()-i*11*86400000).toISOString().slice(0,10),count:i%8+1}));
@@ -378,8 +398,9 @@ async function onlineExamples(page,shot){
   const summary=page.locator(".activity-summary");
   await summary.getByText("29 个活跃日").waitFor();
   await shot("activity");
-  await button("本机版本").click();await summary.getByText("1 个活跃日",{exact:true}).waitFor();
-  await button("个人活动").click();await summary.getByText("29 个活跃日").waitFor();
+  assert.equal(await button("本机版本").count(),0);
+  assert.equal(await button("个人活动").count(),0);
+  await summary.getByText("29 个活跃日").waitFor();
   await nav("设置");
   const settings=page.locator(".lc-account");
   await settings.getByRole("button",{name:"重新连接",exact:true}).waitFor();
@@ -391,6 +412,13 @@ async function onlineExamples(page,shot){
   const status=settings.locator(".lc-sync-result");
   await status.filter({hasText:"同步成功"}).waitFor();
   assert.deepEqual(actions,["both"],"Reconnect must start a two-way comparison");
+  const auto=settings.getByRole("checkbox",{name:"新建图文档默认同步到个人空间"});
+  await auto.waitFor();
+  assert(!(await auto.isChecked())&&!automatic);
+  await auto.click();await auto.and(page.locator(":enabled:checked")).waitFor();
+  assert(automatic);
+  await auto.click();await auto.and(page.locator(":enabled:not(:checked)")).waitFor();
+  assert(!automatic);
   assert.match(await status.innerText(),/17\/17 项.*上传 0.*下载 0/);
   assert.doesNotMatch(await settings.innerText(),/同步未完成|暂未同步|查看未同步原因|受保护/);
   assert.equal(await settings.locator(".lc-protected").isVisible(),false);
@@ -544,18 +572,48 @@ async function onlineExamples(page,shot){
     assert.equal(url.searchParams.get("kind"),"canvas");
     return route.fulfill({json:{target:{kind:"canvas",id:"personal-copy"}}});
   });
+  const cardId="98765432-1234-4321-8abc-123456789abc";
+  const friendId="00000000-1111-4000-a000-111111111111";
+  const graphId="00000000-1111-4000-a000-111111111112";
+  const deliveries=[],messages=[];
+  let accepted=false;
+  examples[2].accountCard=cardId;
+  Object.assign(locked,{accountCard:graphId,viewProtected:true});
+  let model=null;
+  await page.route("**/api/runtime/qa-consent",r=>{
+    if(r.request().method()==="POST")model=r.request().postDataJSON().model;
+    return r.fulfill({json:{model}});
+  });
   await page.route("**/api/online",r=>{
     const req=r.request().postDataJSON();
+    if(req.action==="friends")return r.fulfill({json:{code:"AABBCCDDEEFF",user_id:"x",relations:[
+      {name:"小明",id:friendId,status:"accepted",incoming:false,version:2,can_chat:true,unread:0},
+      {name:"小晴",id:graphId,status:accepted?"accepted":"pending",incoming:true,version:1,can_chat:accepted,unread:0}
+    ]}});
+    if(req.action==="respond"){accepted=req.decision==="accept";return r.fulfill({json:{ok:true}});}
+    if(req.action==="friendSources")return r.fulfill({json:{sources:[{kind:req.kind,id:req.kind==="card"?cardId:graphId,title:"合成分享"+req.kind}]}});
+    if(req.action==="messages")return r.fulfill({json:{can_chat:true,more:false,messages:messages.filter(m=>!req.after||Number(m.id)>Number(req.after))}});
+    if(req.action==="send"){
+      deliveries.push(req);
+      if(deliveries.length===1)return r.fulfill({status:409,json:{error:"conflict"}});
+      const message={id:String(messages.length+1),sender_id:"x",body:req.body,created_at:new Date().toISOString(),items:[{title:"分享"+req.source.kind,kind:req.source.kind}]};
+      messages.push(message);return r.fulfill({json:{message}});
+    }
+    if(req.action==="profile")return r.fulfill({json:{name:"小林",email:"qa@example.invalid",gem:{ready:false},preferences:{anonymous:true},management:false,developer:false}});
+    if(req.action==="platformUsage")return r.fulfill({json:{today:{input_tokens:1234,output_tokens:6},total:{input_tokens:1500,output_tokens:30},total_cache_usage:{status:"reported",hit_rate:14.25}}});
+    if(req.action==="questionModels")return r.fulfill({json:{default_model:"alpha",models:[{id:"alpha",label:"甲模型"},{id:"beta",label:"乙模型"}]}});
+    if(req.action==="questionCatalog")return r.fulfill({json:{items:[{id:cardId,kind:"card",title:"合成学习资料"}],more:false}});
     if(req.action==="history")return r.fulfill({json:{items:[],next_cursor:null}});
     if(req.action==="ask"){
       sent.push(req);
-      return r.fulfill({json:{question:req.question,answer:"这是演示回答。"}});
+      return r.fulfill({json:{question:req.question,answer:"这是演示回答。",materials_used:req.materials?.card_ids?.includes(cardId)?["合成学习资料"]:undefined}});
     }
     if(req.action==="saveTrace"){
       savedTraces.push(req);
       return r.fulfill({json:{id:"cloud-canvas",kind:"canvas",already_created:false}});
     }
-    assert(["traces","trace"].includes(req.action));
+    if(req.action==="studyIndex")return r.fulfill({json:{items:[]}});
+    assert(["traces","trace"].includes(req.action),req.action);
     return r.fulfill({json:req.action==="traces"?{posts,next:null}:{...posts[0],snapshot:{kind:"canvas",nodes,edges}}});
   });
   await nav("痕迹广场");
@@ -565,6 +623,7 @@ async function onlineExamples(page,shot){
   assert.equal(await square.getByRole("button",{name:/构建空间|收藏/}).count(),0);
   assert.equal(await feed.getByRole("button",{name:"保存到个人空间",exact:true}).count(),3);
   assert.doesNotMatch(await feed.innerText(),/画布图形|attachment:|!\[/);
+  await feed.locator(".canvas-preview-links line").nth(5).waitFor();
   assert.equal(await feed.locator(".canvas-preview-links line").count(),6);
   await shot("traces");
   await button("查看痕迹 "+posts[0].title).click();
@@ -600,6 +659,71 @@ async function onlineExamples(page,shot){
   await question.fill("下一个问题");
   assert(!await agree.isChecked()&&await button("提问").isDisabled());
   assert.deepEqual(sent,[{action:"ask",question:"如何整理笔记？",allowOutbound:true}]);
+  workspace=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  const chooseModel=page.locator(".lc-qa-heading select");
+  await chooseModel.selectOption("beta");
+  await page.locator(".qa-materials select").selectOption("manual");
+  await page.getByRole("checkbox",{name:"合成学习资料"}).check();
+  await agree.check();
+  await button("在这台设备上记住对当前模型的同意").click();
+  await button("撤回").waitFor();
+  await button("提问").click();
+  await page.locator(".lc-net-answer").getByText(/本次参考.*合成学习资料/).waitFor();
+  assert.equal(model,"beta");
+  assert.equal(sent[1].model_selected,"beta");assert.deepEqual(sent[1].materials.card_ids,[cardId]);
+  await question.fill("再次提问");assert(await button("提问").isEnabled());
+  await chooseModel.selectOption("alpha");
+  assert(await button("提问").isDisabled());
+  await chooseModel.selectOption("beta");await button("撤回").click();
+  await agree.waitFor();assert.equal(model,null);assert(await button("提问").isDisabled());
+  await shot("qa-advanced");
+  await nav("设置");
+  await page.getByText("qa@example.invalid").waitFor();
+  await page.getByRole("tab",{name:"平台信息"}).click();
+  await page.getByText("14.3%",{exact:true}).waitFor();
+  assert.equal(await page.getByText(/开发者选项|管理者选项/).count(),0);
+  await shot("usage");
+  await nav("卡片");
+  await cardPage.getByRole("combobox",{name:"分类",exact:true}).selectOption("all");
+  await cardPage.getByRole("button",{name:"打开卡片 私密笔记"}).click();
+  const shortcut=page.locator(".lc-project-share");
+  assert.equal(await shortcut.getByRole("link",{name:"去网页版验证"}).getAttribute("href"),"https://co-growth.cn/#card/"+graphId);
+  assert.equal(await shortcut.getByRole("combobox").count(),0);
+  await shortcut.getByRole("button",{name:"关闭"}).click();
+  await cardPage.getByRole("button",{name:"分享与隐私 花园观察"}).click();
+  await shortcut.getByRole("combobox").selectOption(friendId);
+  await shortcut.getByRole("button",{name:"发送卡片"}).click();
+  await shortcut.getByRole("button",{name:"重试"}).click();
+  await shortcut.getByText("已发送给 小明").waitFor();
+  assert.equal(deliveries.length,2);
+  assert.deepEqual(deliveries[0],deliveries[1]);assert.equal(deliveries[1].source.id,cardId);
+  await shortcut.getByRole("button",{name:"关闭"}).click();
+  await nav("好友");
+  const searchFriends=page.getByRole("searchbox",{name:"搜索好友"});
+  assert((await searchFriends.boundingBox()).width>160);
+  await searchFriends.fill("不存在");
+  assert.equal(await page.locator(".lc-contact-list button").count(),0);
+  await searchFriends.clear();
+  await page.getByRole("button",{name:"好友申请 (1)"}).click();
+  await button("接受").click();
+  await page.locator(".lc-contact-list").getByText("小晴").waitFor();
+  await button("与 小明 聊天").click();
+  const composer=page.locator(".lc-net-compose");
+  await composer.getByRole("button",{name:"联图",exact:true}).click();
+  assert((await composer.getByRole("searchbox").boundingBox()).width>150);
+  await composer.getByText("合成分享graph").click();
+  await composer.getByRole("button",{name:"发送",exact:true}).click();
+  await page.getByRole("log").getByText("分享graph").waitFor();
+  assert.deepEqual(deliveries[2].source,{kind:"graph",id:graphId});
+  messages.push({id:"3",sender_id:"other",body:"来自另一端的消息",created_at:new Date().toISOString()});
+  await page.getByRole("log").getByText("来自另一端的消息").waitFor();
+  assert.equal(await page.getByRole("log").getByText("分享graph").count(),1);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await shot("friends");
+  console.log("PASS protected card website, personal quick send with identical retry, accept friend, share graph and refresh");
+
+  console.log("PASS account opt-in, foreground grant refresh, model-specific consent and revocation, one-off references and scoped usage");
   console.log("PASS dated activity, verified sync, manual warnings, locked previews, traces and per-request model consent (fixtures)");
 }
 try{await check(false);await check(true);}finally{model.close();await browser.close();}

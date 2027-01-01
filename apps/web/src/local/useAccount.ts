@@ -57,6 +57,7 @@ export function useAccount(){
   const [progress,observe]=useState<TransferProgress>();
   const [libraryRevision,refreshLibrary]=useState(0);
   const [onlineAccess,allowOnline]=useState(false);
+  const [workspaceAccess,allowWorkspace]=useState(false);
   const early=useRef(false);
   // An owner may change the online grant while a long first download is in progress.
   const grantVersion=useRef(0),syncGrant=useRef(0);
@@ -93,7 +94,7 @@ export function useAccount(){
     startRoom(undefined);
     if(value.session)session.token=value.session;
     early.current=false;probe.current?.abort();grantVersion.current++;
-    review("");checking(false);
+    review("");checking(false);allowWorkspace(false);
     observe(undefined);refreshLibrary(0);allowOnline(!!value.device?.online);
     setDevice(value.device);
     reconnectQueued.current=false;
@@ -275,6 +276,14 @@ export function useAccount(){
       clearInterval(retry);clearTimeout(timer);
     };
   },[device,page,notice,report,syncing,offline,busy]);
+  useEffect(()=>{
+    if(!device?.personal || !onlineAccess) {allowWorkspace(false);return;}
+    if(page!=="work"||offline)return;
+    const probeAccess=()=>{if(!document.hidden)void checkOnline();};
+    if(!reviewUrl)probeAccess();
+    window.addEventListener("focus",probeAccess);
+    return ()=>window.removeEventListener("focus",probeAccess);
+  },[device?.id,device?.personal,onlineAccess,page,offline,reviewUrl,busy]);
   async function checkOnline(){
     if(!device||manual.current||disconnected.current||checkingOnline||busy)return;
     probe.current?.abort();
@@ -282,10 +291,10 @@ export function useAccount(){
     probe.current=controller;
     checking(true);
     try{
-      const value=await api<{online:boolean;url:string}>("/session/online",{signal:controller.signal});
+      const value=await api<{online:boolean;workspace?:boolean;url:string}>("/session/online",{signal:controller.signal});
       if(controller.signal.aborted)return;
       grantVersion.current++;
-      allowOnline(value.online);review(value.url);setOffline(false);
+      allowOnline(value.online);allowWorkspace(!!value.workspace);review(value.url);setOffline(false);
       if(offline)tell("");
     }catch(error){
       if(controller.signal.aborted)return;
@@ -341,7 +350,7 @@ export function useAccount(){
   const manualOffline=!!device?.manualOffline;
   const summary=notice||(manualOffline?"已设为离线，改动保存在本机。切回在线后继续同步。":
     syncing?(device?.personal?"正在同步个人空间…":"正在核对登录…"):report&&device?.personal?describe(report):"");
-  return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),localRooms,roomView,
+  return {page,device,pair,notice,summary,progress,libraryRevision,onlineAccess,workspaceAccess:onlineAccess&&workspaceAccess,checkingOnline,checkOnline,onlineError,reviewUrl,busy,syncing,report,changed,offline:!!device&&offline,lost,loaded:()=>mark(false),localRooms,roomView,
     guest,login,cancel,logout,manualOffline,changingMode,setManualOffline,
     sync:(direction:Direction="both")=>refresh(false,true,direction),skip:()=>{early.current=true;show("work");}};
 }

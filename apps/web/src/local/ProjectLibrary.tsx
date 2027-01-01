@@ -1,3 +1,9 @@
+import {LinkedGraphPreview} from "./LinkedGraphPreview";
+import {ProjectShare} from "./online/ProjectShare";
+import {Connection} from "./online/service";
+import type {AccountControls} from "./useAccount";
+import {BookOpenCheck,LockKeyhole,Send} from "lucide-react";
+import {useProgress} from "./reading/progress";
 import {getUiLanguage,intlLocale,t} from "../i18n";
 import {useEffect,useRef,useState,type CSSProperties} from "react";
 import {ArrowUpRight,ChevronLeft,ChevronRight,Link2,Maximize2,Pin,PinOff,Plus,RotateCcw,Star,Trash2} from "lucide-react";
@@ -25,7 +31,8 @@ const options:Record<ProjectCategory,string>={all:"综合",pinned:"已置顶",st
 export type ProjectPosition={category:ProjectCategory;offset:number;scroll?:number;cards?:CardFilters};
 export const firstPage:ProjectPosition={category:"all",offset:0};
 type Props={
-  kind:ObjectKind; space:string; repo:Repository; stars:boolean; canEdit:boolean; canCreate:boolean;
+  account:AccountControls; friends:boolean;
+  study:boolean;cloudStudy:boolean;kind:ObjectKind; space:string; repo:Repository; stars:boolean; canEdit:boolean; canCreate:boolean;
   busy:boolean; revision:number; position:ProjectPosition; move:(next:ProjectPosition)=>void;
   searchFocus?:{node?:string;unplaced?:boolean};
   reading?:string;read:(key?:string)=>void;personal:boolean;syncAvailable:boolean;
@@ -34,8 +41,11 @@ type Props={
   createCanvas:()=>void; created:()=>void; inspect:(id:string)=>void; open:(view:string)=>void;
 };
 
+
+
 function Preview({item,kind}:{item:ProjectSummary;kind:ObjectKind}){
-  return <CanvasProjectPreview graph={kind==="graph"} canvas={{
+  if(kind==="graph")return <LinkedGraphPreview graph={{...item,node_count:item.count??0}}/>;
+  return <CanvasProjectPreview canvas={{
     id:item.id,title:item.title,canvas_type:"knowledge_discovery",updated_at:new Date(item.updated).toISOString(),
     node_count:item.count??0,preview_edges:item.preview_edges??[],
     preview_nodes:(item.preview_nodes??[]).map(n=>({...n,type:"note",drawing:validDrawing(n.drawing as CanvasObject)}))
@@ -46,7 +56,7 @@ function summary(item:ProjectSummary,kind:ObjectKind){
   return t("{0} 个节点",item.count)+(kind==="graph"?" · "+t("{0} 条连线",item.lines):"");
 }
 
-export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable,offline,hideOffline,refreshLibrary,refreshing,recycle}:Props){
+export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo,stars,canEdit,canCreate,busy,revision,position,move,open,inspect,createCanvas,created,reading,read,searchFocus,personal,syncAvailable,offline,hideOffline,refreshLibrary,refreshing,recycle}:Props){
   const label=projectNames[kind];
   const category=!stars&&position.category==="starred"?"all":position.category;
   const {offset}=position;
@@ -58,11 +68,15 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
   const [data,show]=useState<LibraryPage>();
   const [loading,wait]=useState(true);
   const [error,report]=useState("");
+  const [sharing,choose]=useState("");
+  const sharingCard=data?.items.find(item=>item.id===sharing&&item.accountCard);
   const [working,lock]=useState(false);
   const [serial,refresh]=useState(0);
   const [composing,compose]=useState(false);
   const resume=useRef(position.scroll);
   const blocked=working||busy;
+  const progress=useProgress(space,study&&kind==="card",cloudStudy,revision);
+  const scores=new Map(progress.items?.map(item=>[item.id,item]));
   useEffect(()=>{
     const ctrl=new AbortController();
     report("");wait(true);
@@ -106,12 +120,22 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
   }
   function card(item:ProjectSummary){
     const view=kind==="canvas"&&canEdit?item.view:null;
+    const score=scores.get(item.id);
+    const linked=Boolean(cards&&personal&&syncAvailable&&item.accountCard&&!removed);
+    const shareLabel=t(item.privacyLocked?"管理隐私锁":"分享与隐私");
+    function openProject(){
+      if(linked&&item.viewProtected&&!offline){choose(item.id);return;}
+      if(view)open(view);
+      else if(kind==="canvas")inspect(item.id);
+      else read(item.id);
+    }
+    const studyLabel=score?t(score.enabled?"移出学习":"加入学习")+" · "+t(score.cloud?"账号":"本机"):"";
     const pin=t(item.pinned?"取消置顶{0}":"置顶{0}",item.title);
     const star=t(item.favorite?"取消收藏{0}":"收藏{0}",item.title);
     const remove=t(removed?"恢复{0}":"移出列表{0}",item.title);
     return <article className="canvas-project-card" key={item.id}>
       <button className="canvas-project-open" aria-label={t("打开"+label)+" "+item.title} disabled={blocked}
-        onClick={()=>view?open(view):kind==="canvas"?inspect(item.id):read(item.id)}>
+        onClick={openProject}>
         {kind==="card"?<CardSummary item={item} repo={repo} collapsed={display.collapsed}/>:<>
         <Preview item={item} kind={kind}/>
         <div className="canvas-project-copy">
@@ -119,8 +143,16 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
           <p>{summary(item,kind)}{item.updated>0&&<> {t("· 更新于")}<time title={new Date(item.updated).toLocaleString()}> {new Date(item.updated).toLocaleDateString(intlLocale(),{month:"long",day:"numeric"})}</time></>}</p>
         </div>
         </>}
-        <span className="canvas-open-hint">{view?<><Maximize2 size={15}/>{t("打开全屏画布")}</>:<><ArrowUpRight size={15}/>{t("查看"+label)}</>}</span>
+        {kind!=="card"&&<span className="canvas-open-hint">{view?<><Maximize2 size={15}/>{t("打开全屏画布")}</>:<><ArrowUpRight size={15}/>{t("查看"+label)}</>}</span>}
       </button>
+      {linked&&!offline&&<button className="canvas-project-action lc-project-send" type="button" disabled={blocked}
+        aria-label={shareLabel+" "+item.title} title={shareLabel} onClick={()=>choose(item.id)}>
+        {item.privacyLocked?<LockKeyhole size={16}/>:<Send size={16}/>}
+      </button>}
+      {kind==="card"&&score&&!removed&&!item.privacyLocked&&<button type="button" className="canvas-project-action lc-study-action" title={studyLabel}
+        disabled={blocked||progress.busy} aria-pressed={score.enabled} aria-label={studyLabel+" "+item.title} onClick={()=>void progress.toggle(score)}>
+        <BookOpenCheck size={16}/><span>{score.mastery}%</span>
+      </button>}
       {!removed&&<button className="canvas-project-action lc-pin" disabled={blocked} aria-pressed={item.pinned} title={pin} aria-label={pin}
         onClick={()=>void action(()=>repo.send({action:"pinProject",object:item.id,pinned:!item.pinned}))}>
         {item.pinned?<PinOff size={16}/>:<Pin size={16}/>}</button>}
@@ -138,6 +170,7 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
   const personalCards=family==="personal";
   const gridStyle=cards&&display.columns!=="auto"?{"--lc-columns":display.columns} as CSSProperties:undefined;
   return <section className="canvas-library lc-projects" data-kind={kind} aria-labelledby="projects-title">
+    {progress.error&&<p role="alert">{progress.error} <button className="lc-text" onClick={progress.reload}>{t("刷新学习安排")}</button></p>}
     <div className="canvas-library-head">
       <div><span>{personalCards?"PERSONAL CARDS":titles[kind]}</span>
         <h2 id="projects-title">{type&&data?t("{0} 张{1}",data.total,t(typeNames[type])):personalCards&&data?t("{0} 张个人卡",data.total):
@@ -176,6 +209,9 @@ export function ProjectLibrary({kind,space,repo,stars,canEdit,canCreate,busy,rev
       <span>{offset/data.limit+1} / {Math.ceil(data.total/data.limit)}</span>
       <button disabled={blocked||offset+data.limit>=data.total} onClick={()=>change(category,offset+data.limit)}>{t("下一页")}<ChevronRight size={16}/></button>
     </nav>}
+    {sharingCard&&personal&&syncAvailable&&!offline&&<Connection.Provider value={account}>
+      <ProjectShare item={sharingCard} key={account.device?.id+":"+sharingCard.accountCard+":"+sharingCard.version} friends={friends} close={()=>choose("")}/>
+    </Connection.Provider>}
     {reading&&kind!=="canvas"&&<ProjectReader searchFocus={searchFocus} syncAvailable={syncAvailable} id={reading} kind={kind} repo={repo} items={data?.items??[]}
       select={read} close={()=>read()} details={id=>{read();inspect(id);}}/>}
     {composing&&kind!=="canvas"&&<ProjectComposer personal={personal} kind={kind} repo={repo} close={()=>compose(false)}

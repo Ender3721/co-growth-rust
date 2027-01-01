@@ -21,11 +21,46 @@ pub fn site() -> String {
 #[cfg(any(test, feature = "native", all(windows, feature = "desktop")))]
 pub fn allows_external(url: &str) -> bool {
     let site = site();
-    if ["model-reviews", "information", "file-reverse-rag"]
-        .iter()
-        .any(|tool| url == format!("{site}/#{tool}"))
+    if [
+        "model-reviews",
+        "information",
+        "file-reverse-rag",
+        "vision",
+        "team",
+        "settings",
+        "developer",
+        "cards-background",
+    ]
+    .iter()
+    .any(|tool| url == format!("{site}/#{tool}"))
     {
         return true;
+    }
+    if url == format!("{site}/downloads/local-windows") {
+        return true;
+    }
+    if let Some(section) = url.strip_prefix(&format!("{site}/#settings/")) {
+        return matches!(
+            section,
+            "account"
+                | "profile"
+                | "appearance"
+                | "guide"
+                | "feedback"
+                | "api"
+                | "sources"
+                | "collaboration"
+                | "platform"
+                | "usage"
+                | "contact"
+                | "management"
+        );
+    }
+    if let Some(id) = url
+        .strip_prefix(&format!("{site}/#team/"))
+        .or_else(|| url.strip_prefix(&format!("{site}/#card/")))
+    {
+        return uuid::Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id);
     }
     let prefix = format!("{site}/#connect-device/");
     url.strip_prefix(&prefix)
@@ -60,6 +95,10 @@ pub async fn read(mut reply: Response, max: usize) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(|_| Error::Unavailable)
 }
 pub async fn current(client: &Client, d: &Device) -> Result<bool> {
+    Ok(permissions(client, d).await?.0)
+}
+
+pub async fn permissions(client: &Client, d: &Device) -> Result<(bool, bool)> {
     let identity = request(client, Some(d), Method::GET, "/current", None).await?;
     if identity["account"] != d.account
         || identity["id"] != d.id
@@ -67,7 +106,10 @@ pub async fn current(client: &Client, d: &Device) -> Result<bool> {
     {
         return Err(Error::Revoked);
     }
-    Ok(identity["online"] == true)
+    Ok((
+        identity["online"] == true,
+        d.personal && identity["online"] == true && identity["workspace"] == true,
+    ))
 }
 
 pub async fn request(

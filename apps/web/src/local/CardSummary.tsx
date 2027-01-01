@@ -55,7 +55,7 @@ export function CardSummary({item,repo,collapsed}:{item:ProjectSummary;repo:Repo
   const text=!code&&title===first.replace(/^[-*] /,"")?body.slice(first.length).trim():body;
   return <div className="lc-card-summary">
     <div className="lc-card-meta">
-      <span><Icon size={15}/>{label}</span>
+      <span title={label}><Icon size={15}/>{(item.privacyLocked||photo||code)&&label}</span>
       {item.updated>0&&<time dateTime={new Date(item.updated).toISOString()} title={new Date(item.updated).toLocaleString()}>
         {new Date(item.updated).toLocaleDateString(intlLocale())}
       </time>}
@@ -63,9 +63,8 @@ export function CardSummary({item,repo,collapsed}:{item:ProjectSummary;repo:Repo
     <h3 title={title}>{title}</h3>
     {!collapsed&&<div className={"lc-card-body"+(photo&&text?" with-image":"")}>
       {!item.privacyLocked&&photo&&<Cover item={item} name={name||title} repo={repo}/>}
-      {item.privacyLocked?<p className="lc-card-blank">{t("打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
+      {item.privacyLocked?<p className="lc-card-blank">{t(item.viewProtected?"强锁卡片须在网页版验证密钥后查看。":"打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
         <p className="lc-card-blank">{t("暂无正文")}</p>}
     </div>}
-    <div className="lc-card-locations">{item.locations?t("{0} 个使用位置",item.locations):t("尚未放置")}</div>
   </div>;
 }

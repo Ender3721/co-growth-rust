@@ -75,3 +75,16 @@
 .lc-activity-source button{font-size:13px;line-height:1.55;padding:5px 12px;cursor:pointer;color:var(--muted);border:0;background:none;border-radius:6px}
 .lc-activity-source button[aria-pressed=true]{background:var(--teal-soft);color:var(--teal);font-weight:600}
 .lc-activity-source button:hover{color:var(--teal)}
+
+.workbench-overview .product-intro {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:20px 22px;width:100%;text-align:left;color:var(--ink);background:var(--surface,#fff);
+  border:1px solid var(--line);border-radius:var(--radius,8px);text-decoration:none;cursor:pointer;
+}
+.workbench-overview .product-intro span {display:grid;gap:6px}
+.workbench-overview .product-intro small {color:var(--muted);font-size:.9rem}
+.workbench-overview .product-intro svg {flex:none;color:var(--brand)}
+.workbench-overview .product-intro:hover,.workbench-overview .product-intro:focus-visible {border-color:var(--brand)}
+.workbench-overview .stat-band button.metric {background:transparent;border:0;text-align:left;font:inherit;cursor:pointer;color:inherit}
+.workbench-overview .stat-band button.metric:hover {color:var(--brand)}
+.workbench-overview .personal-activity-card footer {justify-content:flex-end}

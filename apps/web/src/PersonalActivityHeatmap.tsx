@@ -1,5 +1,5 @@
 import { t, useUiLanguage, intlLocale } from "./i18n";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 
 type ActivityDay = { day: string; count: number };
 
@@ -15,8 +15,7 @@ function dayKey(value: Date) {
 }
 
 export function PersonalActivityHeatmap({ activity: local, accountActivity, children }: { activity: ActivityDay[]; accountActivity?: ActivityDay[] | null; children?:ReactNode }) {
-  const [showLocal, setShowLocal] = useState(false);
-  const personal = accountActivity != null && !showLocal;
+  const personal = accountActivity != null;
   const activity = personal ? accountActivity : local;
   const language = useUiLanguage();
   const model = useMemo(() => {
@@ -88,12 +87,7 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
 
   return <section className="personal-activity-card">
     <div className="dashboard-activity-lead"><header className="section-title compact"><div><span>PERSONAL ACTIVITY</span><h2>{t("我的成长活动")}</h2>
-      <p>{personal?t("过去一年个人空间的活动，日期与网页版一致。离线时显示上次同步的记录。"):t("过去一年本机保存的版本。同步下载的内容按下载日期统计。")}</p>
     </div></header>{children}</div>
-    {accountActivity!=null&&<div className="lc-activity-source" role="group" aria-label={t("记录来源")}>
-      <button aria-pressed={personal} onClick={()=>setShowLocal(false)}>{t("个人活动")}</button>
-      <button aria-pressed={!personal} onClick={()=>setShowLocal(true)}>{t("本机版本")}</button>
-    </div>}
     <div className="activity-summary"><strong>{model.total.toLocaleString(intlLocale())}</strong><span>{language==="en"&&model.total===1?(personal?" activity":" version saved"):personal?t("次活动"):t("次版本保存")}</span><i>{model.activeDays} {language==="en"&&model.activeDays===1?"active day":t("个活跃日")}</i></div>
     <div ref={scrollRef} tabIndex={0} className="heatmap-scroll" role="img" aria-label={personal?t("过去一年共有 {0} 次活动，活跃 {1} 天", model.total, model.activeDays):t("过去一年共有 {0} 次版本保存，活跃 {1} 天", model.total, model.activeDays)}>
       <div className="heatmap-months" style={{ gridTemplateColumns: `repeat(${model.weeks}, minmax(10px, 1fr))` }}>{model.months.map((month) => <span style={{ gridColumn: month.week + 1 }} key={`${month.week}:${month.label}`}>{month.label}</span>)}</div>
@@ -108,6 +102,6 @@ export function PersonalActivityHeatmap({ activity: local, accountActivity, chil
         </div>
       </div>
     </div>
-    <footer><span className="heatmap-scroll-hint">{t("左右滚动查看全年")}</span><span>{t("少")}</span>{[0, 1, 2, 3, 4].map((value) => <i className={`level-${value}`} key={value} />)}<span>{t("多")}</span></footer>
+    <footer><span>{t("少")}</span>{[0, 1, 2, 3, 4].map((value) => <i className={`level-${value}`} key={value} />)}<span>{t("多")}</span></footer>
   </section>;
 }

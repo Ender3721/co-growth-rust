@@ -43,3 +43,11 @@ export async function transferDraft(doc:DocumentData,link?:Entry["link"]){
   if(target.version!==link.version)throw Error("目标画布已有修改，请先核对两个版本。");
   return wireDraft(await toSpace(doc,target.document??null,target.draft));
 }
+
+export async function fileSyncChoice(account:string, enabled?:boolean) {
+  const path="/runtime/new-file-sync";
+  type Setting={account:string;enabled:boolean};
+  const value=enabled===undefined?await api<Setting>(path,{cache:"no-store"}):await post<Setting>(path,{enabled});
+  if(value.account!==account||typeof value.enabled!=="boolean")throw Error("当前账号已变化。");
+  return value.enabled;
+}

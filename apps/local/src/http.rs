@@ -329,6 +329,40 @@ async fn visibility(
     a.run(move |db| crate::runtime::set_visibility(db, value))
         .await
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileSyncChoice {
+    enabled: bool,
+}
+
+async fn file_sync_choice(Extension(a): Extension<Active>) -> Reply {
+    file_sync_preference(a, None).await
+}
+
+async fn set_file_sync_choice(Extension(a): Extension<Active>, Json(change): Json<FileSyncChoice>) -> Reply {
+    file_sync_preference(a, Some(change.enabled)).await
+}
+
+async fn file_sync_preference(a: Active, change: Option<bool>) -> Reply {
+    let d = a.device.as_ref().filter(|d| d.personal && d.valid()).ok_or(Error::Revoked)?;
+    let owner = d.account.clone();
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, "personal")?.for_session(audience)
+            .require("file.cgraph")?.require("device.sync")?;
+        if let Some(enabled) = change {
+            db.execute("INSERT INTO progress(space,kind,id,version,data)
+                VALUES ('personal','new_file_sync',?1,1,?2)
+                ON CONFLICT(space,kind,id) DO UPDATE SET version=version+1,data=excluded.data",
+                [&owner, &enabled.to_string()])?;
+        }
+        let enabled: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM progress
+            WHERE space='personal' AND kind='new_file_sync' AND id=?1 AND data='true')",
+            [&owner], |row| row.get(0))?;
+        Ok(json!({"enabled":enabled, "account":owner}))
+    }).await
+}
+
 async fn skin(Extension(a): Extension<Active>) -> Reply {
     let audience = a.audience();
     a.run(move |db| crate::runtime::skin::read(db, audience))
@@ -391,8 +425,17 @@ async fn save_guide(
         .await
 }
 async fn study(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.study())
+    let audience=a.audience();
+    a.run(move |db| Store::authorized(db, &space)?.for_session(audience).study())
         .await
+}
+async fn reading(
+    Extension(a): Extension<Active>,
+    Path(space): Path<Id>,
+    Json(input): Json<crate::progress::reading::Input>
+) -> Reply {
+    let audience=a.audience();
+    a.run(move |db| Store::authorized(db, &space)?.for_session(audience).reading(input)).await
 }
 async fn answer(
     Extension(a): Extension<Active>,
@@ -432,6 +475,7 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/catalog", get(catalog))
         .route("/api/spaces/{space}/guide/{id}", get(guide).put(save_guide))
         .route("/api/spaces/{space}/study", get(study).post(answer))
+        .route("/api/spaces/{space}/study/reading", post(reading))
         .route("/api/spaces/{space}/explain", post(explain))
         .route("/api/session/canvas-reply", post(canvas_reply))
         .route("/api/runtime", get(runtime).post(change))
@@ -442,6 +486,7 @@ pub fn router(a: App) -> Router {
                 .layer(DefaultBodyLimit::max(8192)),
         )
         .route("/api/runtime/visibility", post(visibility))
+        .route("/api/runtime/new-file-sync", get(file_sync_choice).post(set_file_sync_choice))
         .route(
             "/api/runtime/skin",
             get(skin).post(save_skin).layer(DefaultBodyLimit::max(1024)),

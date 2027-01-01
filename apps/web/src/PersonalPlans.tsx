@@ -1,7 +1,7 @@
 import { t, useUiLanguage } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, Check, ClipboardList, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import { api } from "./api";
+import { api, post } from "./api";
 import "./personalPlans.css";
 
 type Plan = { id: string; title: string; notes: string; due_date: string | null; priority: "normal" | "important"; completed: boolean; version: number };
@@ -12,7 +12,18 @@ const fields = (plan: Plan): Draft => ({ title: plan.title, notes: plan.notes, d
 async function planRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 12000);
-  try { return await api<T>(path, { ...options, signal: controller.signal }); }
+  try {
+    if (path.startsWith("account/plans")) {
+      const url = new URL(path, "https://local.invalid/");
+      const id = url.pathname.split("/")[3];
+      const command = options.method === "DELETE"
+        ? {action:"deletePlan", id, version:Number(url.searchParams.get("version"))}
+        : options.body ? {action:"writePlan", id, draft:JSON.parse(String(options.body))}
+        : {action:"plans"};
+      return await post<T>("/online", command, {signal:controller.signal});
+    }
+    return await api<T>(path, { ...options, signal: controller.signal });
+  }
   finally { window.clearTimeout(timer); }
 }
 function message(error: unknown) {
@@ -26,8 +37,17 @@ function message(error: unknown) {
   if (value === "offline_read_only") return t("当前为离线只读，连接电脑后可编辑计划。");
   return t("未能读取或保存计划，请重试。");
 }
-export function PersonalPlans({ space, offline = false, onUnauthorized }: { space:string; offline?: boolean; onUnauthorized?: () => void }) {
-  const root="/spaces/"+encodeURIComponent(space);
+export function PersonalPlans({space, offline=false, cloud=false}: {space:string; offline?:boolean;cloud?:boolean}) {
+  const [local, setLocal] = useState(false);
+  const account = cloud && !local;
+  return <PlanList key={account ? "account" : space} space={space} account={account} offline={account&&offline}
+    switchList={cloud ? ()=>setLocal(!local) : undefined}/>;
+}
+
+function PlanList({space, account, offline, switchList, onUnauthorized}: {
+  space:string;account:boolean;offline:boolean;switchList?:()=>void;onUnauthorized?:()=>void
+}) {
+  const root=account?"account":"/spaces/"+encodeURIComponent(space);
   useUiLanguage();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -85,9 +105,10 @@ export function PersonalPlans({ space, offline = false, onUnauthorized }: { spac
   const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
   const visible = plans.filter(plan => filter === "all" || plan.completed === (filter === "completed")).sort((a, b) => Number(a.completed) - Number(b.completed) || Number(b.priority === "important") - Number(a.priority === "important") || (a.due_date || "9999").localeCompare(b.due_date || "9999"));
   return <section className="personal-plans" aria-label={t("未来计划")}>
-    <header className="plans-heading"><div><span>PERSONAL PLANS</span><h2>{t("未来计划")}</h2><small className="lc-plan-scope">{t("当前空间 · 仅存本机")}</small></div><ClipboardList size={23} /></header>
+    <header className="plans-heading"><div><span>PERSONAL PLANS</span><h2>{t("未来计划")}</h2>{switchList&&<button className="lc-text" disabled={busy||!!editor} onClick={switchList}
+      title={t(account?"查看本机原有计划":"查看账号计划")}>{t(account?"账号计划 ▾":"本机计划 ▾")}</button>}</div><ClipboardList size={23} /></header>
     <div className="plans-toolbar"><span>{loaded ? <><strong>{pending}</strong> {t("项待办 ·")}{plans.length - pending} {t("项已完成")}</> : t("安排接下来要做的事")}</span><button className="plans-add" disabled={offline || busy} onClick={() => open("new")}><Plus size={16} />{t("新建计划")}</button></div>
-    {offline && <p className="plans-hint" role="status">{t("连接电脑后可查看最新计划及编辑；此处仅保留本次打开时已加载的内容。")}</p>}
+    {offline && <p className="plans-hint" role="status">{t("联网后可继续编辑账号计划。")}</p>}
     {error && <div className="plans-error" role="alert">{error}<button disabled={offline || busy || loading} onClick={() => { setError(""); void load(); }}>{t("重试")}</button></div>}
     {editor && <form className="plans-form" onSubmit={event => { event.preventDefault(); if (!draft.title.trim()) return; void mutate(editor === "new" ? "/plans" : "/plans/" + editor.id, editor === "new" ? "POST" : "PUT", editor === "new" ? draft : { ...draft, version: editor.version }, true); }}>
       <div className="plans-form-heading"><strong>{editor === "new" ? t("新建计划") : t("编辑计划")}</strong><button type="button" aria-label={t("关闭计划编辑")} disabled={busy} onClick={() => setEditor(null)}><X size={18} /></button></div>

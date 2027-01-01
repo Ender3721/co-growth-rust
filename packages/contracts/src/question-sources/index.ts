@@ -28,6 +28,11 @@ export const sourceSettingsSchema = z.object({
   pack_ids: z.array(z.string().uuid()).max(30).default([])
 }).strict();
 export type SourceSettings = z.infer<typeof sourceSettingsSchema>;
+// A single question may override the card library, never saved search providers or account preferences.
+export const questionSelectionSchema = sourceSettingsSchema.pick({card_ids:true,pack_ids:true}).extend({
+  library:z.enum(['auto','manual','off'])
+}).strict().refine(value=>(value.library==='manual')===(value.card_ids.length+value.pack_ids.length>0));
+export type QuestionSelection = z.infer<typeof questionSelectionSchema>;
 export const sourceItemSchema = z.object({id:z.string(), title:z.string(), kind:z.enum(['card','pack']), count:z.number().optional()});
 export const sourceCatalogSchema = z.object({items:z.array(sourceItemSchema), more:z.boolean()});
 export type SourceItem = z.infer<typeof sourceItemSchema>;

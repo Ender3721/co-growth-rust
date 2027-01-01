@@ -1,0 +1,51 @@
+.study-edge-toggle:hover,.study-edge-toggle:focus-visible { color:var(--teal); }
+.study-edge-toggle:focus-visible,.study-reading-card:focus-visible { outline:2px solid var(--teal); outline-offset:1px; }
+.study-reading-board { width:100%; min-width:0; }
+.study-board-toolbar { justify-content:flex-end; flex-wrap:wrap; margin-bottom:14px; }
+.study-board-toolbar output { min-width:4ch; color:var(--muted); text-align:center; font-size:12px; font-variant-numeric:tabular-nums; }
+.study-board-toolbar .card-column-picker { margin-inline-start:6px; }
+.study-reading-grid { --reading-gap:12px; display:grid; align-items:stretch; gap:var(--reading-gap);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--reading-auto-width)),1fr)); }
+.study-reading-grid:not([data-columns=auto]) {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(11rem,calc((100% + var(--reading-gap)) / var(--reading-columns) - var(--reading-gap)))),1fr));
+}
+.study-reading-card { position:relative; min-width:0; padding:1em 1.1em; background:var(--paper); border:1px solid var(--line); border-radius:8px; color:var(--ink); font-size:var(--reading-size); overflow-wrap:anywhere; }
+.study-reading-card > h3 { margin:0 0 .55em; font-size:1.1em; line-height:1.4; }
+.study-reading-card .markdown-content { font-size:.93em; line-height:1.65; max-block-size:min(62vh,38rem); overflow:auto; }
+.study-reading-card .markdown-content p,.study-reading-card .markdown-content li { font-size:inherit; }
+.study-reading-card .markdown-content img,.study-reading-card .markdown-content video { max-width:100%; }
+.study-reading-card .study-reading-note { margin-top:.85em; padding-inline-start:.7em; border-inline-start:2px solid var(--line); }
+.study-board-empty { color:var(--muted); text-align:center; padding:2rem; }
+.study-reading-cursor { position:fixed; top:0; left:0; z-index:10; width:20px; height:20px; pointer-events:none; }
+.study-reading-meter { width:100%; height:100%; display:grid; place-items:center; color:var(--teal); opacity:.34; font:600 8px/1 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+.study-reading-meter > * { grid-area:1/1; }
+.study-reading-meter > svg:first-child { width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.6; transform:rotate(-90deg); }
+.study-reading-meter circle:first-child { opacity:.22; }
+.study-reading-elapsed { stroke-linecap:round; stroke-dasharray:100; stroke-dashoffset:100; }
+.study-reading-meter[data-phase=reading] .study-reading-elapsed { animation:study-reading-fill var(--read-time) linear forwards; }
+.study-reading-meter:is([data-phase=saving],[data-phase=done]) .study-reading-elapsed { stroke-dashoffset:0; }
+.study-reading-meter:is([data-phase=done],[data-phase=credited]) { animation:study-reading-fade .3s 1.2s forwards; }
+@keyframes study-reading-fill { to { stroke-dashoffset:0; } }
+@keyframes study-reading-fade { to { opacity:0; } }
+@media (prefers-reduced-motion:reduce) {
+  .study-reading-meter[data-phase=reading] .study-reading-elapsed { animation-timing-function:steps(5,end); }
+}
+
+.lc-study .study-reading-board{min-width:0;max-width:100%}
+.lc-study .study-reading-card .lc-net-reading{font-size:inherit}
+.lc-study .study-reading-card small{color:var(--muted);display:inline-block;margin-bottom:.4em}
+.lc-study .study-reading-card p{overflow-wrap:anywhere}
+.lc-reading-shell{display:grid;gap:16px;min-width:0}
+.lc-reading-intro{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px;flex-wrap:wrap;background:var(--teal-soft);border-radius:10px}
+.lc-reading-intro>div{display:grid;gap:6px}
+.lc-reading-intro h3,.lc-reading-intro p{margin:0}
+.lc-reading-intro p,.lc-reading-shell small{font-size:var(--ui-caption);color:var(--muted)}
+.lc-reading-selector{display:grid;gap:7px}
+.lc-reading-selector>summary{cursor:pointer}
+.lc-reading-selector>div{display:grid;max-height:310px;overflow:auto;gap:4px;padding:10px 0}
+.lc-reading-selector label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;padding:8px 4px;gap:10px;overflow-wrap:anywhere}
+.lc-reading-selector input[type=checkbox]{width:18px;height:18px;accent-color:var(--teal)}
+.lc-reading-selector input[type=search]{padding:8px 10px;width:100%}
+.lc-reading-practice{display:grid;gap:14px}
+.lc-reading-practice[hidden]{display:none}
+.lc-reading-practice h3{overflow-wrap:anywhere}

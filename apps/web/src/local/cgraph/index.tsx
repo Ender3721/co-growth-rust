@@ -15,7 +15,7 @@ import {useAccount,type AccountControls} from "../useAccount";
 import {localLibrary,failure,type Catalog} from "../repository";
 import {fromSpace,toSpace} from "./exchange";
 import {base64,joinDocument} from "./parts";
-import {recent,reopen,transferDraft,spaceSnapshot,visit,updateFile,type Entry} from "./space";
+import {fileSyncChoice,recent,reopen,transferDraft,spaceSnapshot,visit,updateFile,type Entry} from "./space";
 import {ArrowLeft,ArrowLeftRight,HardDrive,Settings2,Workflow,BookOpen} from "lucide-react";
 import {flushSync} from "react-dom";
 import {Activity,createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
@@ -108,7 +108,22 @@ export function FileHost({children}:{children:ReactNode}){
         await closeFile(ref);return;
       }
       tell(nativePlatform&&(mode==="pick"||mode==="pending")&&!compactDocument()?copyNotice:"");
-      try{next.entry=await visit(next.ref,next.doc);}
+      try {
+        next.entry=await visit(next.ref,next.doc);
+        // Opening or re-saving an existing file must never opt it into upload.
+        const device=account.device;
+        if((mode==="cgraph"||mode==="cgraphx")&&device?.personal&&!next.entry.link) {
+          try {
+            const token=session.token;
+            if(await fileSyncChoice(device.account)){
+              const payload=await transferDraft(next.doc);
+              if(token!==session.token)throw Error("当前账号已变化。");
+              next.entry=await updateFile(next.ref,{action:"link",space:"personal",...payload});
+              tell(t("已关联个人空间，可在「复制或同步」中停止。"));
+            }
+          } catch(e) { tell(t("文件已保存在本地，未能自动关联。{0}",t(failure(e)))); }
+        }
+      }
       catch(e){tell(t("文件已打开，本地空间记录未更新。{0}",t(failure(e))));}
       const show=()=>{setFiles(current=>[...current,next]);activate(next);};
       if(nativePlatform==="macOS")flushSync(show);else show();

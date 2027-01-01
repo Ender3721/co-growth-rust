@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { GraphPreviewLinks } from "./GraphPreviewLinks";
 import { CanvasOverviewScene, CanvasOverviewTitle } from "./CanvasOverview";
 import { ObjectPicture } from "./CanvasObjectPicture";
@@ -49,15 +49,39 @@ function GeometryPreview({ nodes, edges, labels }: {
   </CanvasOverviewScene>;
 }
 
+// Keep titles, counts and buttons in the document. Only the nearby diagrams
+// need a scene, a font observer and one layout subscription per visible node.
+const previewTargets = new WeakMap<Element, (visible: boolean) => void>();
+let viewport: IntersectionObserver | undefined;
+function useVisiblePreview() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    viewport ??= new IntersectionObserver(entries => {
+      for (const entry of entries) previewTargets.get(entry.target)?.(entry.isIntersecting);
+    }, {rootMargin: "240px 0px"});
+    previewTargets.set(element, setVisible);
+    viewport.observe(element);
+    return () => {
+      viewport?.unobserve(element);
+      previewTargets.delete(element);
+    };
+  }, []);
+  return {ref, visible};
+}
+
 export const CanvasProjectPreview = memo(function CanvasProjectPreview({ canvas, graph = false, file }: {
   canvas: PreviewData | CanvasSummary; graph?: boolean; file?: {labels: boolean};
 }) {
   useUiLanguage();
+  const {ref, visible} = useVisiblePreview();
   const nodes = canvas.preview_nodes || [];
   const label = file ? t("{0}图结构缩略图", canvas.title) : graph ? t("{0}联图缩略图", canvas.title) : t("{0}画布缩略图", canvas.title);
-  return <div className={`canvas-project-preview${nodes.length ? " has-real-preview" : ""}${file ? " cg-structure" : ""}`}
+  return <div ref={ref} className={`canvas-project-preview${nodes.length ? " has-real-preview" : ""}${file ? " cg-structure" : ""}`}
     role={file ? "img" : undefined} aria-label={label}>
-    {nodes.length ? <GeometryPreview nodes={nodes} edges={canvas.preview_edges || []} labels={file?.labels ?? true}/> : <div className="canvas-preview-empty"><Network size={23} /><span>{file?t("空白图文档"):graph?t("空白联图"):t("空白画布")}</span></div>}
+    {nodes.length ? visible && <GeometryPreview nodes={nodes} edges={canvas.preview_edges || []} labels={file?.labels ?? true}/> : <div className="canvas-preview-empty"><Network size={23} /><span>{file?t("空白图文档"):graph?t("空白联图"):t("空白画布")}</span></div>}
     <span className="canvas-preview-count">{canvas.node_count} {t("个节点")}</span>
   </div>;
 });

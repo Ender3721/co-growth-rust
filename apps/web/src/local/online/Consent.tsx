@@ -1,3 +1,4 @@
+import {t} from "../../i18n";
 import {useEffect,useRef} from "react";
 import {ExternalLink,RefreshCw} from "lucide-react";
 import type {AccountControls} from "../useAccount";
@@ -13,14 +14,16 @@ export function Consent({account:a,compact=false}:{account:AccountControls;compa
     return ()=>window.removeEventListener("focus",focus);
   },[a.device?.id,a.offline,a.onlineAccess,a.reviewUrl]);
   if(a.offline||!a.device)return null;
-  if(a.onlineAccess&&compact)return <p className="lc-muted">在线功能已授权 · 好友、知我问答、痕迹广场和回收空间</p>;
+  if(a.onlineAccess&&compact)return <p className="lc-muted">{t("在线功能已授权")}
+    {a.device.personal&&a.reviewUrl&&<> · <a href={a.reviewUrl} target="_blank" rel="noreferrer noopener">{a.workspaceAccess?t("管理个人空间操作权限"):t("授权个人空间操作")}</a></>}
+  </p>;
   return <section className="lc-online-consent">
-    <h3>开启在线功能</h3>
-    <p>请在官网确认设备尾号 <b>{a.device.id.slice(-6).toUpperCase()}</b>。确认后回到这里即可使用好友、知我问答、痕迹广场和回收空间。</p>
+    <h3>{t("开启在线功能")}</h3>
+    <p>{t("请在官网确认设备尾号 {0}。确认后回到这里即可使用好友、知我问答、痕迹广场和回收空间。",a.device.id.slice(-6).toUpperCase())}</p>
     <div>
-      {a.reviewUrl&&<a href={a.reviewUrl} className="primary-button inline" target="_blank" rel="noreferrer noopener">前往官网确认 <ExternalLink size={14}/></a>}
+      {a.reviewUrl&&<a href={a.reviewUrl} className="primary-button inline" target="_blank" rel="noreferrer noopener">{t("前往官网确认")} <ExternalLink size={14}/></a>}
       <button className="secondary-button inline" disabled={a.checkingOnline} onClick={()=>void a.checkOnline()}>
-        <RefreshCw size={14}/>{a.checkingOnline?"核对中…":"刷新授权"}</button>
+        <RefreshCw size={14}/>{a.checkingOnline?t("核对中…"):t("刷新授权")}</button>
     </div>
   </section>;
 }

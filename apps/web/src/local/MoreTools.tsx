@@ -45,7 +45,7 @@ export function MoreTools(props:Props){
   function online(path:string,icon:ReactNode,label:string,detail:string){
     if(offline&&props.hideOffline)return null;
     return <a href={offline?undefined:"https://co-growth.cn/#"+path} aria-label={t(label)} aria-disabled={offline}
-      rel="noreferrer noopener" target="_blank">{icon}<span>{t(label)} <em>{offline?t("离线"):t("网页版")} <ExternalLink size={12}/></em></span><small>{t(detail)}</small></a>;
+      rel="noreferrer noopener" target="_blank">{icon}<span>{t(label)} <em>{offline?t("离线"):t("在云端空间打开")} <ExternalLink size={12}/></em></span><small>{t(detail)}</small></a>;
   }
   async function load(file:File){
     const abort=new AbortController();

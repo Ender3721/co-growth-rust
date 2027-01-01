@@ -137,7 +137,7 @@ mod tests {
         let valid = format!("{}/#connect-device/{}", cloud::site(), "a".repeat(32));
         assert!(approval(&valid.parse().unwrap()));
         assert!(approval(&format!("{valid}/online").parse().unwrap()));
-        for tool in ["model-reviews", "information", "file-reverse-rag"] {
+        for tool in ["model-reviews", "information", "file-reverse-rag", "vision", "team", "settings", "team/573fa28a-003b-4cca-8d22-8c052e633b19"] {
             let link = format!("{}/#{tool}", cloud::site());
             assert!(approval(&link.parse().unwrap()));
             assert!(!approval(&format!("{link}?extra").parse().unwrap()));

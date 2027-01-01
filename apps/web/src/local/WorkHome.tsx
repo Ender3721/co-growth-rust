@@ -1,7 +1,7 @@
 import {LOCAL_FILES} from "./cgraph/space";
 import {getUiLanguage,t,useUiLanguage} from "../i18n";
 import {useEffect,useState,type ReactNode} from "react";
-import {Footprints,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Plus,Search,Settings,UsersRound,X} from "lucide-react";
+import {Footprints,Sparkles,Trash2,ArrowUpRight,Blocks,BrainCircuit,ChevronRight,LayoutDashboard,Lightbulb,Menu,Search,Settings,UsersRound,X} from "lucide-react";
 import type {ObjectKind} from "@co-growth/contracts/graph";
 import {CanvasIcon,CardIcon,FriendIcon,LinkedGraphIcon} from "../ConceptIcons";
 import {SidebarResizeHandle} from "../SidebarResizeHandle";
@@ -37,11 +37,9 @@ type Props={
   page:(panel?:Panel,filter?:Filter,id?:string)=>void; build:()=>void;
 };
 
-function Overview({current,catalog,createCanvas,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
+function Overview({connection,catalog,createCanvas,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
   const counts=catalog.counts;
   const read=enabled("object.operations");
-  const edit=enabled("canvas.workspace");
-  const views=[...catalog.views].sort((a,b)=>Number(b.id===current?.id)-Number(a.id===current?.id));
   const go=(kind:ObjectKind)=>page("library",kind);
   const metrics=read&&counts&&<div className="stat-band">
         {kinds.map(kind=>{const Icon=icons[kind];return <button key={kind} className="metric" onClick={()=>go(kind)}>
@@ -53,21 +51,12 @@ function Overview({current,catalog,createCanvas,page,selectView,enabled,build,bu
       connected={connected} enabled={enabled} page={page} createCanvas={createCanvas} open={selectView} build={build} busy={busy}/>}
     <div className="workbench-overview">
       {enabled("home.activity")?<PersonalActivityHeatmap key={space} activity={catalog.activity} accountActivity={catalog.accountActivity}>{metrics}</PersonalActivityHeatmap>:metrics}
-      {enabled("plans.ui")&&<PersonalPlans key={space} space={space}/>}
+      {enabled("plans.ui")&&<PersonalPlans key={space} space={space} offline={connection.offline} cloud={space==="personal"&&connection.workspaceAccess}/>}
       <section className="dashboard-main dashboard-summaries">
-        <div className="section-block">
-          <div className="section-title compact"><h2>{t("我的画布")}</h2>
-            {edit&&<button className="secondary-button inline compact" onClick={createCanvas}><Plus size={16}/>{t("新建画布")}</button>}
-          </div>
-          {!edit?<p>{t("画布编辑已暂停。")}<button className="lc-text" onClick={()=>page("settings")}>{t("打开基础设置")}</button></p>:
-            views.length?<div className="lc-resume">
-              {views.slice(0,6).map(v=><button key={v.id} onClick={()=>selectView(v.id)} disabled={busy}>
-                <CanvasIcon size={22}/><span>{v.title}<small>{v.count} {t("张卡片")}</small></span>
-                {v.id===current?.id?<b>{t("打开画布")} <ArrowUpRight size={15}/></b>:<ChevronRight size={17}/>}
-              </button>)}
-              {views.length>6&&<button onClick={()=>go("canvas")}>{t("查看全部画布")} <ChevronRight size={16}/></button>}
-            </div>:<button className="lc-text" onClick={createCanvas}>{t("创建第一幅画布")}</button>}
-        </div>
+        <a className="product-intro" href="https://co-growth.cn/#vision" target="_blank" rel="noreferrer noopener">
+          <span><strong>{t("探索 Co-Growth")}</strong><small>{t("了解卡片、联图和画布怎样一起使用")}</small></span>
+          <ArrowUpRight aria-hidden="true" size={21}/>
+        </a>
         {!enabled("home.start")&&<div className="section-block lc-shortcuts">
           <button onClick={build} disabled={busy}><Blocks size={17}/>{t("构建空间")}<ChevronRight size={15}/></button>
         </div>}
@@ -111,7 +100,8 @@ export function WorkHome(props:Props){
     {mobile&&<button aria-label={t("收起导航")} className="lc-dismiss" onClick={()=>menu(false)}/>}
     <aside id="app-sidebar" className={mobile?"sidebar sidebar-open":"sidebar"} onKeyDown={e=>{if(e.key==="Escape")menu(false);}}>
       <div className="brand-row">
-        <button className="brand-link logo-only" title="Co-Growth" aria-label={t("返回首页")} onClick={()=>{menu(false);page();}}><Brand size={64}/></button>
+        <a className="brand-link logo-only" href="https://co-growth.cn/#vision" target="_blank" rel="noreferrer noopener"
+          title="Co-Growth" aria-label={t("打开 Co-Growth 品牌理念页")}><Brand size={64}/></a>
         <button className="icon-button sidebar-collapse" onClick={()=>collapse(!collapsed)} aria-label={collapsed?t("展开侧栏"):t("收起侧栏")}
           aria-controls="app-sidebar" aria-expanded={!collapsed}>{collapsed?">":"<"}</button>
         <button ref={navigationFocus.close} className="icon-button mobile-close" onClick={()=>menu(false)} aria-label={t("关闭导航")}><X size={18}/></button>

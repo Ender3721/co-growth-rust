@@ -53,7 +53,7 @@ for(const [engine,platform,locale,width,executablePath] of [
     await lang.selectOption("auto");
     await shot("entry");
     await guest.tap();
-    await page.locator(".lc-resume button").first().waitFor();
+    await page.locator(".product-intro").first().waitFor();
     await shot("home");
     await cards.tap();
     await page.locator(".lc-projects .primary-button").first().tap();
@@ -74,7 +74,7 @@ for(const [engine,platform,locale,width,executablePath] of [
     assert.equal(await toolbar.locator("button").last().getAttribute("aria-pressed"),"true");
 
     await home.tap();
-    await page.locator(".lc-resume button").first().tap();
+    await openRecent(page);
     await page.locator(".lc-welcome button").first().tap();
     const body=page.locator('.react-flow__node [contenteditable="true"]:visible,.react-flow__node textarea:visible').last();
     await body.fill("First line\nSecond line\nThird line\nFourth line\nFifth line\nSixth line");
@@ -89,7 +89,7 @@ for(const [engine,platform,locale,width,executablePath] of [
     const restored=await body.boundingBox();
     assert(Math.abs(before.y-restored.y)<3,"keyboard changed canvas coordinates");
     await page.evaluate(()=>window.dispatchEvent(new Event("cg-native-save")));
-    await page.getByRole("button",{name:en?"More tools":"更多功能",exact:true}).tap();
+    await page.getByRole("button",{name:en?"More tools":"其他功能",exact:true}).tap();
     const tools=page.locator("dialog.lc-tools");
     const options=tools.locator(".lc-options");
     await options.waitFor();
@@ -163,4 +163,10 @@ for(const [engine,platform,locale,width,executablePath] of [
     await browser.close();
     await stop(server?.child);
   }
+}
+
+async function openRecent(page){
+  const open=page.locator(".dashboard-recent-list .canvas-project-open").first();
+  if(!await open.isVisible())await page.getByRole("button",{name:/最近编辑的画布|Recently edited canvases/i}).first().click();
+  await open.click();
 }

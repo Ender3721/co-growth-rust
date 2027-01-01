@@ -21,3 +21,7 @@
 .lc-space-edit p{flex-basis:100%}
 .lc-space-edit>div{margin-left:auto}
 .lc-spaces .lc-space-edit p[role=alert]{color:var(--coral)}
+
+.lc-space-info>a,.lc-spaces .lc-space-toolbar>a{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.lc-spaces .lc-space-toolbar h3{margin:0}
+.lc-space-info h3{overflow-wrap:anywhere}

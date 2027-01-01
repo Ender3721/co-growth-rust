@@ -1,7 +1,7 @@
 //! One project per object. Only personal knowledge cards sync pin preferences.
 use crate::{db::Store, model::*};
 use information_core::placement::Edge;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -66,6 +66,17 @@ impl Store<'_> {
                 return Err(Error::Invalid);
             }
         }
+        // Never match by title or local UUID. Only the current owner may act
+        // on a confirmed sync mapping, and never from an unsent revision.
+        let mut account_card = if q.kind == "card"
+            && self.space == "personal"
+            && self.audience == crate::runtime::Audience::Personal
+            && active.contains("device.sync")
+            && self.db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sync_items')", [], |r| r.get::<_,bool>(0))?
+        {
+            Some(self.db.prepare_cached("SELECT remote,stamp FROM sync_items
+                WHERE kind='card' AND local=? AND clean=? AND refresh=0")?)
+        } else { None };
         let mut stmt = crate::sync::dates::query(
             *self,
             concat!(
@@ -92,6 +103,24 @@ impl Store<'_> {
             });
             let body = row.get::<_, Option<String>>(8)?.unwrap_or_default();
             if q.kind == "card" {
+                if let Some(ref mut stmt) = account_card {
+                    if let Some((remote, stamp)) = stmt
+                        .query_row(params![key, row.get::<_, u64>(2)?], |r| {
+                            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                        })
+                        .optional()?
+                    {
+                        if uuid::Uuid::parse_str(&remote).is_ok_and(|id| id.to_string() == remote) {
+                            item["accountCard"] = json!(remote);
+                            if stamp.starts_with("protected:") {
+                                item["viewProtected"] = json!(true);
+                                item["privacyLocked"] = json!(true);
+                                items.push(item);
+                                continue;
+                            }
+                        }
+                    }
+                }
                 if locked.contains(&key) {
                     item["privacyLocked"] = json!(true);
                     items.push(item);

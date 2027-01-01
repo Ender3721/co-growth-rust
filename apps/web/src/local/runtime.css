@@ -182,3 +182,11 @@ html[data-web-skin] .run-app .mm-footer i.static {border-color:var(--run-fixed)}
  .run-app[data-mobile] .mm-tools {flex-wrap:nowrap;flex-shrink:0;white-space:nowrap;overflow:auto;padding-block:4px}
  .run-app[data-mobile] .mm-levels {flex:none;width:auto}
 }
+
+.run-list-module{display:flex;min-width:0;align-items:center;gap:6px}
+.run-list-module .run-item{flex:1;min-width:0}
+.run-list-module .run-toggle,.run-list-module .run-install{flex:none;margin-inline-end:10px}
+.run-list-module button.run-toggle{display:flex;align-items:center;border-radius:20px;border:1px solid var(--line-strong);padding:2px;width:40px;height:24px;min-height:0;background:var(--surface)}
+.run-toggle:before{display:block;content:"";width:18px;height:18px;border-radius:50%;background:var(--muted)}
+.run-list-module button.run-toggle[aria-checked=true]{background:var(--teal);justify-content:flex-end}
+.run-toggle[aria-checked=true]:before{background:var(--paper)}

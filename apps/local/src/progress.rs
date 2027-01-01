@@ -1,5 +1,7 @@
 //! Extension-owned progress. References never carry permission to mutate cards.
 use crate::{db::Store, model::*};
+#[path = "reading.rs"]
+pub mod reading;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -122,6 +124,6 @@ impl Store<'_> {
         let items=q.query_map([self.space],|r|Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
             "version":r.get::<_,u64>(2)?,"result":r.get::<_,Option<String>>(3)?,"time":r.get::<_,Option<u64>>(4)?})))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(json!({"items":items}))
+        self.study_items(items)
     }
 }

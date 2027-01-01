@@ -13,7 +13,7 @@ export function WorkspaceActions({files,editing,canRead,more,mobile,open,create,
     {files}
     {editing&&<button aria-label={t("新建卡片")} title={t("新建卡片")} onClick={create}><Plus size={16}/><span>{t("新卡片")}</span></button>}
     {canRead&&<button aria-label={t("对象库")} title={t("对象库")} onClick={()=>open("library")}><Library size={16}/><span>{t("对象库")}</span></button>}
-    {more&&<button aria-label={t("更多功能")} title={t("更多功能")} onClick={()=>open("tools")}><Shapes size={17}/><span>{t("更多")}</span></button>}
+    {more&&<button aria-label={t("其他功能")} title={t("其他功能")} onClick={()=>open("tools")}><Shapes size={17}/><span>{t("更多")}</span></button>}
     <button aria-label={t("设置")} title={t("基础设置")} onClick={()=>open("settings")}><Settings2 size={17}/>{offline&&<OfflineLabel/>}</button>
   </div>;
 }

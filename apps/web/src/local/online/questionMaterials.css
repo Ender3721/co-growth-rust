@@ -1,0 +1,15 @@
+.qa-materials{display:grid;gap:8px;min-width:0;flex:1 1 164px}
+.qa-materials label{display:flex;align-items:center;gap:8px;font-size:13px}
+.qa-materials select{width:auto;max-width:100%;min-width:0;padding:6px 8px;font-size:13px}
+.qa-materials-picker{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.qa-materials-picker input[type=search]{width:100%;min-width:0}
+.qa-materials-tags{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.qa-materials-picker button{padding:4px 8px;color:var(--ink);background:var(--surface);border-radius:8px;border:1px solid var(--line);font-size:12px;overflow-wrap:anywhere;max-width:100%}
+.qa-materials-results{max-height:192px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.qa-materials-results label{padding:6px 4px;cursor:pointer;overflow-wrap:anywhere}
+.qa-materials-results label:hover{background:var(--surface)}
+.qa-materials-results input[type=checkbox]{margin:0;width:16px;height:16px;flex:none}
+.qa-material-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:0}
+.qa-material-row>.chat-image-picker{min-width:0;margin:0;max-width:100%}
+.qa-material-row>.chat-image-picker:has(.chat-image-previews){flex-basis:100%}
+.qa-material-row .chat-image-toolbar button{width:36px;height:36px;padding:0;justify-content:center}

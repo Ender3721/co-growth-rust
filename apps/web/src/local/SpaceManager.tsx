@@ -1,16 +1,41 @@
 import {t} from "../i18n";
+import type {AccountControls} from "./useAccount";
+import {Connection,useRead} from "./online/service";
+import {Status} from "./online/Status";
 import {useState} from "react";
-import {ArrowRight,Cloud,FolderOpen,HardDrive,Pencil,Plus,UserRound} from "lucide-react";
+import {ArrowRight,UsersRound,ExternalLink,Cloud,FolderOpen,HardDrive,Pencil,Plus,UserRound} from "lucide-react";
 import type {Catalog, LocalCommand} from "./repository";
 import {LOCAL_FILES} from "./cgraph/space";
 import "./spaces.css";
 
 type Props={
-  spaces:Catalog["spaces"];current:string;owner?:string;
+  account:AccountControls;counts:Catalog["counts"];spaces:Catalog["spaces"];current:string;owner?:string;
   canCreate:boolean;files:boolean;busy:boolean;sync:boolean;offline:boolean;
   enter:(id:string)=>void;run:(cmd:LocalCommand)=>void;
 };
-export function SpaceManager({spaces,current,owner,canCreate,files,busy,sync,offline,enter,run}:Props){
+type Team={id:string;name:string;role:"owner"|"admin"|"editor"|"viewer";members:number};
+function TeamList({online}:{online:boolean}){
+  const {data,...state}=useRead<{teams:Team[]}>(online?{action:"teams"}:null);
+  const labels={owner:"负责人",admin:"管理员",editor:"编辑",viewer:"只读"};
+  return <>
+    <div className="lc-space-toolbar">
+      <h3>{t("团队空间")}</h3>
+      <a className="lc-text" target="_blank" rel="noopener noreferrer" href="https://co-growth.cn/#team">{t("创建或管理团队")} <ExternalLink size={15}/></a>
+    </div>
+    <Status {...state} data={data}/>
+    {data&&!data.teams.length&&<p className="lc-muted">{t("暂未加入团队")}</p>}
+    <div className="lc-space-list">{data?.teams.map(team=><article key={team.id}>
+      <div className="lc-space-info">
+        <span className="lc-space-avatar"><UsersRound size={21}/></span>
+        <div><h3>{team.name}</h3><p>{t(labels[team.role])} · {t("{0} 位成员",team.members)}</p></div>
+        <a className="lc-text" href={"https://co-growth.cn/#team/"+team.id} target="_blank" rel="noopener noreferrer">
+          {t(team.role==="owner"||team.role==="admin"?"管理团队":"查看团队")} <ExternalLink size={15}/>
+        </a>
+      </div>
+    </article>)}</div>
+  </>;
+}
+export function SpaceManager({account,counts,spaces,current,owner,canCreate,files,busy,sync,offline,enter,run}:Props){
   const [editing,edit]=useState<string>();
   const [name,type]=useState("");
   const selected=spaces.find(s=>s.id===editing);
@@ -49,6 +74,7 @@ export function SpaceManager({spaces,current,owner,canCreate,files,busy,sync,off
               <p>{local?t("打开这台设备上的 .cgraph 和 .cgraphx 文件"):<>
                 {personal&&sync?<><Cloud size={14}/>{offline?t("联网后同步"):t("自动双向同步")}</>:t("仅保存在本机")}
                 {row.canvases!=null&&" · "+t("{0} 幅画布",row.canvases)}
+                {personal&&counts&&" · "+t("{0} 幅联图",counts.graph)+" · "+t("{0} 张卡片",counts.card)}
               </>}</p>
             </div>
             <div className="lc-space-actions">
@@ -61,5 +87,10 @@ export function SpaceManager({spaces,current,owner,canCreate,files,busy,sync,off
         </article>;
       })}
     </div>
+    <Connection.Provider value={account}>
+      <TeamList key={account.device?.id||"guest"} online={account.workspaceAccess&&!offline}/>
+    </Connection.Provider>
+    {!account.workspaceAccess&&account.device?.personal&&account.reviewUrl&&<a className="lc-text" href={account.reviewUrl}
+      target="_blank" rel="noreferrer noopener">{t("授权后在本机查看团队列表")}</a>}
   </>;
 }

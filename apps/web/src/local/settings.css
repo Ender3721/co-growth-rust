@@ -40,3 +40,14 @@
   .lc-settings .skin-layout{display:flex;flex-direction:column}
   .lc-settings .skin-preview{display:none}
 }
+
+.lc-site-action{display:inline-flex;align-items:center;gap:5px;margin:6px 0;color:var(--teal);text-decoration:none;overflow-wrap:anywhere}
+.lc-site-action:hover{text-decoration:underline}
+.lc-site-action[aria-disabled=true]{color:var(--muted);cursor:default}
+.lc-delete-account{color:var(--danger,#bc4743);font-weight:600}
+.lc-profile-info,.lc-profile-gem{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.lc-profile-info>span{overflow-wrap:anywhere}
+.lc-profile-gem>div{min-width:min(100%,240px);flex:1;line-height:1.6}
+.lc-settings .lc-preference{flex-wrap:wrap}
+.lc-guide-steps{padding-inline-start:22px;line-height:1.8}
+.lc-settings :is(#lc-model-settings,.settings-section){scroll-margin-top:50px}

@@ -10,6 +10,7 @@ import {Prompt,useGraphFiles} from "./index";
 export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
   useUiLanguage();
   const files=useGraphFiles();
+  const [filter,setFilter]=useState("all");
   const [samples,choose]=useState(false);
   const [items,show]=useState<Entry[]>(),[error,tell]=useState("");
   const [revision,refresh]=useState(0);
@@ -24,8 +25,8 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
     return ()=>controller.abort();
   },[revision]);
   const term=query.trim().toLowerCase();
-  const visible=items?.filter(f=>!term||(f.title+" "+f.name).toLowerCase().includes(term)||
-    f.previewTitles?.some(title=>title.toLowerCase().includes(term)));
+  const visible=items?.filter(f=>(filter==="all" || (filter==="linked")===!!f.link) && (!term||(f.title+" "+f.name).toLowerCase().includes(term)||
+    f.previewTitles?.some(title=>title.toLowerCase().includes(term))));
   const missing=items?.filter(f=>f.nodes>0&&(!f.previewTitles||f.previewCurrent===false));
   async function updatePreviews(){
     if(building||!missing?.length)return;
@@ -54,6 +55,12 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
       <div><span>LOCAL FILES</span><h2 id="local-space-title">{t("本地空间")}</h2>
         <p>{t("文件保存在这台设备上。打开文件后，可复制或同步到其他空间。")}</p></div>
       <div className="library-header-controls">
+        <label className="card-view-selector"><span>{t("分类")}</span>
+          <select aria-label={t("文件同步状态")} value={filter} onChange={e=>setFilter(e.target.value)}>
+            <option value="all">{t("全部")}</option><option value="offline">{t("仅本地文件")}</option>
+            <option value="linked">{t("已关联空间")}</option>
+          </select>
+        </label>
         {!!missing?.length&&<button className="secondary-button inline" disabled={building} onClick={()=>void updatePreviews()}
           title={t("读取最近打开的图文档，在本机补齐节点标题，不修改文件。")}><RefreshCw size={16}/>{building?t("正在更新缩略图…"):t("补齐缩略图")}</button>}
         <LanguageButton className="secondary-button inline"/>
