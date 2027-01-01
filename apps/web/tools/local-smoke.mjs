@@ -339,7 +339,19 @@ try{
   await page.getByLabel("我的回答").fill("先自己答一道题");
   const study=page.locator(".lc-study");
   await study.getByRole("button",{name:"阅读式学习",exact:true}).click();
-  await study.locator(".lc-reading-selector input[type=checkbox]").first().check();
+  // Membership is controlled by the persisted response, not the click itself.
+  const firstStudyCard=study.locator(".lc-reading-selector input[type=checkbox]").first();
+  assert.equal(await firstStudyCard.isChecked(),false);
+  const [membership]=await Promise.all([
+    page.waitForResponse(response=>response.url().endsWith("/reading")&&response.request().method()==="POST"
+      &&response.request().postDataJSON()?.action==="membership"),
+    firstStudyCard.click()
+  ]);
+  assert(membership.ok());
+  assert.equal((await membership.json()).study_enabled,true);
+  await study.getByText("已加入 1 张 · 今日已读 0 张",{exact:true}).waitFor();
+  assert(await firstStudyCard.isChecked());
+  assert.equal(await study.locator(".study-reading-card").count(),1);
   const dwellCard=study.locator(".study-reading-card").first();
   await dwellCard.hover();
   await study.locator(".study-reading-meter[data-phase=reading]").waitFor();
