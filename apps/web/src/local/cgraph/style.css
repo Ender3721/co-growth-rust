@@ -26,11 +26,12 @@
 .cg-languages code{display:block;color:var(--teal);font-size:12px;margin-top:5px}
 .cg-languages p{font-size:13px}
 .cg-syntax{font-size:12px;font-weight:600;line-height:1.3;color:var(--teal);white-space:nowrap}
-.lc-projects.cg-local-space .canvas-library-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 20px}
+.lc-projects.cg-local-space .canvas-library-head{display:flex;flex-flow:row wrap;align-items:flex-end;gap:14px 20px}
 .lc-projects.cg-local-space .canvas-library-head>div:first-child{flex:1 1 20rem;min-width:min(100%,17rem)}
 .lc-projects.cg-local-space .library-header-controls{flex:1 1 auto;flex-wrap:wrap;align-items:flex-end;justify-content:flex-start;max-width:100%;gap:8px}
 .lc-projects.cg-local-space .library-header-controls>*{max-width:100%}
-.lc-projects.cg-local-space .library-header-controls select{width:auto;max-width:100%}
+.lc-projects.cg-local-space .library-header-controls .card-view-selector{flex:0 1 auto;width:max-content;min-width:0;grid-template-columns:minmax(0,1fr)}
+.lc-projects.cg-local-space .library-header-controls select{width:100%;min-width:0;max-width:100%}
 @media(max-width:760px){.lc-projects.cg-local-space .canvas-library-head>div:first-child{flex-basis:auto;width:100%}}
 .cg-file-editor .lc-header .lc-right button{white-space:nowrap}
 .cg-file-editor .lc-header{grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(max-content,1fr)}

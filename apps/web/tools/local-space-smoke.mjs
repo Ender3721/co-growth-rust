@@ -129,6 +129,43 @@ async function check(signedIn){
     await page.setViewportSize({width:390,height:800});
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await shot("compact-list");
+    if(!signedIn){
+      const heading=page.locator("#local-space-title");
+      const dialog=page.locator("dialog.cg-languages");
+      const changeLanguage=async(name,language)=>{
+        await click(name);
+        await dialog.locator("select").first().selectOption(language);
+        await dialog.locator("footer button").last().click();
+        await dialog.waitFor({state:"detached"});
+      };
+      const checkHeader=async width=>{
+        await page.setViewportSize({width,height:800});
+        const layout=await heading.evaluate(async title=>{
+          await document.fonts.ready;
+          const head=title.closest(".canvas-library-head"),controls=head.querySelector(".library-header-controls");
+          const rect=el=>el.getBoundingClientRect();
+          const range=document.createRange();range.selectNodeContents(title);
+          const boxes=Array.from(controls.querySelectorAll("button,select"),rect).filter(b=>b.width);
+          return {
+            lines:range.getClientRects().length,
+            space:rect(controls).top-rect(head.querySelector("p")).bottom,
+            visible:boxes.length,
+            clipped:boxes.some(b=>b.left< -1||b.right>innerWidth+1),
+            overlap:boxes.some((b,i)=>boxes.slice(i+1).some(a=>
+              Math.min(a.right,b.right)>Math.max(a.left,b.left)+1&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+1))
+          };
+        });
+        assert(layout.visible>=5&&layout.lines===1&&layout.space<28&&!layout.clipped&&!layout.overlap,
+          width+"px local file actions: "+JSON.stringify(layout));
+      };
+      await checkHeader(852);
+      await changeLanguage("语言设置","en");
+      await page.locator("#local-space-title",{hasText:"Local files"}).waitFor();
+      for(const width of [390,720,852,1280])await checkHeader(width);
+      await changeLanguage("Language settings","auto");
+      await page.locator("#local-space-title",{hasText:"本地空间"}).waitFor();
+      console.log("PASS local file heading, category and file actions fit Chinese and English split views");
+    }
     await page.setViewportSize({width:1440,height:900});
     await page.getByLabel("搜索本地空间").fill("没有结果");
     await page.getByText("没有匹配的本地文件").waitFor();
