@@ -1,0 +1,64 @@
+.canvas-fullscreen-stage:has(.directory-tabs)>.guide-open,
+.canvas-fullscreen-stage:has(.directory-tabs)>.guide-tasks{right:320px;top:76px}
+@media(max-width:860px){
+  .canvas-fullscreen-stage:has(.directory-tabs)>.guide-open,
+  .canvas-fullscreen-stage:has(.directory-tabs)>.guide-tasks{right:12px;top:130px}
+  .canvas-fullscreen-stage:has(.guide-open) .canvas-engineering-panel:has(.directory-tabs){margin-top:40px}
+}
+.directory-tabs,.directory-head,.directory-crumb,.directory-item,.directory-name,.directory-progress,
+.directory-search,.directory-error,.directory-controls,.directory-link{display:flex;align-items:center;gap:6px}
+.directory-tabs{flex:none;gap:3px;padding:4px;margin:8px 10px 0;border-radius:8px;background:var(--surface,#f3f6f5)}
+.directory-tabs button,.directory-pane button,.directory-start button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;background:none;padding:4px;border-radius:5px;min-width:0;min-height:24px}
+.directory-tabs button{flex:1;font-weight:500}
+.directory-tabs button[aria-pressed=true]{background:var(--paper,#fff);color:var(--teal);box-shadow:0 1px 4px #19382e17}
+.directory-start,.directory-pane{display:flex;min-height:0;flex:1;flex-direction:column;padding:8px 10px;overflow:auto;overscroll-behavior:contain}
+.directory-start{align-items:center;text-align:center;gap:8px;padding:14px 20px}
+.directory-emblem{display:grid;place-items:center;margin-top:auto;flex:none;width:46px;height:46px;border-radius:14px;color:var(--teal);background:color-mix(in srgb,var(--teal) 10%,transparent)}
+.directory-start strong{font-size:14px}
+.directory-start p,.directory-settings p,.directory-offline{margin:0;line-height:1.65;color:color-mix(in srgb,var(--ink) 77%,transparent)}
+.directory-start .directory-connect{background:var(--teal);color:var(--paper,#fff);padding:8px 12px;border-radius:7px;width:100%;margin-top:3px;flex:none}
+.directory-start small{margin-bottom:auto}
+.directory-start small,.directory-pane small{color:color-mix(in srgb,var(--ink) 68%,transparent);font-size:11px}
+.directory-pane svg{flex:none}
+.directory-pane button:not(:disabled):hover,.directory-tabs button:not([aria-pressed=true]):hover{color:var(--teal);background:color-mix(in srgb,var(--teal) 8%,transparent)}
+.directory-head{flex:none;gap:2px;margin-bottom:6px}
+.directory-head button:first-child{margin-right:auto;justify-content:flex-start;flex:1}
+.directory-head small{flex:none;margin-right:4px;display:inline-flex;align-items:center;gap:4px}
+.directory-head small:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.directory-head small[data-live=true],.directory-name .is-folder,.directory-add svg,.directory-progress svg{color:var(--teal)}
+.directory-head strong,.directory-name bdi,.directory-name small,.directory-link span,.directory-crumb span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block}
+.directory-search{border:1px solid var(--line);padding:0 8px;border-radius:7px;min-height:30px;color:var(--ink)}
+.directory-search:focus-within{outline:1px solid var(--teal)}
+.directory-search input{font:inherit;outline:0;border:0;background:none;color:inherit;width:100%;padding:4px 0;min-width:0}
+.directory-crumb,.directory-progress{min-height:30px;flex:none;gap:4px;font-size:11px}
+.directory-crumb{margin-top:3px;border-bottom:1px solid var(--line)}
+.directory-crumb span,.directory-progress span,.directory-link span,.directory-name span{min-width:0;flex:1;text-align:left}
+.directory-crumb span{direction:rtl;text-align:left;unicode-bidi:plaintext}
+.directory-crumb button,.directory-progress button{flex:none}
+.directory-list{min-height:76px;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.directory-list p{text-align:center;opacity:.75;margin:20px 0}
+.directory-item{gap:1px;min-height:30px;border-radius:5px}
+.directory-item:hover{background:var(--surface,#f4f7f5)}
+.directory-item .directory-name{flex:1;justify-content:flex-start;padding:6px 4px;text-align:left;gap:7px}
+.directory-name>small,.directory-link small,.directory-item .directory-add{flex:none}
+.directory-item .directory-add{width:25px;height:25px}
+.directory-progress{padding:0 4px;border-top:1px solid var(--line)}
+.directory-privacy{line-height:1.5;padding:0 4px}
+.directory-error{color:var(--danger,#b04e30);text-align:left;padding:6px 0}
+.directory-error span{flex:1;overflow-wrap:anywhere}
+.directory-error button{flex:none;text-decoration:underline}
+.directory-settings{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px}
+.directory-settings>*{flex:none}
+.directory-controls button,.directory-settings .directory-disconnect{border:1px solid var(--line);padding:5px 8px;flex:1}
+.directory-settings .directory-disconnect{flex:none;margin-top:auto}
+.directory-link{gap:4px}
+.directory-link button:first-child{flex:1}
+.node-header-leading .directory-badge{display:inline-flex;align-items:center;gap:2px;cursor:pointer;border:0;background:none;font:inherit;font-size:10px;color:var(--teal);padding:2px 3px;white-space:nowrap}
+.node-header-leading .directory-badge:is([data-state=missing],[data-state=replaced],[data-state=unavailable]){color:var(--danger,#b04e30)}
+.node-header-leading .directory-badge:hover{background:var(--surface,#f4f7f5);border-radius:3px}
+@container (height < 680px){
+  .canvas-right-dock:has(.directory-pane,.directory-start) .canvas-minimap-area{display:none}
+  .canvas-right-dock:has(.directory-pane,.directory-start) .canvas-minimap-toggle{display:none}
+  .directory-start{gap:6px;padding:10px}
+  .directory-emblem{display:none}
+}

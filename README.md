@@ -46,6 +46,14 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 小地图上方可选「极速」「引领」「工程」。极速问答和生成学习步骤需要已连接的本机模型。未配置模型也能手动填写步骤并放入画布。
 
+### 在画布旁浏览本机目录
+
+Windows 版打开工作台里的画布，点「工程 → 本机目录 → 连接本机目录」。每幅画布可选一个本机文件夹或磁盘。默认只读打开的层级，每页最多 80 项。点文件夹进入，点上箭头返回。目录设置里可开启、暂停或清除跨层文件名索引。索引中或暂停时，搜索只覆盖已有记录。
+
+拖入画布或点「+」会保存所选项的名称、相对路径和大小。启用同步的画布也会同步这些信息。原文件保持不变，正文不会自动读取。每幅画布最多关联 512 项。卡片的链接图标可查看本机来源。改名或移动时，能确认文件身份就更新关联，卡片上的原始路径和笔记保持不变。来源丢失或被替换时，点卡片上的状态图标，选择新的本机来源并确认。
+
+当前画布通过 Windows 通知跟踪变化。关闭画布后监听会自动释放，重开时按需核对，已启用的索引会在后台复查。网络盘、重解析点和应用数据目录会跳过。缓存和关联只存放在本机数据目录的 `folder-cache`。清除索引会保留关联，断开目录会移除缓存与关联，卡片和原文件都会保留。批量导入文件夹仍在「工程 → 导入与定位」。
+
 画布工具栏和「文件 → 导出为其他格式」可以打开[图导出面板](docs/Graph-export.md)。可预览并下载 JSON Canvas、GraphML、DOT、Draw.io 或 CSV，支持仅导出选区与隐藏正文。
 
 ## 画布覆字、语义宇宙和会话协作
@@ -58,7 +66,7 @@ Ctrl+S 写回当前文件，Ctrl+Shift+S 按原格式和语法另存一份。原
 
 ## Windows 下载
 
-[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.33/Co-Growth-Local-0.3.33-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.33)
+[下载 Windows 10 / 11 x64 便携版 ZIP](https://github.com/Ender3721/co-growth-rust/releases/download/local-v0.3.34/Co-Growth-Local-0.3.34-windows-x64.zip) · [发布说明与校验值](https://github.com/Ender3721/co-growth-rust/releases/tag/local-v0.3.34)
 
 先保存并关闭旧版。解压后双击 `Co-Growth.exe`，默认在 Tauri 独立窗口使用。再次双击会回到原窗口。在工作台关闭窗口即可退出，编辑中的画布会先保存到本机。升级沿用 `%LOCALAPPDATA%\CoGrowthLocal` 中的本机库。
 
@@ -187,6 +195,8 @@ pnpm test:local
 ~~~
 
 浏览器测试使用独立的临时数据目录。已有 Chromium 时也可以设置 `CHROMIUM_BIN` 指向可执行文件。
+
+Windows 构建后，运行 `node apps/web/tools/local-directory-smoke.mjs` 测试系统选取目录、实时变更、拖放、重启与断开。测试使用独立的临时文件夹。用 `cargo test --release -p co-growth-local --lib million_entries -- --ignored --nocapture --test-threads=1` 可单独测量百万条合成元数据的索引、搜索和清理开销。
 
 修改 Rust 后，运行 `rustup target add wasm32-unknown-unknown` 和 `pnpm wasm`，重新生成随源码分发的两个 WebAssembly 模块。
 

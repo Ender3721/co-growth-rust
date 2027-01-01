@@ -45,6 +45,8 @@ pub struct Active {
     #[cfg(all(feature = "native", target_os = "macos"))]
     pub(crate) room_choice: Arc<crate::room::Choice>,
     pub(crate) models: Arc<model_vault::ModelVault>,
+    #[cfg(windows)]
+    pub(crate) directories: Arc<crate::file_tree::Hub>,
     pub(crate) progress: crate::sync::Progress,
     pub db: Arc<Mutex<Connection>>,
     pub device: Option<Device>,
@@ -91,6 +93,11 @@ impl Active {
             room_choice: Default::default(),
             progress: Default::default(),
             models: Arc::new(model_vault::ModelVault::new(dir, device.as_ref())),
+            #[cfg(windows)]
+            directories: Arc::new(crate::file_tree::Hub::new(
+                dir,
+                device.as_ref().map(|d| (d.account.as_str(), d.until)),
+            )?),
             offline: tokio::sync::watch::channel(device.as_ref().is_some_and(|d| d.offline)).0,
             db: Arc::new(Mutex::new(db)),
             device,
@@ -228,6 +235,8 @@ impl Accounts {
         let mut result = next.identity();
         result["session"] = json!(next.key);
         current.models.close();
+        #[cfg(windows)]
+        current.directories.close();
         *current = next;
         Ok(result)
     }

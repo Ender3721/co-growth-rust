@@ -8,6 +8,7 @@ type Options = {
   canvasId: string;
   canEdit: boolean;
   engineering: boolean;
+  localEntry?:{accepts:(transfer:DataTransfer)=>boolean;place:(transfer:DataTransfer,point:{x:number;y:number})=>void};
   cardError: (id: string) => string | undefined;
   onFiles: (files: File[], point: { x: number; y: number }, nodeId?: string) => void;
   onFolder: (event: DragEvent<HTMLDivElement>) => void;
@@ -64,6 +65,11 @@ export function useCanvasFileDrop(options: Options) {
     return {};
   }
   function over(event: DragEvent<HTMLDivElement>) {
+    if(options.localEntry?.accepts(event.dataTransfer)){
+      event.preventDefault();event.stopPropagation();
+      event.dataTransfer.dropEffect=canEdit&&!destination(event).error&&!(event.target as Element).closest(".canvas-right-dock")?"copy":"none";
+      return;
+    }
     if (!hasFiles(event.dataTransfer)) return;
     event.preventDefault(); event.stopPropagation();
     const next = destination(event);
@@ -71,6 +77,12 @@ export function useCanvasFileDrop(options: Options) {
     setDragging(true); setHint(next); touch();
   }
   function drop(event: DragEvent<HTMLDivElement>) {
+    if(options.localEntry?.accepts(event.dataTransfer)){
+      event.preventDefault();event.stopPropagation();clear();
+      if(canEdit&&!destination(event).error&&!(event.target as Element).closest(".canvas-right-dock"))
+        options.localEntry.place(event.dataTransfer,{x:event.clientX,y:event.clientY});
+      return;
+    }
     if (!hasFiles(event.dataTransfer)) return;
     event.preventDefault(); event.stopPropagation(); clear();
     const target = destination(event);

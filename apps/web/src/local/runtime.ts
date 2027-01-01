@@ -15,6 +15,7 @@ export const phaseNames={absent:"未加入",disabled:"本机已关闭",blocked:"
 type Phase=keyof typeof phaseNames;
 export type Runtime={
   appVersion:string;
+  localDirectories?:boolean;
   phases:Record<string,Phase>;
   diagram:import("../features/module-map").Diagram;
   catalog:{modules:Record<string,Implementation>;slots:Record<string,Slot>};

@@ -25,6 +25,7 @@ import { CanvasImageTextContext } from "./CanvasImageTextContext";
 import { selectedImageText, imageSelectionBox, validImageText, imageTextKey, type CanvasImageText, type CanvasImageSelection } from "./canvasImageText";
 import { activeShortcutRoot, matchesShortcut, shortcutAria, shortcutLabel, shortcutTargetAllowed, shortcutTitle, useShortcutBindings, useShortcutActions, type ShortcutId, type ShortcutHandlers } from "./keyboardShortcuts";
 import { CanvasEngineeringPanel } from "./CanvasEngineeringPanel";
+import {DirectoryBadge,DirectoryContext,useDirectoryBrowser} from "./features/local-directory";
 import { CanvasAgentConnections, CanvasTitle } from "./CanvasAgentConnections";
 import { useCanvasAgents } from "./AgentCanvasAccess";
 import { CanvasCardActionDialog } from "./CanvasCardActionDialog";
@@ -1226,6 +1227,41 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     multimodalInputRef.current?.click(); setCanvasContextMenu(null);
   });
 
+  const insertDirectoryLink=useLatestCanvasCallback((pin:import("@co-growth/contracts/graph").DirectoryPin,point?:{x:number;y:number})=>{
+    const scope=fileImportScope.current;
+    if(!fileImportMounted.current||scope.canvasId!==detail.canvas.id||scope.token!==session.token||
+      !scope.canEdit||fileImportBusy.current||!allowAddition(1))return false;
+    flushPendingEditors();commitPendingHistory();
+    const latest=latestCanvasStateRef.current;
+    if(latest.nodes.length>=CANVAS_NODE_LIMIT)throw Error(t("当前画布已达上限，请删除部分节点后再导入目录结构"));
+    const stamp=new Date().toISOString();
+    const name=pin.name;
+    const path=pin.path||name;
+    const node:CanvasNode={
+      id:pin.node,type:pin.folder?"folder":"file",title:name,sourceTerm:path,
+      subtitle:pin.folder?t("本机目录"):t("文件 · {0}",formatStructureSize(pin.size)),
+      content:pin.folder?t("相对路径：{0}",path):t("相对路径：{0}\n大小：{1}\n{2}",path,formatStructureSize(pin.size),t("未上传文件本体")),
+      comment:"",media:[],locked:true,collapsed:true,
+      x:point?point.x-STRUCTURE_CARD_WIDTH/2:latest.nodes.reduce((max,n)=>Math.max(max,n.x+canvasCardWidth(n)),20)+70,
+      y:point?point.y-22:110,width:STRUCTURE_CARD_WIDTH,height:180,
+      createdAt:stamp,updatedAt:stamp
+    };
+    const next={...latest,nodes:appendCanvasNodes(latest.nodes,[node])};
+    validateCanvasFileDraft(next);
+    flushSync(()=>{latestCanvasStateRef.current=next;setCanvasNodes(next.nodes);setDirty(true)});
+    commitPendingHistory();
+    if(!point)requestAnimationFrame(()=>{
+      if(activeCanvasIdRef.current===scope.canvasId)void flowInstanceRef.current?.fitView({
+        nodes:[{id:node.id}],padding:.3,duration:250,maxZoom:1
+      });
+    });
+    return true;
+  });
+  const showDirectory=useLatestCanvasCallback(()=>{
+    flushPendingEditors();fastMode.setEnabled(false);setLearningGuideOpen(false);setEngineeringOpen(true);
+  });
+  const directory=useDirectoryBrowser(host?.directory,insertDirectoryLink,showDirectory);
+
   const importEngineeringTree = useCallback(async (entries: EngineeringTreeEntry[], parentId?: string) => {
     const scope = fileImportScope.current, epoch = canvasScopeEpochRef.current;
     const parentAtStart = parentId ? latestCanvasStateRef.current.nodes.find(node => node.id === parentId && node.type === "folder") : undefined;
@@ -1300,6 +1336,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   });
 
   const importDirectoryChildren = useLatestCanvasCallback(async (nodeId: string) => {
+    if(directory?.link(nodeId)){directory.locate(nodeId);return}
     const node = latestCanvasStateRef.current.nodes.find(node => node.id === nodeId && node.type === "folder");
     const scope = fileImportScope.current;
     if (!node || !scope.canEdit || fileImportBusy.current || importingStructure) return;
@@ -1423,6 +1460,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
 
   const fileDrop = useCanvasFileDrop({
     surface: canvasSurfaceRef, canvasId: detail.canvas.id, canEdit, engineering: true,
+    localEntry:directory&&{accepts:directory.over,
+      place:(transfer,point)=>directory.drop(transfer,flowInstanceRef.current?.screenToFlowPosition(point))},
     cardError: id => fileImportBusy.current || importingStructure ? t("正在导入文件，请稍候再拖入。")
       : !latestCanvasStateRef.current.nodes.some(node => node.id === id) ? t("目标卡片已不存在")
       : pendingExplanationIds.has(id) ? t("这张卡片正在生成，请完成后再加入文件。") : undefined,
@@ -2800,6 +2839,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   };
 
   return (
+    <DirectoryContext.Provider value={directory}>
     <CanvasExtensions.Provider value={extensions}><CanvasEditorToolbarSession key={styleScope}><TeamGemProvider teamId={gemTeamId} canvasId={detail.canvas.id} nodeIds={canvasNodes.map(node => node.id)} revision={detail.canvas.version}><ReactFlowProvider key={styleScope}>
       {titleTarget && createPortal(<CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>, titleTarget)}
       <div ref={canvasToolbarRef} className={`canvas-editor-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`} data-searching={searching || undefined}>
@@ -3131,6 +3171,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         onClose={() => setConversationPreview(null)}
       />}
     </ReactFlowProvider></TeamGemProvider></CanvasEditorToolbarSession></CanvasExtensions.Provider>
+    </DirectoryContext.Provider>
   );
 }
 
@@ -3654,6 +3695,7 @@ const CanvasNodeCard = memo(function CanvasNodeCard({ data, selected }: NodeProp
       <header title={data.groupCardCount > 1 ? t("双击选中连通图；右键可收起或收藏") : t("Ctrl+C 复制卡片，Ctrl+V 粘贴；按住 Alt 拖动可复制")} >
         <span className="node-header-leading">{speaker && !node.agentAuthor && data.byline ? <RoomByline line={data.byline}/> : <>{data.basicFrame ? <span className="basic-card-grip" aria-hidden="true" /> : <span className="node-kind" title={nodeLabel(node.type)} aria-label={nodeLabel(node.type)}>{node.type === "folder" ? <Folder size={12} /> : node.type === "file" ? <File size={12} /> : null}{!(node.collapsed && isStructureNode) && (collected ? t("已收藏 · 个人卡片") : nodeLabel(node.type))}</span>}
         </>}
+        {(node.type==="file"||node.type==="folder")&&<DirectoryBadge node={node.id}/>}
         <TeamCanvasGems nodeId={node.id} author={node.agentAuthor} recipient={node.agentRecipient} /></span>
         {titleInHeader && title}
         {node.collapsed&&node.agentRecipient&&<b className="canvas-agent-addressee">{recipientTitle(node.agentRecipient)}</b>}

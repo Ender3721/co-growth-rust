@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import {DirectoryContext,DirectoryPanel,DirectoryTabs} from "./features/local-directory";
 import { ChevronDown, ChevronUp, File, Folder, FolderTree, Upload } from "lucide-react";
 import type { CanvasNode } from "./types";
 import "./canvasEngineeringPanel.css";
@@ -12,11 +13,17 @@ export function CanvasEngineeringPanel({ nodes, allowed, busy, depth, uploadBodi
 }) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState(false);
-  const files = nodes.filter(node => node.type === "folder" || node.type === "file");
+  const directory=useContext(DirectoryContext);
+  const [browse,choose]=useState(true);
+  const focus=useSyncExternalStore(directory?.subscribe??(()=>()=>{}),()=>directory?.read().focus??0);
+  useEffect(()=>{if(focus){choose(true);setCollapsed(false)}},[focus]);
+  const files = collapsed||directory&&browse?[]:nodes.filter(node => node.type === "folder" || node.type === "file");
   const found = files.filter(node => `${node.title}\n${node.sourceTerm || ""}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <aside className={`canvas-learning-guide canvas-engineering-panel nodrag nopan nowheel${collapsed ? " is-collapsed" : ""}`} aria-label="工程模式"
     onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setCollapsed(true); } }}>
-    {!collapsed && <div className="canvas-engineering-content">
+    {!collapsed&&<DirectoryTabs browse={browse} select={choose}/>}
+    {!collapsed&&directory&&browse&&<DirectoryPanel browser={directory} allowed={allowed&&!busy} nodes={nodes} locate={onLocate}/>}
+    {!collapsed && (!directory||!browse)&&<div className="canvas-engineering-content">
       <p>在当前画布组织目录与资料，继续使用常规编辑和引领。</p>
       <div className="canvas-engineering-import">
         <label>目录导入层级<select aria-label="目录导入层级" value={depth} disabled={!allowed || busy} onChange={event => onDepth(Number(event.target.value) as 2 | 3)}>

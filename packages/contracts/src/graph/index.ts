@@ -3,6 +3,7 @@ import { cardMediaSchema } from "../card-editor/index.js";
 import { canvasConnectionSchema } from "./objects.js";
 export * from "./objects.js";
 export * from "./document.js";
+export * from "./directory.js";
 export * from "./flow.js";
 export { makeCanvasDelta, restoreCanvasDelta, type CanvasGraphDelta } from "./delta.js";
 

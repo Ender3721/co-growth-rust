@@ -388,7 +388,7 @@ impl Store<'_> {
         let diagram =
             capability_runtime::architecture::project(&host.graph, &current, &report, evidence);
         Ok(
-            json!({"appVersion":env!("CARGO_PKG_VERSION"),"diagram":diagram,"catalog":host.graph,"device":current,"revision":device.version,
+            json!({"appVersion":env!("CARGO_PKG_VERSION"),"localDirectories":cfg!(windows),"diagram":diagram,"catalog":host.graph,"device":current,"revision":device.version,
             "undo":undo,"hideOffline":hide_offline(self.db)?,"network":host.internet(&report),"report":report,"enabled":report.active,"phases":phases}),
         )
     }

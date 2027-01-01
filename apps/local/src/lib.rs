@@ -7,6 +7,8 @@ mod desktop;
 mod documents;
 mod editor;
 mod explain;
+#[cfg(windows)]
+mod file_tree;
 mod graph_document;
 mod history;
 mod http;
@@ -45,6 +47,10 @@ fn data_dir() -> std::io::Result<PathBuf> {
     Ok(base.join("CoGrowthLocal"))
 }
 pub fn launch() -> std::io::Result<()> {
+    #[cfg(windows)]
+    if file_tree::picker_mode()? {
+        return Ok(());
+    }
     // The Windows event loop owns this thread. Axum runs on the workers.
     let result = tokio::runtime::Runtime::new().and_then(run);
     #[cfg(all(windows, feature = "embedded"))]
@@ -155,6 +161,11 @@ fn run(runtime: tokio::runtime::Runtime) -> std::io::Result<()> {
                 return Err(std::io::Error::other(
                     "本机库正在使用。请先保存内容并关闭旧版。",
                 ));
+            }
+            Err(std::fs::TryLockError::Error(error))
+                if error.kind() == std::io::ErrorKind::Interrupted =>
+            {
+                continue
             }
             Err(std::fs::TryLockError::Error(error)) => return Err(error),
         }

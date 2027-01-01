@@ -366,8 +366,17 @@ async fn change(
     Json(input): Json<crate::runtime::Request>,
 ) -> Reply {
     let audience = a.audience();
-    a.run(move |db| crate::runtime::control(db, audience, input))
-        .await
+    let result = a
+        .run(move |db| crate::runtime::control(db, audience, input))
+        .await?;
+    #[cfg(windows)]
+    if result.0["enabled"]
+        .as_array()
+        .is_some_and(|v| !v.iter().any(|m| m == "canvas.engineering"))
+    {
+        a.directories.stop();
+    }
+    Ok(result)
 }
 async fn guide(Extension(a): Extension<Active>, Path((space, id)): Path<(Id, Id)>) -> Reply {
     a.run(move |db| Store::authorized(db, &space)?.progress(&id))
@@ -408,6 +417,8 @@ async fn canvas_reply(
 }
 pub fn router(a: App) -> Router {
     let routes = Router::new();
+    #[cfg(windows)]
+    let routes = routes.merge(crate::file_tree::routes());
     #[cfg(any(not(feature = "native"), target_os = "macos"))]
     let routes = routes.merge(crate::room::routes(a.accounts.clone(), &a.host));
     routes

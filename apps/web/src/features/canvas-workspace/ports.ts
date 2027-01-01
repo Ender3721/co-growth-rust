@@ -20,6 +20,7 @@ export type CanvasAccess = {
   cards():ReadonlyArray<Readonly<Pick<CanvasNode,"id"|"title">>>;
 };
 export type CanvasHost = {
+  directory?:(request:import("@co-growth/contracts/graph").DirectoryRequest,signal:AbortSignal)=>Promise<unknown>;
   /** When this view has no saved preference, start with a compact reading layout. */
   initialReading?:boolean;
   enabled:(operation:string)=>boolean;

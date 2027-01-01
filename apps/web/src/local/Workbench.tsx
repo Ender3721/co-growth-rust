@@ -6,7 +6,7 @@ import {rebaseCanvasDraft} from "../features/canvas-persistence";
 import {RoomButton} from "./room/RoomButton";
 import {useRoom} from "./room/useRoom";
 import {t,useUiLanguage,useUiLanguagePreference} from "../i18n";
-import {session} from "../api";
+import {post,session} from "../api";
 import {useSpaceFavorites,setObjectFavorite} from "../features/space-objects";
 import type {CanvasAccess,CanvasHost} from "../features/canvas-workspace";
 import type {ObjectReference} from "../features/object-relations";
@@ -142,6 +142,12 @@ export function Workbench({account}:{account:AccountControls}){
   const pending=useRef<{payload:string;key:string}|null>(null);
   const repo=useMemo(()=>localLibrary(space),[space]);
   const current=catalog?.views.find(v=>v.id===detail?.canvas.id);
+  const localDirectories=runtime?.localDirectories&&runtime.enabled.includes("canvas.engineering");
+  const directory=useMemo<CanvasHost["directory"]>(()=>{
+    if(!current?.id || !localDirectories)return;
+    const path="/spaces/"+encodeURIComponent(space)+"/views/"+encodeURIComponent(current.id)+"/directory";
+    return (request,signal)=>post(path,request,{signal,cache:"no-store"});
+  },[space,current?.id,localDirectories]);
   const drafts=usePanelDrafts(space,current?.id);
   const [resetId,restart]=useState(0);
   const draftKey=JSON.stringify([space,current?.id,resetId]);
@@ -500,6 +506,7 @@ export function Workbench({account}:{account:AccountControls}){
     return ()=>window.removeEventListener("cg-memory-link",follow);
   });
   const host:CanvasHost={
+    directory:enabled("canvas.engineering")?directory:undefined,
     initialReading:!!account.roomView&&account.roomView===current?.id,
     modes:(canvas,beforeOpen)=><CanvasModes canvas={canvas} beforeOpen={beforeOpen} quick={enabled("ai.local")} guide={enabled("guide.tasks")} tasks={()=>showGuide(v=>v+1)}/>,
     enabled,explanation,explain:explanation==="available"?explain:undefined,
