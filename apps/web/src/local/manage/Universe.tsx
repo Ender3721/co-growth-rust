@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from "react";
+import {useLayoutEffect,useMemo,useRef,useState} from "react";
 import {Minus,Moon,Plus,RefreshCw,RotateCcw,Sun} from "lucide-react";
 import {CardCluster3D,type ClusterView} from "../../CardCluster3D";
 import type {ClusterData,ClusterPoint} from "../../cardClusterCache";
@@ -13,6 +13,18 @@ function Plane({points,colors,choice,select}:PlaneProps){
   const start=useRef<{x:number;y:number;left:number;top:number;id:number}|null>(null);
   const dragged=useRef(false);
   const svg=useRef<SVGSVGElement>(null);
+  const [unit,setUnit]=useState(1);
+  useLayoutEffect(()=>{
+    const el=svg.current;
+    if(!el)return;
+    const measure=()=>setUnit(Math.max(.05,Math.min(el.clientWidth/1000,el.clientHeight/620)));
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[]);
+  // Keep a minimum on-screen radius even when the entire viewBox fits a phone.
+  const radius=(selected:boolean)=>Math.max((selected?14:9)/Math.sqrt(z),(selected?7:4.5)/(unit*z));
   return <div className="card-cluster-stage">
     <svg ref={svg} viewBox="0 0 1000 620" role="group" aria-label={t("二维聚类图")}
       onPointerDown={e=>{
@@ -33,9 +45,9 @@ function Plane({points,colors,choice,select}:PlaneProps){
       <g transform={`translate(${500+offset.x} ${310+offset.y}) scale(${z})`}>
         {points.map(p=><circle key={p.card_id} role="button" tabIndex={points.length<160?0:-1}
           aria-label={p.title||t("未命名卡片")} aria-pressed={choice===p.card_id}
-          cx={p.x*430} cy={-p.y*255} r={(choice===p.card_id?14:9)/Math.sqrt(z)}
+          cx={p.x*430} cy={-p.y*255} r={radius(choice===p.card_id)}
           fill={colors.get(p.cluster_id)} stroke={choice===p.card_id?"currentColor":"var(--paper,#fff)"}
-          strokeWidth={choice===p.card_id?4:1.2} onClick={()=>{if(!dragged.current)select(p.card_id);}}
+          vectorEffect="non-scaling-stroke" strokeWidth={choice===p.card_id?2.5:1} onClick={()=>{if(!dragged.current)select(p.card_id);}}
           onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(p.card_id);}}}>
           <title>{p.title} · {p.cluster_label}</title></circle>)}
       </g>

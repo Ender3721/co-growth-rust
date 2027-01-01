@@ -143,7 +143,38 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     await press("修改我的评价");assert(!(await include.isChecked()));await close();
     await ready("语义宇宙");await press("2D");await dialog.getByLabel("搜索标题或摘要").fill("聚类点 5");
     await dialog.getByLabel("选择卡片查看摘要").selectOption({index:1});await visible("这是第 5 张卡的摘要",dialog);
-    await shot("universe2d");await dialog.getByLabel("搜索标题或摘要").fill("");await press("3D");await shot("universe3d");await close();
+    const scene=dialog.locator(".mg-universe");
+    const metrics=async mode=>{
+      const data=await scene.evaluate(el=>{
+        const stage=el.querySelector(".card-cluster-stage");
+        const panel=stage.querySelector(":scope>svg,:scope>canvas");
+        const controls=stage.querySelector(".card-cluster-touch-zoom");
+        const bounds=node=>node.getBoundingClientRect();
+        const clips=[stage,panel,controls,...stage.querySelectorAll("button")].some(node=>{
+          const {top,left,right,bottom}=bounds(node),r=bounds(el);
+          return top<r.top-1||left<r.left-1||bottom>r.bottom+1||right>r.right+1;
+        });
+        const sizes=[...stage.querySelectorAll("button svg")].map(x=>Math.max(bounds(x).height,bounds(x).width));
+        return {clips,sizes,height:bounds(panel).height,foot:bounds(controls).height,width:bounds(controls).width};
+      });
+      assert(!data.clips&&data.height>=265&&data.foot>=32&&data.foot<=62&&data.width<200,mode+" "+JSON.stringify(data));
+      if(mode==="2D")assert(data.sizes.length===3&&data.sizes.every(v=>v>=14&&v<=23),JSON.stringify(data));
+      await fit(dialog,mode);
+    };
+    await dialog.getByLabel("搜索标题或摘要").fill("");
+    await metrics("2D");await shot("universe2d");
+    const zoom=dialog.locator(".card-cluster-touch-zoom");
+    await click("放大",zoom);assert.match(await scene.locator("svg>g").first().getAttribute("transform"),/scale\(1\.25\)/);
+    await press("复位视角");
+    await resize(360);await metrics("2D");
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll(".mg-universe circle")).every(n=>n.getBoundingClientRect().width>8.5));
+    await scene.getByRole("button",{name:"聚类点 3",exact:true}).click();
+    await visible("这是第 3 张卡的摘要",dialog);
+    await shot("universe2d-small");
+    await resize(1210);await press("3D");await metrics("3D");await shot("universe3d");
+    await click("放大",zoom);await visible("125%",zoom);
+    await press("复位视角");await visible("100%",zoom);
+    await resize(360);await metrics("3D");await shot("universe3d-small");await resize(1210);await close();
     await ready("文件逆 RAG");const original="如何组织阅读笔记？\n\n整理一个知识主题时，先用卡片记下具体的论点，核对出处，再标出论点间的联系。";
     await dialog.locator("input[type=file]").setInputFiles({name:"材料.txt",mimeType:"text/plain",buffer:Buffer.from(original)});
     await dialog.getByLabel("一并发送的文件名").waitFor();

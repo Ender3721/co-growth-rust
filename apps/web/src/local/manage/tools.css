@@ -3,21 +3,27 @@
 .mg-model .mg-between{gap:4px;line-height:1.7}
 .mg-radar{max-width:100%;margin:auto}
 .mg-dialog input[type=range]{width:100%;accent-color:var(--teal);cursor:pointer;padding:0}
-.mg-universe{min-width:0;border:1px solid var(--line);border-radius:9px;overflow:hidden;color:var(--ink);background:radial-gradient(ellipse at center,var(--paper,#fff),var(--teal-soft))}
+.mg-universe{min-width:0;height:clamp(286px,48dvh,590px);min-height:clamp(286px,48dvh,590px);border:1px solid var(--line);border-radius:9px;overflow:hidden;color:var(--ink);background:radial-gradient(ellipse at center,var(--paper,#fff),var(--teal-soft))}
 .mg-universe[data-night=true]{background:radial-gradient(ellipse at center,#162747,#091533);color:#fff}
-.mg-universe .card-cluster-stage{height:clamp(270px,48dvh,590px);width:100%;position:relative;overflow:hidden;min-width:0}
-.mg-universe .card-cluster-stage>canvas,.mg-universe .card-cluster-stage>svg{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.mg-universe .card-cluster-stage{height:100%;min-height:0;width:100%;position:relative;overflow:hidden;min-width:0;background:transparent;border:0;box-shadow:none}
+.mg-universe .card-cluster-stage>canvas,.mg-universe .card-cluster-stage>svg{display:block;width:100%;height:100%;min-height:0;cursor:grab;touch-action:none}
 .mg-universe .card-cluster-stage>canvas:active,.mg-universe .card-cluster-stage>svg:active{cursor:grabbing}
 .mg-universe .card-cluster-stage circle{cursor:pointer}
 .mg-universe .card-cluster-stage circle:is(:hover,:focus){stroke:currentColor;stroke-width:3px}
 .mg-universe .card-cluster-tooltip{position:absolute;z-index:2;display:grid;gap:4px;max-width:min(255px,80%);max-height:50%;overflow:hidden;padding:10px 12px;color:var(--ink);background:var(--paper,#fff);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 16px #112d311f;pointer-events:none}
 .mg-universe .card-cluster-tooltip span{font-size:.88em;color:var(--teal)}
 .mg-universe .card-cluster-reset-3d,.mg-universe .card-cluster-touch-zoom,.mg-universe .card-cluster-zoom-hint{position:absolute;bottom:12px;z-index:1}
-.mg-universe .card-cluster-touch-zoom{display:flex;gap:4px;right:12px}
-.mg-universe .card-cluster-zoom-hint{left:12px;opacity:.82;font-size:.86em;pointer-events:none}
-.mg-universe .card-cluster-reset-3d{top:12px;bottom:auto;right:12px}
-.mg-universe .card-cluster-touch-zoom button{padding:6px;min-width:36px;background:var(--paper,#fff)}
-@container(max-width:440px){
+.mg-universe .card-cluster-touch-zoom{display:flex;align-items:center;gap:4px;inset:auto 10px 10px auto;width:max-content;color:var(--ink);background:var(--paper,#fff);border-radius:6px;box-shadow:0 2px 9px #14293318}
+.mg-universe .card-cluster-zoom-hint{left:12px;right:auto;opacity:.9;font-size:.83em;pointer-events:none}
+.mg-universe .card-cluster-reset-3d{inset:10px 10px auto auto;width:auto;font-size:.88em;color:var(--ink);background:var(--paper,#fff)}
+.mg-universe .card-cluster-touch-zoom button{width:40px;height:40px;padding:6px;min-width:40px;background:var(--paper,#fff)}
+.mg-universe .card-cluster-touch-zoom button>svg{width:17px;height:17px;min-height:0}
+.mg-universe .card-cluster-touch-zoom output{font-size:.87em;min-width:4ch;text-align:center;font-variant-numeric:tabular-nums}
+@container(max-width:520px){
   .mg-universe .card-cluster-zoom-hint{display:none}
+  .mg-universe .card-cluster-touch-zoom{inset:auto 6px 6px auto}
+  .mg-universe .card-cluster-reset-3d{inset:6px 6px auto auto}
+}
+@container(max-width:440px){
   .mg-model{grid-template-columns:minmax(0,1fr)}
 }
