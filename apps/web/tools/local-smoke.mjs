@@ -336,9 +336,13 @@ try{
   const {exerciseQuestions}=await import("./followup-smoke.mjs");
   await exerciseQuestions({page,click,more,shot,server,headers,view:views[stored.indexOf(target)].id,modelCalls});
   await more("交互学习");
-  await page.getByLabel("我的回答").fill("先自己答一道题");
   const study=page.locator(".lc-study");
-  await study.getByRole("button",{name:"阅读式学习",exact:true}).click();
+  const studyButton=name=>study.getByRole("button",{name,exact:true});
+  const answerBox=study.getByRole("textbox",{name:"我的回答",exact:true});
+  await study.getByText("请先选择想学的卡片。",{exact:true}).waitFor();
+  assert.equal(await answerBox.count(),0);
+  assert(await studyButton("阅读式学习").isDisabled());
+  assert(await studyButton("复习到期卡 · 0 张").isDisabled());
   // Membership is controlled by the persisted response, not the click itself.
   const firstStudyCard=study.locator(".lc-reading-selector input[type=checkbox]").first();
   assert.equal(await firstStudyCard.isChecked(),false);
@@ -351,20 +355,31 @@ try{
   assert.equal((await membership.json()).study_enabled,true);
   await study.getByText("已加入 1 张 · 今日已读 0 张",{exact:true}).waitFor();
   assert(await firstStudyCard.isChecked());
+  assert.deepEqual(await study.locator(".lc-study-stats b").allTextContents(),["1","1","0%"]);
+  await studyButton("阅读式学习").click();
+  await study.locator(".study-reading-card").first().waitFor();
   assert.equal(await study.locator(".study-reading-card").count(),1);
   const dwellCard=study.locator(".study-reading-card").first();
   await dwellCard.hover();
   await study.locator(".study-reading-meter[data-phase=reading]").waitFor();
-  await study.getByRole("button",{name:"返回复习",exact:true}).hover();
+  await studyButton("返回学习概览").hover();
   await study.locator(".study-reading-meter").waitFor({state:"detached"});
   await dwellCard.hover();
   await study.locator(".study-reading-meter[data-phase=reading]").waitFor();
   await shot("reading");
   await study.locator(".study-reading-meter[data-phase=done]").waitFor({timeout:22000});
   await dwellCard.getByText(/熟练度 5%.*今日已读/).waitFor();
-  await study.getByRole("button",{name:"返回复习",exact:true}).click();
-  assert.equal(await page.getByLabel("我的回答").inputValue(),"先自己答一道题");
-  console.log("PASS reading board, continuous dwell, cancellation and return to unfinished practice");
+  await studyButton("返回学习概览").click();
+  await study.getByText("已加入 1 张 · 今日已读 1 张",{exact:true}).waitFor();
+  assert.deepEqual(await study.locator(".lc-study-stats b").allTextContents(),["1","1","5%"]);
+  await studyButton("复习到期卡 · 1 张").click();
+  await study.getByText("本轮剩余 1 张",{exact:true}).waitFor();
+  await answerBox.fill("先自己答一道题");
+  await studyButton("学习设置").click();
+  await module("study.practice");
+  await click("返回工作界面");
+  assert.equal(await answerBox.inputValue(),"先自己答一道题");
+  console.log("PASS selected-only study, continuous reading, cancellation, score and unfinished draft across a settings visit");
   await click("查看原卡片");await click("还需复习");
   await page.getByText(/已完成 1 次/).waitFor();
   await click("学习设置");
@@ -373,6 +388,14 @@ try{
   await click("返回工作界面");await page.getByText(/已完成 1 次 · 按顺序/).waitFor();
   await click("查看原卡片");await click("已掌握");
   await page.getByText(/已完成 2 次/).waitFor();
+  await studyButton("返回学习概览").click();
+  await studyButton("暂无到期卡").waitFor();
+  assert.deepEqual(await study.locator(".lc-study-stats b").allTextContents(),["1","0","5%"]);
+  await studyButton("历史练习").click();
+  const reviewHistory=page.getByRole("dialog",{name:"历史练习"});
+  await reviewHistory.getByText("先自己答一道题",{exact:true}).waitFor();
+  assert.equal(await reviewHistory.locator(".lc-review-list article").count(),2);
+  await reviewHistory.getByRole("button",{name:"关闭",exact:true}).click();
   await click("关闭");await builder();
   await page.locator(".mm-tile").first().waitFor();
   await page.waitForFunction(()=>{
@@ -454,9 +477,17 @@ try{
   const manager=page.locator(".lc-spaces");
   await manager.getByRole("heading",{name:"空间管理"}).waitFor();
   assert.equal(await page.locator(".lc-canvases,.workspace-switch-row").count(),0);
+  const choosePreview=async name=>{
+    const row=manager.getByRole("navigation",{name:"选择要预览的空间"}).getByText(name,{exact:true});
+    await row.click();
+    await manager.getByRole("button",{name:"进入 "+name,exact:true}).waitFor();
+  };
+  await choosePreview("另一个空间");
+  await manager.getByText("正在预览",{exact:true}).waitFor();
   await manager.getByRole("button",{name:"重命名 另一个空间"}).click();
   await manager.getByLabel("空间名称").fill("生物学习");
   await manager.getByRole("button",{name:"保存名称"}).click();
+  await choosePreview("生物学习");
   await manager.getByRole("button",{name:"重命名 生物学习"}).waitFor();
   await manager.getByRole("button",{name:"新建空间"}).click();
   await manager.getByLabel("空间名称").fill("生物学习");
@@ -464,6 +495,7 @@ try{
   assert(await manager.getByRole("button",{name:"创建空间"}).isDisabled());
   await manager.getByRole("button",{name:"取消"}).click();
   await shot("spaces");
+  await choosePreview("个人空间");
   await manager.getByRole("button",{name:"进入 个人空间"}).click();
   await page.locator(".lc-spaces").waitFor({state:"hidden"});
   const nav=async(name,kind)=>{
@@ -478,7 +510,7 @@ try{
   await shot("projects-canvas");
   await nav("联图","graph");await nav("卡片","card");await nav("画布","canvas");
   const spaces=page.getByLabel("切换工作空间");
-  await spaces.selectOption({index:1});
+  await spaces.selectOption({label:"生物学习 · 本机"});
   await projects.getByText("空白画布",{exact:true}).first().waitFor();
   await click("新建空白画布");await expectCanvas();
   await click("返回工作台");await projects.getByRole("heading",{name:"2 个画布项目"}).waitFor();

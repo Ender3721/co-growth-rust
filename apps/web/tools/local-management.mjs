@@ -203,7 +203,7 @@ export async function runManagement({passwordCode,page,click,shot,db,request,act
     await composer.locator("img").first().waitFor();await page.locator(".qa-configure").click();
     const config=page.locator(".qa-config-panel");
     await config.getByRole("combobox",{name:"知识库材料"}).selectOption("manual");
-    await config.getByLabel("搜索卡片和卡牌包").fill("验收");
+    await config.getByRole("searchbox",{name:"查找资料卡或卡片包",exact:true}).fill("验收");
     await config.getByRole("checkbox",{name:"一张验收卡"}).check();
     await click("应用",config);
     await question.fill("测试时图片和卡片如何一起发送？");await shot("ask");
