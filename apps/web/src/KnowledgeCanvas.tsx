@@ -591,7 +591,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     });
   });
   const stopNodeHtml = useLatestCanvasCallback((nodeId: string) => generation.stop(`html:${nodeId}`));
-  const canvasCollection = useCanvasCollection({ canvasId: detail.canvas.id, token: host?.collect ? "" : session.token, initialNodes: detail.nodes, ports: {
+  // A read-only snapshot has no live canvas to poll for personal collection status.
+  const canvasCollection = useCanvasCollection({ canvasId: detail.canvas.id, token: sharedOverview || host?.collect ? "" : session.token, initialNodes: detail.nodes, ports: {
     capture: () => ({ ...latestCanvasStateRef.current, persistedNodeIds: detail.nodes.map(node => node.id), blocked: Boolean(generation.getSnapshot().busyNodeId) }),
     save: onSave,
     applySaved: saved => {

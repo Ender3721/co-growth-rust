@@ -28,6 +28,15 @@
 .mg-dialog button,.mg-inline{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;min-height:37px;font-weight:550;line-height:1.4;cursor:pointer;white-space:normal}
 .mg-dialog button:disabled,.mg-inline:disabled{opacity:.52;cursor:not-allowed}
 .mg-dialog button>svg{flex:none}
+/* The canvas toolbar has fixed-size buttons. Dialog spacing would collapse its SVGs. */
+.mg-dialog .react-flow__controls-button{
+  box-sizing:border-box;min-width:34px;min-height:34px;padding:4px;gap:0;
+  border:0;border-bottom:1px solid var(--line);border-radius:0;white-space:nowrap;
+  background:var(--paper);color:var(--ink)
+}
+.mg-dialog .react-flow__controls-button>svg{width:14px;height:14px;max-width:14px;max-height:14px}
+.mg-dialog .react-flow__controls-button:last-child{border-bottom:0}
+.mg-dialog .react-flow__controls{overflow:hidden}
 .mg-dialog>header button,.mg-inline{border:1px solid transparent;background:transparent;color:var(--teal);padding:6px 8px}
 .mg-dialog button:not(:disabled):hover,.mg-inline:not(:disabled):hover,.mg-dialog .mg-tabs [aria-pressed=true]{border-color:var(--teal);color:var(--teal);background:var(--accent-soft,var(--surface))}
 .mg-dialog button.mg-primary,.mg-dialog button.mg-primary:hover:not(:disabled){color:var(--skin-on-accent,#fff);background:var(--teal);border-color:var(--teal)}

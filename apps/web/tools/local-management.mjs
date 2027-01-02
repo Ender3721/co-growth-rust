@@ -132,12 +132,58 @@ export async function runManagement({passwordCode,page,click,shot,db,request,act
     assert.equal(downloaded.suggestedFilename(),"readme2.txt");
     const {readFile}=await import("node:fs/promises");
     assert.equal(await readFile(await downloaded.path(),"utf-8"),"second attachment");await close();
-    await page.getByRole("button",{name:/^一张好友画布/}).click();
-    await visible("一张好友画布",dialog);
-    await dialog.locator(".lc-trace-article").waitFor();
-    assert(!await dialog.locator("[role=alert]").count());
-    await shot("friend-canvas");await close();
+    const previewRequests=[];
+    const record=req=>{
+      if(/\/canvases\/[^/]+\/collection-status$/.test(new URL(req.url()).pathname))previewRequests.push(req.method());
+    };
+    page.on("request",record);
+    // Exercise the actual controls. A visible button can contain an SVG with zero width.
+    for(const [kind,title] of [["canvas","一张好友画布"],["graph","一张好友联图"]]){
+      await page.locator(".lc-received").filter({hasText:title}).click();
+      const preview=page.locator("dialog[open]").last();
+      const tools=preview.locator(".react-flow__controls").first();
+      const viewport=preview.locator(".react-flow__viewport").first();
+      await preview.locator(".react-flow__node").first().waitFor();
+      assert(!await preview.locator("[role=alert]").count());
+      for(const width of [1210,390]){
+        await resize(width);
+        await tools.waitFor();
+        await page.waitForTimeout(450);
+        const icons=await tools.locator("button svg").evaluateAll(list=>list.map(svg=>{
+          const {width,height}=svg.getBoundingClientRect();
+          return {width,height,minus:!!svg.closest(".react-flow__controls-zoomout")};
+        }));
+        assert.equal(icons.length,3);
+        for(const i of icons)assert(i.width>=8&&i.height>=(i.minus?1.25:8),kind+" zoom icon collapsed");
+        const zoom=async selector=>{
+          await tools.locator(selector).click();
+          await page.waitForTimeout(350);
+          return viewport.evaluate(el=>new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
+        };
+        const initial=await zoom(".react-flow__controls-fitview");
+        const smaller=await zoom(".react-flow__controls-zoomout");
+        assert(smaller<initial-.01);
+        assert(await zoom(".react-flow__controls-zoomin")>smaller+.01);
+        await zoom(".react-flow__controls-zoomout");
+        assert(Math.abs(await zoom(".react-flow__controls-fitview")-initial)<.02);
+        if(kind==="graph"){
+          const actual=tools.locator(".linked-graph-actual-size");
+          assert(await actual.evaluate(el=>{
+            const range=document.createRange();range.selectNodeContents(el);
+            return range.getClientRects().length===1&&el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1;
+          }),"1:1 must stay on one line and inside the control");
+          assert(Math.abs(await zoom(".linked-graph-actual-size")-1)<.01);
+        }
+        await shot("friend-"+kind+(width===390?"-narrow":""));
+      }
+      await preview.getByRole("button",{name:"关闭",exact:true}).first().click();
+      await page.locator("dialog[open]").waitFor({state:"hidden"});
+      await resize(1210);
+    }
+    page.off("request",record);
+    assert.deepEqual(previewRequests,[],"shared snapshots must not poll the original canvas");
     console.log("PASS received second attachment bytes and canvas in the local window");
+    console.log("PASS friend canvas and graph zoom, reset and actual size at 1210 and 390");
     return;
   }
   if(mode==="tools"){

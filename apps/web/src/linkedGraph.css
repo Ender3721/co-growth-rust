@@ -55,7 +55,13 @@
 }
 .linked-graph-diagram .react-flow__edge-text { fill:var(--ink); }
 .linked-graph-diagram .react-flow__edge-textbg { fill:var(--device-face); }
-.linked-graph-diagram .linked-graph-actual-size { font-weight:650; font-variant-numeric:tabular-nums; }
+.linked-graph-diagram .react-flow__controls-button {
+  box-sizing:border-box;
+  width:max(34px, calc(var(--ui-control, 16px) * 2 + 4px));
+  height:max(32px, calc(var(--ui-control, 16px) + 12px));
+  padding:3px;
+}
+.linked-graph-diagram .linked-graph-actual-size { white-space:nowrap; line-height:1; font-weight:650; font-variant-numeric:tabular-nums; }
 
 .linked-graph-diagram .react-flow__controls-button { background:var(--paper); color:var(--ink); fill:var(--ink); border-bottom-color:var(--line); }.linked-graph-diagram .react-flow__controls-button:hover { background:var(--surface); }.linked-graph-diagram .react-flow__edge-path { stroke:var(--muted); stroke-width:1.7; }.linked-graph-diagram .react-flow__edge.selected .react-flow__edge-path { stroke:var(--teal); stroke-width:3; }.linked-graph-diagram .react-flow__attribution { background:var(--paper); }.linked-graph-diagram .react-flow__attribution a { color:var(--muted); }
 .linked-graph-workspace-actions { display:flex; flex-wrap:wrap; gap:8px; }.linked-graph-workspace-title { display:block; width:100%; min-width:240px; font-weight:600!important; margin:10px 0; }.linked-graph-workspace>header>div:first-child { min-width:0; width:50%; }.linked-graph-workspace>header small { color:var(--muted); }.linked-graph-library { margin-top:26px; }.linked-graph-library>header small { color:var(--muted); }.linked-graph-library-card { display:grid; gap:12px; text-align:left; padding:18px; background:var(--paper); border:1px solid var(--line); border-radius:8px; color:var(--ink); cursor:pointer; }.linked-graph-library-card:hover { border-color:var(--teal); }.linked-graph-library-card>strong { overflow-wrap:anywhere; }.linked-graph-library-card>small { color:var(--muted); }.linked-graph-library-preview { display:flex; align-items:center; justify-content:center; padding:20px 0; background:var(--surface); border-radius:5px; }.linked-graph-library-preview>i { width:44px; height:26px; border:1px solid var(--line); border-top:2px solid var(--teal); border-radius:4px; background:var(--paper); }.linked-graph-library-preview>em { width:24px; border-top:1px solid var(--muted); }
