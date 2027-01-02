@@ -21,7 +21,7 @@ export function LocalAuth({account:a}:{account:AccountControls}){
   const pair=a.pair!;
   const [mode,stage]=useState<Mode>("login"),[email,set]=useState("");
   const [offline,grant]=useState(false),[personal,sync]=useState(true),[online,connect]=useState(true);
-  const [workspace,allow]=useState(false),[manage,unlock]=useState(false);
+  const [workspace,allow]=useState(false);
   const [agree,accept]=useState(false),[cross,consent]=useState(false),[approved,finish]=useState(false);
   const [error,warn]=useState(""),[note,report]=useState(""),[busy,wait]=useState(false);
   const auth=mode==="login"||mode==="register";
@@ -58,7 +58,7 @@ export function LocalAuth({account:a}:{account:AccountControls}){
         if(!permitted||!current){warn(t("请阅读协议并确认设备授权。"));return;}
         if(action==="register")Object.assign(payload,{name:input.get("name"),referral:input.get("referral")});
         Object.assign(payload,{terms:current.documents.terms.version,privacy:current.documents.privacy.version,
-          crossBorder:cross,offline,online,personal,workspace:online&&personal&&workspace,manage:online&&manage});
+          crossBorder:cross,offline,online,personal,workspace:online&&personal&&workspace});
       }
     }
     const abort=task.current=new AbortController();
@@ -111,9 +111,8 @@ export function LocalAuth({account:a}:{account:AccountControls}){
         <fieldset disabled={disabled}>
           <legend>{t("本机权限")}</legend>
           <label><input type="checkbox" checked={personal} onChange={e=>{sync(e.target.checked);allow(false);}}/>{t("在本机同步并保存个人空间")}</label>
-          <label><input type="checkbox" checked={online} onChange={e=>{connect(e.target.checked);allow(false);unlock(false);}}/>{t("允许联网使用好友、广场和账号设置")}</label>
-          {online&&personal&&<label><input type="checkbox" checked={workspace} onChange={e=>allow(e.target.checked)}/>{t("允许联网操作个人空间，包括分享、导入和提问")}</label>}
-          {online&&<label><input type="checkbox" checked={manage} onChange={e=>unlock(e.target.checked)}/>{t("接下来 30 分钟编辑账号设置时免重复验证")}</label>}
+          <label><input type="checkbox" checked={online} onChange={e=>{connect(e.target.checked);allow(false);}}/>{t("联网使用好友、团队、广场和账号设置")}</label>
+          {online&&personal&&<label><input type="checkbox" checked={workspace} onChange={e=>allow(e.target.checked)}/>{t("允许操作个人内容，包括分享、导入和提问时引用卡片")}</label>}
           <label><input type="checkbox" checked={offline} required onChange={e=>grant(e.target.checked)}/>{t("我信任此设备，同意保存登录授权，最多可离线使用 30 天。")}</label>
         </fieldset>
         {policies.error?<div role="alert">{policies.error} <button type="button" onClick={policies.reload}>{t("重试")}</button></div>:

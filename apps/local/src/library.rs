@@ -69,6 +69,18 @@ impl Store<'_> {
         }
         Ok(list)
     }
+    pub fn object_detail_with_sources(&self, id: &str, include: bool) -> Result<Value> {
+        let mut detail = self.object_detail(id)?;
+        // Imported placements can be visited but never acquire the source
+        // card's edit/unlink actions. Reuse the scoped search resolution.
+        if include && detail["kind"] == "card" {
+            search::attach(*self, std::slice::from_mut(&mut detail))?;
+            if let Some(targets) = detail["targets"].as_array_mut() {
+                targets.retain(|value| value["kind"] == "canvas");
+            }
+        }
+        Ok(detail)
+    }
     pub fn object_detail(&self, id: &str) -> Result<Value> {
         let o = self.resolve(id)?;
         let positions = self.positions(&o.id)?;
@@ -181,8 +193,13 @@ impl Store<'_> {
         } else {
             (vec![], None)
         };
+        let overview = if active.contains("device.sync") && active.contains("object.operations") {
+            crate::sync::library::overview(*self)?
+        } else {
+            None
+        };
         Ok(
-            json!({"views":views,"spaces":spaces,"counts":counts,"activity":activity,
+            json!({"views":views,"spaces":spaces,"counts":counts,"overview":overview,"activity":activity,
             "accountActivity":account_activity}),
         )
     }

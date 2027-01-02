@@ -1,5 +1,5 @@
 //! Cloud operations are authorized twice. The local graph must have a live
-//! path to the account, then the service checks the owner grant on each call.
+//! path to the account, then the service checks the login and its scope on each call.
 mod command;
 mod manage;
 use crate::account::{cloud, Active, Device};
@@ -12,7 +12,6 @@ use axum::{
     Extension, Json, Router,
 };
 use command::{Call, Command};
-pub(crate) use manage::Owner;
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -44,45 +43,6 @@ async fn access(State(app): State<App>, Extension(a): Extension<Active>) -> Repl
     Ok(Json(json!({"online":online,"workspace":workspace})))
 }
 
-// Store one revocable choice per pairing. It never contains questions, pictures or credentials.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Consent {
-    model: Option<String>,
-}
-
-async fn consent(Extension(a): Extension<Active>) -> Reply {
-    question_consent(a, None).await
-}
-
-async fn change_consent(Extension(a): Extension<Active>, Json(change): Json<Consent>) -> Reply {
-    question_consent(a, Some(change)).await
-}
-
-async fn question_consent(a: Active, change: Option<Consent>) -> Reply {
-    let d = permit(&a, "knowledge.qa").await?;
-    let key = format!("{}:{}", d.account, d.id);
-    a.run(move|db|{
-        if let Some(value)=change {
-            match value.model {
-                Some(model) if !model.trim().is_empty()&&model.encode_utf16().count()<=120=>{
-                    db.execute("INSERT INTO progress(space,kind,id,version,data)
-                      VALUES ('personal','qa_consent',?1,1,?2)
-                      ON CONFLICT(space,kind,id) DO UPDATE SET version=version+1,data=excluded.data",
-                      [&key,&model])?;
-                }
-                None=>{
-                    db.execute("DELETE FROM progress WHERE space='personal' AND kind='qa_consent' AND id=?1",[&key])?;
-                }
-                _=>return Err(Error::Invalid)
-            }
-        }
-        let model:Option<String>=db.query_row("SELECT MAX(data) FROM progress WHERE space='personal'
-            AND kind='qa_consent' AND id=?1",[key],|r|r.get(0))?;
-        Ok(json!({"model":model}))
-    }).await
-}
-
 async fn send(d: &Device, call: Call) -> Result<Value> {
     let client = cloud::client()?;
     let mut request = client
@@ -106,7 +66,13 @@ async fn send(d: &Device, call: Call) -> Result<Value> {
         .map_err(|_| Error::Unavailable)?;
     let status = reply.status().as_u16();
     if matches!(status, 200 | 201) {
-        let limit = if call.path.starts_with("/knowledge-qa/history/") {
+        let limit = if call.path.starts_with("/friends/") && call.path.ends_with("/items/0") {
+            // The largest card or graph snapshot plus its response envelope.
+            17
+        } else if call.path.starts_with("/traces/") && !call.path.ends_with("/import") {
+            // Full moderated snapshots may include up to 60 MiB of canvas media.
+            64
+        } else if call.path.starts_with("/knowledge-qa/history/") {
             10
         } else {
             8
@@ -118,12 +84,38 @@ async fn send(d: &Device, call: Call) -> Result<Value> {
     }
     let body = cloud::read(reply, 16384).await.unwrap_or_default();
     Err(match body["error"].as_str().unwrap_or("") {
+        "所选材料包含已删除、隐私锁定或不可用于私人提问的卡片，请重新选择"
+        | "所选卡牌包已删除或无权访问" => {
+            Error::Rule("所选资料已锁定、删除或不可访问。请移除相关卡片或卡片包后再提问。")
+        }
+        "请至少选择一张材料卡片，或选择非空卡牌包" => {
+            Error::Rule("请选择至少一张可用卡片或非空卡片包。")
+        }
+        "材料超过100张，请缩小所选卡片或卡牌包范围" => {
+            Error::Rule("所选资料超过 100 张，请减少选择。")
+        }
+        "所选背景和资料正文超过12万字符，请减少选择"
+        | "材料正文超过12万字符，请减少选择或拆分提问；本次未截断材料" => {
+            Error::Rule("所选资料超过 12 万字符，请减少选择。")
+        }
+        "所选搜索 API 已删除或无权访问" => {
+            Error::Rule("所选搜索 API 已删除或无权访问。")
+        }
+        "qa_consent_revoked" => Error::Rule("账号已撤回发送同意，请重新选择。"),
         "chat_image_model_unsupported" => Error::Rule("当前模型不支持图片，请更换模型或移除图片。"),
         "chat_image_ai_unavailable" => Error::Rule("当前图片模型不可用，已保留附件。"),
         "device_workspace_required" => Error::Rule("请在本机联网权限中允许操作个人空间。"),
         "plan_version_conflict" | "plan_not_found" => Error::Conflict,
         "device_online_required" => Error::OnlineConsent,
         "friend_code_not_found" => Error::Rule("没有找到这个好友码，请检查后重试。"),
+        "friend_item_invalid" => Error::Rule("这项内容无法发送，请移除后重新选择。"),
+        "friend_file_invalid" => Error::Rule("文件无效或过大，请重新选择。"),
+        "friend_not_accepted" | "friend_changed" => Error::Rule("好友关系已变化，请刷新后重试。"),
+        "trace_source_unavailable" => Error::Rule("原内容已删除、上锁或不属于你的个人空间。"),
+        "trace_no_public_content" => Error::Rule("画布中没有可分享的节点。"),
+        "trace_attachment_unavailable" => Error::Rule("部分附件无法读取，请在原内容中检查后重试。"),
+        "trace_canvas_too_large" => Error::Rule("画布内容及附件超过 60 MB，请精简后分享。"),
+        "trace_post_too_large" => Error::Rule("内容及附件超过 16 MB，请精简后分享。"),
         "friend_self" => Error::Rule("不能添加自己为好友。"),
         "friend_request_cooldown" => Error::Rule("最近已发送过申请，请稍后再试。"),
         "friend_incoming_request" => Error::Rule("对方已发来好友申请，请刷新后查看。"),
@@ -186,6 +178,5 @@ pub fn routes() -> Router<App> {
         .merge(manage::routes())
         .route("/api/runtime/windows-release", get(release))
         .route("/api/session/online", get(access))
-        .route("/api/runtime/qa-consent", get(consent).post(change_consent))
         .route("/api/online", post(perform))
 }

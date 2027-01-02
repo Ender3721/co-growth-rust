@@ -29,18 +29,52 @@ export const sourceSettingsSchema = z.object({
 }).strict();
 export const sourceEditSchema = z.object({expected:sourceSettingsSchema,settings:sourceSettingsSchema}).strict();
 export type SourceSettings = z.infer<typeof sourceSettingsSchema>;
-// A single question may override the card library, never saved search providers or account preferences.
-export const questionSelectionSchema = sourceSettingsSchema.pick({card_ids:true,pack_ids:true}).extend({
-  library:z.enum(['auto','manual','off'])
-}).strict().refine(value=>(value.library==='manual')===(value.card_ids.length+value.pack_ids.length>0));
+// A canvas sends only choices and IDs. The API resolves current, readable card bodies.
+export const canvasQuestionSourcesSchema = sourceSettingsSchema.pick({
+  card_ids:true, pack_ids:true
+}).extend({
+  library:z.enum(['off','auto','manual']),
+  web:z.enum(['off','auto','always']),
+  web_providers:z.array(webSearchProviderSchema).max(3),
+  custom_api_ids:z.array(z.string().uuid()).max(5),
+  background_card_ids:z.array(z.string().uuid()).max(100)
+}).strict().refine(s => s.library !== 'manual' || s.card_ids.length + s.pack_ids.length > 0, '请选择资料卡或卡牌包');
+export type CanvasQuestionSources = z.infer<typeof canvasQuestionSourcesSchema>;
+// Only identifiers and display names are returned to the picker. Never include
+// authentication headers, API keys or private card IDs in the provider index.
+export const questionOptionsSchema=webSearchProvidersSchema.extend({
+  custom:z.array(z.object({id:z.string().uuid(),name:z.string()})).optional(),
+  defaults:sourceSettingsSchema.pick({web:true,library:true,web_providers:true,custom_api_ids:true}).optional()
+});
+export type QuestionOptions=z.infer<typeof questionOptionsSchema>;
+// A standalone question may override sources without changing the account defaults.
+export const questionConsentSchema = z.object({agreed:z.boolean()}).strict();
+export const questionSelectionSchema = canvasQuestionSourcesSchema.innerType().partial({
+  web:true,web_providers:true,custom_api_ids:true,background_card_ids:true
+}).extend({library:z.enum(['inherit','auto','manual','off'])}).strict().refine(value=>{
+  const count=value.card_ids.length+value.pack_ids.length;
+  const backgrounds=value.background_card_ids?.length||0;
+  const providers=value.web_providers, custom=value.custom_api_ids;
+  if(value.library==='manual'?count+backgrounds===0:count!==0)return false;
+  if(backgrounds&&(value.library==='off'||value.library==='inherit'))return false;
+  if(value.library==='inherit'&&!value.web&&!providers&&!custom)return false;
+  if(providers||custom){
+    if(value.web==='off'||!(providers?.length||custom?.length))return false;
+    if(providers&&new Set(providers).size!==providers.length)return false;
+    if(custom&&new Set(custom).size!==custom.length)return false;
+  }
+  return true;
+});
 export type QuestionSelection = z.infer<typeof questionSelectionSchema>;
-export const sourceItemSchema = z.object({id:z.string(), title:z.string(), kind:z.enum(['card','pack']), count:z.number().optional()});
+export const sourceCatalogIdsSchema = z.array(z.string().uuid()).min(1).max(130);
+export const sourceItemSchema = z.object({id:z.string(), title:z.string(), kind:z.enum(['card','pack']), count:z.number().optional(), unavailable:z.boolean().optional()});
 export const sourceCatalogSchema = z.object({items:z.array(sourceItemSchema), more:z.boolean()});
 export type SourceItem = z.infer<typeof sourceItemSchema>;
 // Each adapter must return actual read material and stable provenance, not invented summaries.
 export const auxiliaryEvidenceSchema = z.object({
   id:z.string(),title:z.string(),summary:z.string(),content:z.string().optional(),url:z.string(),
   source:z.object({provider:z.string(),library:z.string(),packs:z.array(z.string()),version:z.number().optional(),read_at:z.string().optional(),
+    card_created_at:z.string().optional(),card_updated_at:z.string().optional(),event_period:z.string().optional(),
     kind:z.enum(['personal-library','web']).optional(),basis:z.enum(['card-text','search-snippet']).optional(),
     host:z.string().optional(),platform:z.string().optional(),published_at:z.string().nullable().optional()}).optional()
 });

@@ -29,9 +29,9 @@ function Permissions({device,after}:{device:DeviceInfo;after:()=>void}){
     <div><h3><Monitor size={18}/>{device.platform} · {device.id.slice(-6).toUpperCase()}{here&&<small>{t("本机")}</small>}</h3>
       <small>{t("离线授权至 {0}",time(device.until))}</small></div>
     <label className="mg-check"><input type="checkbox" checked={online} disabled={edit.busy} onChange={e=>{enable(e.target.checked);if(!e.target.checked)grant(false);edit.clear();}}/>
-      <span>{t("允许使用联网功能")}<br/><small>{t("好友、知我问答、痕迹广场和回收空间。关闭后不影响原有的个人空间同步。")}</small></span></label>
+      <span>{t("允许使用联网功能")}<br/><small>{t("账号设置、好友、团队、知我问答和痕迹广场。关闭后不影响原有的个人空间同步。")}</small></span></label>
     {device.personal?<label className="mg-check"><input type="checkbox" checked={online&&space} disabled={!online||edit.busy} onChange={e=>{grant(e.target.checked);edit.clear();}}/>
-      <span>{t("允许操作个人空间")}<br/><small>{t("可以管理个人计划、分享卡片、同步学习进度、选择提问资料、修改头像和彻底删除回收内容。")}</small></span></label>:
+      <span>{t("允许操作个人空间")}<br/><small>{t("可以管理个人计划、分享卡片、同步学习进度、选择提问资料和彻底删除回收内容。")}</small></span></label>:
       <p className="mg-note">{t("此登录未开通个人空间同步。若要同步，请退出后重新登录并选择同步个人空间。")}</p>}
     <Status {...edit}/>
     <div className="mg-between">
@@ -98,25 +98,25 @@ function Password({user}:{user:Me["user"]}){
   useEffect(()=>{if(wait){const timer=setTimeout(()=>set(wait-1),1000);return()=>clearTimeout(timer);}},[wait]);
   function save(e:FormEvent<HTMLFormElement>){
     e.preventDefault();
-    const form=e.currentTarget,needsCode=user.email_verification_enabled;
-    const password=value(form,"next"),current_password=value(form,"prior");
+    const form=e.currentTarget;
+    const password=value(form,"next");
     if(password!==value(form,"again")){tell(t("两次输入的新密码不一致。"));return;}
     if(!/[0-9]/.test(password)||!/[a-zA-Z]/.test(password)){tell(t("新密码需包含字母和数字。"));return;}
     tell("");
     void submit.run(async call=>{
-      await call({action:"changePassword",body:{current_password,password,...(needsCode?{code:value(form,"code").trim()}:{})},confirmed:true});
+      await call({action:"changePassword",body:{password,code:value(form,"code").trim()},confirmed:true});
       form.reset();close();await account.endSession();
     });
   }
+  if(!user.email_verification_enabled)return <p role="status">{t("此环境暂时无法使用邮箱验证码，请稍后重试。")}</p>;
   return <form onSubmit={save} className="mg-stack">
     <p>{user.email}</p>
-    <label>{t("当前密码")}<input type="password" required maxLength={128} name="prior" autoComplete="current-password"/></label>
     <label>{t("新密码")}<input type="password" required minLength={8} maxLength={128} name="next" autoComplete="new-password" placeholder={t("至少 8 位，包含字母和数字")}/></label>
     <label>{t("确认新密码")}<input type="password" required minLength={8} maxLength={128} name="again" autoComplete="new-password"/></label>
-    {user.email_verification_enabled&&<div className="mg-row"><label className="mg-grow">{t("邮箱验证码")}<input name="code" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} inputMode="numeric"/></label>
+    <div className="mg-row"><label className="mg-grow">{t("邮箱验证码")}<input name="code" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} inputMode="numeric"/></label>
       <button type="button" disabled={submit.busy||!!wait} onClick={()=>void submit.run(async call=>{
         await call({action:"passwordCode",body:{email:user.email}});set(60);return t("请到当前邮箱查收验证码。");
-      })}>{wait?t("{0} 秒后重发",wait):t("发送验证码")}</button></div>}
+      })}>{wait?t("{0} 秒后重发",wait):t("发送验证码")}</button></div>
     <div className="mg-note">{t("修改后所有设备和智能体连接都需重新登录或授权。")}</div>
     {message&&<p role="alert">{message}</p>}<Status {...submit}/>
     <div><button type="submit" className="mg-primary" disabled={submit.busy||account.syncing||account.busy}>{t("修改密码并退出")}</button></div>
@@ -146,7 +146,7 @@ function DeleteAccount({user}:{user:Me["user"]}){
         close();await account.endSession();
       });
     }}>
-      <label>{t("再次输入账号密码")}<input type="password" required name="password" autoComplete="current-password" maxLength={128}/></label>
+      <label>{t("当前账号密码")}<input type="password" required name="password" autoComplete="current-password" maxLength={128}/></label>
       <label className="mg-check"><input type="checkbox" checked={checked} onChange={e=>agree(e.target.checked)}/>{t("我已备份需要的内容，确认永久注销当前账号。")}</label>
       <div className="mg-between"><button type="button" onClick={close}>{t("取消")}</button>
         <button type="submit" className="mg-danger" disabled={!checked||remain>0||submit.busy||account.busy||account.syncing}>

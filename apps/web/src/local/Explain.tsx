@@ -7,7 +7,7 @@ import type {Commit} from "./draft";
 import {DraftStatus,useKeepDraft,type DraftSlot,type Questions} from "./panelDrafts";
 import {useConversation} from "./useConversation";
 import {definitionInput,definitionCard} from "@co-growth/contracts/explain";
-export type Snippet={term:string;context:string;source?:string};
+export type Snippet={term:string;context:string;source?:string;prior?:string[]};
 export function Explain({canUseCloud,canUseLocal,canUsePersonal,switchProvider,offline,lost,logged,space,provider,selection:incoming,commit,busy,configure,slot,reset}:{
   slot:DraftSlot<Questions>;reset:()=>void;canUseCloud:boolean;canUseLocal:boolean;canUsePersonal:boolean;switchProvider:(id:"ai.hosted"|"ai.local"|"ai.personal")=>Promise<void>;
   offline:boolean;lost:()=>void;logged:boolean;space:string;provider?:string;selection:Snippet;commit:Commit;busy:boolean;configure:()=>void
@@ -39,7 +39,7 @@ export function Explain({canUseCloud,canUseLocal,canUsePersonal,switchProvider,o
   const available=local||!offline&&(cloud&&logged||own&&!!recipient);
   // A changed payload must never be interactive with the preceding approval.
   useLayoutEffect(()=>{if(external&&offline)agree(false);},[external,offline]);
-  useLayoutEffect(()=>{agree(false);say("");requestId.current=undefined;},[active,at,mode,provider,space,logged,selection.source,personal.editing]);
+  useLayoutEffect(()=>{agree(false);say("");requestId.current=undefined;},[active,at,mode,provider,space,logged,selection.source,personal.editing,input.hint]);
   // Keep an explanation of a stale approval visible after refreshing the recipient.
   useLayoutEffect(()=>{agree(false);requestId.current=undefined;},[recipient?.revision]);
   useEffect(()=>()=>controller.current?.abort(),[]);
@@ -100,11 +100,14 @@ export function Explain({canUseCloud,canUseLocal,canUsePersonal,switchProvider,o
         </div>}
       <label className="lc-field">{following?t("追问内容"):mode==="question"?t("你的问题"):t("待解词句")}
         <textarea rows={3} value={active.text} maxLength={500} disabled={running} onChange={e=>update({text:e.target.value})}/></label>
-      {following&&<p className="lc-muted">{t("默认只发原词或原问题和这次追问。想让模型参考上次回答，可以选取其中一段。")}</p>}
-      <label className="lc-choice"><input type="checkbox" checked={include} disabled={running} onChange={e=>update({include:e.target.checked})}/>{following?t("引用上次回答"):t("附带上下文")}</label>
+      {active.branch?<p className="lc-muted">{t("已准备当前分支最近几轮问答，引用会增加输入用量。可编辑或取消勾选。")}</p>:
+        following&&<p className="lc-muted">{t("默认只发原词或原问题和这次追问。想让模型参考上次回答，可以选取其中一段。")}</p>}
+      <label className="lc-choice"><input type="checkbox" checked={include} disabled={running} onChange={e=>update({include:e.target.checked})}/>{active.branch?t("引用当前分支问答"):following?t("引用上次回答"):t("附带上下文")}</label>
       {include&&<label className="lc-field">{following?t("引文可编辑，最多 4000 字"):t("上下文")}<textarea rows={4} value={context} maxLength={4000} disabled={running} onChange={e=>update({context:e.target.value})}/></label>}
       <label className="lc-choice"><input type="checkbox" checked={addHint} disabled={running} onChange={e=>update({addHint:e.target.checked})}/>{t("附带提示")}</label>
       {addHint&&<label className="lc-field">{t("补充提示")}<input value={hint} maxLength={500} disabled={running} onChange={e=>update({hint:e.target.value})}/></label>}
+      {flow.html.requested&&<p className="lc-muted" role={flow.html.tooLong?"alert":undefined}>{flow.html.tooLong?
+        t("补充提示和 HTML 规则合计超过 500 字。请缩短提示或关闭 HTML 内嵌说明。"):t("本次会附加 HTML 生成规则，完整页面可在卡片中预览。")}</p>}
       {own&&<ModelAccess state={personal} disabled={busy||running||switching} selected/>}
       {external&&offline?<p className="lc-muted">{t("当前离线，已保留输入。联网后请重新确认发送，或切换为本机模型。")}</p>:cloud&&!logged?<p className="lc-muted">{t("请先在基础设置中登录。只想用解词时，可在确认页取消勾选“同步个人空间”。")}</p>:external?(cloud||recipient?<>
         <details className="lc-model-review"><summary>{t("查看本次发送内容")}</summary>

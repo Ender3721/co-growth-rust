@@ -35,6 +35,8 @@ export const projectSummarySchema=objectVersionSchema.extend({
   accountCard:z.string().uuid().optional(),accountVersion:revision.optional(),viewProtected:z.boolean().optional(),
   excerpt:z.string().optional(),privacyLocked:z.boolean().optional(),count:revision.optional(),lines:revision.optional(),
   image:z.object({name:z.string(),embedded:z.boolean()}).optional(),
+  cardType:z.enum(["knowledge","engineering","personality","learning","work_orientation","basic_info","experience","speech_style"]).optional(),
+  keywords:z.array(z.string()).optional(),
   preview_nodes:z.array(previewNode).max(200).optional(),
   preview_edges:z.array(z.object({source:id,target:id,directed:z.boolean().optional()})).max(512).optional()
 });
@@ -74,6 +76,7 @@ export const objectLocationSchema = z.object({
 const instant=z.number().int().positive().max(8640000000000000);
 export const spaceObjectDetailSchema = spaceObjectSchema.extend({
   createdAt:instant.optional(),updatedAt:instant.optional(),
+  targets:z.array(searchTargetSchema).optional(),
   positions:z.array(objectLocationSchema),parent:id.nullish().transform(value=>value??undefined),reason:z.string().optional(),
   members:z.array(z.object({id,card:id,title:z.string()})).optional(),
   successors:z.array(objectVersionSchema.extend({title:z.string(),sourceVersion:revision})).optional(),

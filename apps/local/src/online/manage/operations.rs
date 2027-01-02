@@ -4,6 +4,9 @@ use super::{Device, Error, Method, Result, Value};
 use serde::Deserialize;
 use uuid::Uuid;
 
+#[path = "trace_tools.rs"]
+mod trace_tools;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
@@ -37,6 +40,24 @@ fn uuid(s: Option<&str>) -> Result<String> {
     } else {
         Err(Error::Invalid)
     }
+}
+// Earlier versions used short, sometimes non-ASCII project identifiers.
+fn project(s: Option<&str>) -> Result<String> {
+    let raw = s.ok_or(Error::Invalid)?;
+    if raw.trim().is_empty()
+        || raw.encode_utf16().count() > 64
+        || matches!(raw, "." | "..")
+        || raw
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+    {
+        return Err(Error::Invalid);
+    }
+    let mut url = reqwest::Url::parse("https://localhost/").map_err(|_| Error::Invalid)?;
+    url.path_segments_mut()
+        .map_err(|_| Error::Invalid)?
+        .push(raw);
+    Ok(url.path()[1..].to_owned())
 }
 fn handle(s: Option<&str>) -> Result<&str> {
     s.filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -121,6 +142,23 @@ impl Request {
             "gemPreference" => (Method::POST, "/gem/preferences".into()),
             "gems" => (Method::GET, "/gems/collection".into()),
             "removeGem" => (Method::DELETE, format!("/gems/collection/{}", id()?)),
+            "personalCards" => {
+                allowed = &["limit", "offset"];
+                (Method::GET, "/cards".into())
+            }
+            "sharePersonalCard" => (
+                Method::PUT,
+                format!("/workspaces/{}/cards/{}/sharing", id()?, target()?),
+            ),
+            "cardPacks" => {
+                allowed = &["card_type"];
+                (Method::GET, "/card-packs".into())
+            }
+            "createCardPack" => (Method::POST, "/card-packs".into()),
+            "packCard" => (
+                Method::PUT,
+                format!("/card-packs/{}/cards/{}", id()?, target()?),
+            ),
             "newCard" => (Method::POST, "/cards".into()),
             "editCard" => (Method::PUT, format!("/cards/{}", id()?)),
             "preferences" => (Method::GET, "/settings".into()),
@@ -186,21 +224,38 @@ impl Request {
                 Method::DELETE,
                 format!("/workspaces/{}/members/{}", id()?, target()?),
             ),
-            "teamCards" => (Method::GET, format!("/workspaces/{}/cards", id()?)),
+            "teamCards" => {
+                allowed = &["limit", "offset"];
+                (Method::GET, format!("/workspaces/{}/cards", id()?))
+            }
             "withdrawCard" => (
                 Method::DELETE,
                 format!("/workspaces/{}/cards/{}", id()?, target()?),
             ),
             "teamCopy" => (Method::POST, "/cards/copy-to-team".into()),
             "personalCopy" => (Method::POST, "/cards/copy-to-personal".into()),
+            name if name.starts_with("bundle")
+                || matches!(
+                    name,
+                    "traceSources" | "withdrawTrace" | "trashedCards" | "restoreCard" | "purgeCard"
+                ) =>
+            {
+                return trace_tools::resolve(self);
+            }
             "previewTrace" => (Method::POST, "/traces/preview".into()),
             "shareTrace" => (Method::POST, "/traces".into()),
             "canvases" => {
                 allowed = &["team_id"];
                 (Method::GET, "/canvases".into())
             }
-            "canvas" => (Method::GET, format!("/canvases/{}", id()?)),
-            "addCard" => (Method::POST, format!("/canvases/{}/cards", id()?)),
+            "canvas" => (
+                Method::GET,
+                format!("/canvases/{}", project(self.id.as_deref())?),
+            ),
+            "addCard" => (
+                Method::POST,
+                format!("/canvases/{}/cards", project(self.id.as_deref())?),
+            ),
             "reviews" => (Method::GET, "/model-reviews".into()),
             "rate" => (Method::PUT, "/model-reviews".into()),
             "saveChunk" => (Method::POST, "/file-reverse-rag/submit".into()),
@@ -298,7 +353,22 @@ impl Request {
             if !allowed.contains(&k.as_str()) || v.len() > 1024 {
                 return Err(Error::Invalid);
             }
+            if action == "cardPacks" && !matches!(v.as_str(), "knowledge" | "engineering") {
+                return Err(Error::Invalid);
+            }
+            if matches!(action, "teamCards" | "personalCards") {
+                let n = v.parse::<u32>().map_err(|_| Error::Invalid)?;
+                if k == "limit" && !(1..=200).contains(&n) || k == "offset" && n > 1_000_000 {
+                    return Err(Error::Invalid);
+                }
+            }
             query.push((k, v));
+        }
+        if action == "friendFile" {
+            query.push(("download".into(), "1".into()));
+        }
+        if action == "personalCards" {
+            query.push(("view".into(), "workspace".into()));
         }
         if action == "canvases" {
             query.push(("view".into(), "catalog".into()));
@@ -340,6 +410,11 @@ impl Request {
                     | "friendFile"
                     | "previewTrace"
                     | "shareTrace"
+                    | "personalCards"
+                    | "sharePersonalCard"
+                    | "cardPacks"
+                    | "createCardPack"
+                    | "packCard"
                     | "newCard"
                     | "background"
                     | "profileCard"
@@ -365,6 +440,31 @@ impl Request {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn workspace_catalog_bounds_and_legacy_project_segments() {
+        let d:Device=serde_json::from_value(json!({"id":"1".repeat(32),"account":Uuid::new_v4().to_string(),"name":"Test","personal":true,"token":"","until":0})).unwrap();
+        let resolve = |j| {
+            serde_json::from_value::<Request>(j)
+                .ok()
+                .and_then(|r| r.resolve(&d).ok())
+        };
+        let t = Uuid::new_v4().to_string();
+        for id in ["", ".", "..", "abc/entry", "a\\b", "a\nb"] {
+            assert!(resolve(json!({"action":"canvas","id":id})).is_none());
+        }
+        let a = resolve(json!({"action":"canvas","id":"示例 ?#%"})).unwrap();
+        assert_eq!(a.path, "/canvases/%E7%A4%BA%E4%BE%8B%20%3F%23%25");
+        assert!(resolve(json!({"action":"personalCards","query":{"limit":"201"}})).is_none());
+        assert!(resolve(json!({"action":"teamCards","id":t,"query":{"offset":"-1"}})).is_none());
+        assert!(resolve(
+            json!({"action":"teamCards","id":t,"query":{"offset":"400","limit":"100"}})
+        )
+        .is_some());
+        assert_eq!(
+            resolve(json!({"action":"personalCards"})).unwrap().query[0].1,
+            "workspace"
+        );
+    }
     #[test]
     fn only_named_and_checked_operations() {
         let d:Device=serde_json::from_value(json!({"id":"1".repeat(32),"account":Uuid::new_v4().to_string(),"name":"Test","personal":true,"token":"","until":0})).unwrap();

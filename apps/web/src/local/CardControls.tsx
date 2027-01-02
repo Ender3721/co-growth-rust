@@ -21,9 +21,16 @@ export function useCardDisplay(){
     return cardColumnOptions.find(v=>v===saved)??"auto";
   });
   const [collapsed,setCollapsed]=useState(()=>preference("collapsed")==="true");
+  const [overrides,change]=useState(()=>new Map<string,boolean>());
   return {columns,collapsed,
+    folded:(id:string)=>overrides.get(id)??collapsed,
+    toggle:(id:string)=>change(previous=>{
+      const next=new Map(previous);
+      if(next.has(id))next.delete(id);else next.set(id,!collapsed);
+      return next;
+    }),
     resize:(value:CardColumns)=>{setColumns(value);preference("columns",value);},
-    fold:()=>{setCollapsed(!collapsed);preference("collapsed",String(!collapsed));}
+    fold:()=>{change(new Map());setCollapsed(!collapsed);preference("collapsed",String(!collapsed));}
   };
 }
 

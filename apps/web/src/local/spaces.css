@@ -25,3 +25,27 @@
 .lc-space-info>a,.lc-spaces .lc-space-toolbar>a{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 .lc-spaces .lc-space-toolbar h3{margin:0}
 .lc-space-info h3{overflow-wrap:anywhere}
+
+.lc-spaces{container:space-directory / inline-size;min-width:0}
+.lc-space-browser{display:grid;grid-template-columns:minmax(185px,26%) minmax(0,1fr);gap:clamp(14px,2.8cqw,32px);margin-top:20px}
+.lc-space-tree,.lc-space-detail{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:8px}
+.lc-space-tree{max-height:calc(100dvh - 190px);overflow:auto;overscroll-behavior:contain}
+.lc-space-tree .lc-space-choice{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;text-align:start;background:none;color:var(--ink);border:1px solid transparent;border-radius:8px;cursor:pointer;font:inherit;padding:12px}
+.lc-space-choice[aria-pressed=true],.lc-space-choice:hover{background:var(--teal-soft);color:var(--teal)}
+.lc-space-tree .lc-space-choice[aria-pressed=true]{border-color:var(--teal)}
+.lc-space-choice:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.lc-space-choice strong,.lc-space-choice small{display:block;line-height:1.6;overflow-wrap:anywhere}
+.lc-space-choice small,.lc-space-detail small,.lc-space-tree>small{color:var(--muted);font-size:var(--ui-caption,13px)}
+.lc-space-choice svg{vertical-align:middle;color:var(--teal)}
+.lc-spaces .lc-space-tree .lc-space-toolbar{margin:14px 0 4px}
+.lc-spaces .lc-space-detail>.lc-space-toolbar{margin:0}
+.lc-space-detail>.lc-space-info{background:var(--paper);border-radius:10px;border:1px solid var(--line)}
+.lc-space-detail .lc-space-panel{width:auto;max-height:none;overflow:visible;min-width:0;box-shadow:none;margin:0;padding:clamp(12px,2cqw,22px)}
+.mg-space-counts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mg-space-counts>span{flex:1 1 100px;display:flex;min-width:0;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:7px;color:var(--muted);padding:9px 12px;overflow-wrap:anywhere}
+.mg-space-counts strong{color:var(--ink);font-size:var(--ui-heading,18px);font-variant-numeric:tabular-nums}
+@container space-directory (max-width:690px){
+  .lc-space-browser{grid-template-columns:minmax(0,1fr)}
+  .lc-space-tree{max-height:38dvh;padding-right:3px}
+  .lc-space-tree .lc-space-choice{padding:8px}
+}

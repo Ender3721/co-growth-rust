@@ -4,7 +4,9 @@ import {
   customSearchListSchema,questionEntries,sourceSettingsSchema,webSearchProvidersSchema,
   type CustomSearchItem,type QuestionEntry,type SourceItem,type SourceSettings
 } from "@co-growth/contracts/question-sources";
+import {preferenceEdit,preferenceFieldsSchema,settingsResponseSchema,type PreferenceFields,type SettingsResponse} from "@co-growth/contracts/settings";
 import {t} from "../../i18n";
+import {Templates} from "./Preferences";
 import {Status,useDraft} from "./controls";
 import {useManager,useRemote,useSubmit} from "./service";
 import {SearchMaterials} from "./PickCard";
@@ -12,34 +14,48 @@ import SearchApis from "./SearchApis";
 
 const entries:Record<QuestionEntry,string>={
   explain:"画布解释",follow_up:"追问",standalone:"独立提问",conversation:"画布对话",guide:"学习引导",
-  card:"卡片提问",knowledge:"知识问答",interview:"对话建卡",study:"学习复习"
+  card:"卡片提问",knowledge:"知我问答",interview:"对话建卡",study:"学习复习"
 };
 const names={tavily:"Tavily",zhihu:"知乎",zhihu_global:"知乎全网"};
 function toggle<T>(list:T[],item:T){return list.includes(item)?list.filter(v=>v!==item):[...list,item];}
 
 export default function Sources(){
-  const [entry,select]=useState<QuestionEntry>("knowledge"),[apis,manage]=useState(false);
+  const [entry,select]=useState<QuestionEntry>("explain"),[apis,manage]=useState(false);
   const read=useRemote<unknown>(apis?null:{action:"sources",id:entry});
+  const hasPrompts=entry==="explain"||entry==="follow_up";
+  const prompts=useRemote<unknown>(!apis&&hasPrompts?"preferences":null);
+  const settingsFields=settingsResponseSchema.safeParse(prompts.data).data;
   const custom=useRemote<unknown>("customApis");
   const list=customSearchListSchema.safeParse(custom.data).data?.items;
   const settings=sourceSettingsSchema.safeParse(read.data).data;
   if(apis)return <SearchApis list={list} status={<Status {...custom}/>} reload={custom.reload} close={()=>{manage(false);read.reload();}}/>;
   return <>
     <Status {...read}/>
-    {!read.busy&&settings?<Editor key={entry} initial={settings} entry={entry} select={select} custom={list||[]}
-      reload={read.reload} manage={()=>manage(true)}/>:!read.busy&&!read.error&&<p role="alert">{t("无法读取设置，请重试。")}</p>}
+    {hasPrompts&&<Status {...prompts}/>}
+    {!read.busy&&(!hasPrompts||!prompts.busy)&&settings?<Editor key={entry} initial={settings} entry={entry}
+      select={id=>{if(hasPrompts&&(id==="explain"||id==="follow_up"))prompts.reload();select(id);}}
+      custom={list||[]} fields={hasPrompts?settingsFields:undefined}
+      reload={()=>{read.reload();if(hasPrompts)prompts.reload();}} manage={()=>manage(true)}/>
+      :!read.busy&&!read.error&&!settings&&<p role="alert">{t("无法读取设置，请重试。")}</p>}
     <Status {...custom}/>
   </>;
 }
-function Editor({entry,select,initial,custom,manage,reload}:{
+function Editor({entry,select,initial,custom,manage,reload,fields}:{
   entry:QuestionEntry;select:(id:QuestionEntry)=>void;initial:SourceSettings;custom:CustomSearchItem[];
-  manage:()=>void;reload:()=>void;
+  manage:()=>void;reload:()=>void;fields?:SettingsResponse;
 }){
   const [previous,remember]=useState(initial),[value,set]=useState(initial);
   const remote=useRemote<unknown>("providers"),submit=useSubmit(),m=useManager();
   const sources=webSearchProvidersSchema.safeParse(remote.data).data?.providers;
   const [titles,name]=useState<Record<string,string>>({});
-  const dirty=JSON.stringify(previous)!==JSON.stringify(value);
+  const [saved,record]=useState<PreferenceFields>(()=>fields?{
+    explain_prompt_overrides:fields.explain_prompt_overrides||{},explain_custom_prompt:fields.explain_custom_prompt||"",context_mode:fields.context_mode
+  }:{});
+  const [draft,write]=useState(saved);
+  function patch(update:PreferenceFields){write({...draft,...update});submit.clear();}
+  const sourcesChanged=JSON.stringify(previous)!==JSON.stringify(value);
+  const dirty=sourcesChanged||JSON.stringify(saved)!==JSON.stringify(draft);
+  const promptValid=preferenceFieldsSchema.safeParse(draft).success;
   useDraft(dirty);
   const change=(patch:Partial<SourceSettings>)=>{set({...value,...patch});submit.clear();};
   const providers=value.web_providers??[value.web_provider],ids=value.custom_api_ids??[];
@@ -53,9 +69,23 @@ function Editor({entry,select,initial,custom,manage,reload}:{
   };
   const discard=()=>!dirty||window.confirm(t("放弃未保存的修改？"));
   const save=()=>submit.run(async call=>{
-    const body={expected:previous,settings:value};
-    const updated=sourceSettingsSchema.parse(await call({action:"writeSources",id:entry,body}));
-    set(updated);remember(updated);m.refresh();return t("已保存当前入口的设置");
+    const prompts=preferenceEdit(saved,draft);
+    if(sourcesChanged){
+      const body={expected:previous,settings:value};
+      const updated=sourceSettingsSchema.parse(await call({action:"writeSources",id:entry,body}));
+      set(updated);remember(updated);m.refresh();
+    }
+    if(prompts){
+      try{
+        const updated=preferenceFieldsSchema.parse(await call({action:"writePreferences",body:prompts}));
+        if(JSON.stringify(updated)!==JSON.stringify(prompts.after))throw Error(t("保存回执不匹配，请重新读取。"));
+        record({...saved,...updated});write({...saved,...updated});m.refresh();
+      }catch(error){
+        if(sourcesChanged)throw Error(t("资料已保存，提示词或通用偏好未保存。{0}",error instanceof Error?error.message:""));
+        throw error;
+      }
+    }
+    return t("已保存当前入口的设置");
   });
   return <>
     <div className="mg-row">
@@ -101,11 +131,24 @@ function Editor({entry,select,initial,custom,manage,reload}:{
         {invalid&&<p className="mg-note">{t("请至少选择一张卡片或一个卡包。")}</p>}
       </>}
     </section>
+    {entry==="explain"||entry==="follow_up"?fields?<section className="mg-card">
+      <Templates entry={entry} disabled={submit.busy} overrides={draft.explain_prompt_overrides||{}}
+        change={explain_prompt_overrides=>patch({explain_prompt_overrides})}/>
+      <label>{t("共同补充要求")}<textarea rows={4} disabled={submit.busy} maxLength={4000}
+        value={draft.explain_custom_prompt} onChange={e=>patch({explain_custom_prompt:e.target.value})}/></label>
+      <p className="mg-note">{t("用于划词解释和后续追问")}</p>
+      <label>{t("账号默认个人背景")}<select value={draft.context_mode} disabled={submit.busy}
+        onChange={e=>patch({context_mode:e.target.value as SettingsResponse["context_mode"]})}>
+        <option value="off">{t("不使用")}</option><option value="manual">{t("手动选择")}</option><option value="smart">{t("智能选择")}</option>
+      </select></label>
+      {!promptValid&&<p role="alert">{t("请检查模板内容与总字数。")}</p>}
+    </section>:<p role="alert">{t("未能读取提示词。可先保存资料设置，再重新读取。")}</p>
+      :<p className="mg-note">{t("此入口使用内置提示词。可自定义提示词的入口为画布解释和追问。")}</p>}
     <div className="mg-sticky mg-between">
       <Status {...submit}/>
       <div className="mg-row">
         <button disabled={submit.busy} onClick={()=>{if(discard())reload();}}>{t("重新读取")}</button>
-        <button className="mg-primary" disabled={submit.busy||invalid||!dirty} onClick={save}>{t("保存当前入口")}</button>
+        <button className="mg-primary" disabled={submit.busy||invalid||!promptValid||!dirty} onClick={save}>{t("保存当前入口")}</button>
       </div>
     </div>
   </>;

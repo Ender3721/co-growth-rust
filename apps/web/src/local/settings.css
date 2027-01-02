@@ -47,9 +47,44 @@
 .lc-delete-account{color:var(--danger,#bc4743);font-weight:600}
 .lc-profile-info,.lc-profile-gem{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .lc-profile-info>span{overflow-wrap:anywhere}
-.lc-profile-gem .lc-anonymous{display:flex;align-items:center;gap:8px;margin-block:10px 4px;cursor:pointer}
-.lc-profile-gem .lc-anonymous input{width:17px;height:17px;accent-color:var(--teal);margin:0}
+.lc-personalization .lc-anonymous{display:flex;align-items:center;gap:8px;margin-block:10px 4px;cursor:pointer}
+.lc-personalization .lc-anonymous input{width:17px;height:17px;accent-color:var(--teal);margin:0}
 .lc-profile-gem>div{min-width:min(100%,240px);flex:1;line-height:1.6}
 .lc-settings .lc-preference{flex-wrap:wrap}
 .lc-guide-steps{padding-inline-start:22px;line-height:1.8}
 .lc-settings :is(#lc-model-settings,.settings-section){scroll-margin-top:50px}
+.lc-desktop .lc-page.lc-settings > .settings-category-tabs {margin-top:16px}
+.lc-settings .lc-gem-preferences {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px}
+.lc-settings .lc-personalization .personal-gem-content {flex-wrap:wrap;gap:18px}
+.lc-settings .lc-personalization .personal-gem-description {flex:1 1 min(260px,100%)}
+.lc-settings .lc-personalization .personal-gem-description p {font-size:var(--ui-body,15px);color:var(--ink)}
+.lc-settings .lc-gem-collection > h3 {margin:0}
+.lc-settings .lc-profile-info > span {min-width:0;overflow-wrap:anywhere}
+.lc-settings .lc-profile-info > .lc-site-action {margin:0}
+@media(max-width:560px) {
+ .lc-settings .lc-personalization .personal-gem-description {flex:auto}
+ .lc-settings .lc-personalization .personal-gem-large {align-self:center}
+}
+
+.lc-settings .settings-section[tabindex="-1"]{scroll-margin-top:16px}
+.lc-settings .settings-section[tabindex="-1"]:focus-visible,.lc-settings .lc-guide:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.lc-settings .lc-guide{margin-block-start:12px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.lc-settings .lc-guide p{margin-block:12px;line-height:1.65}
+.lc-settings .lc-buttons [aria-pressed=true]{color:var(--teal);box-shadow:inset 0 -2px var(--teal)}
+.lc-settings .lc-connection-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr));gap:12px;margin-block:8px 16px}
+.lc-settings .lc-connection-actions>div{padding:10px;border-radius:8px;border:1px solid var(--line);min-width:0}
+.lc-settings .lc-connection-actions p,.lc-settings .lc-account-model p{font-size:var(--ui-meta,13px);color:var(--muted);line-height:1.6}
+.lc-settings .lc-account-model select{min-width:0;max-width:100%;padding:7px 9px;color:inherit;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
+.lc-settings .lc-account-model{margin-block:8px}
+.lc-settings #lc-advanced-settings .lc-choice+p{padding-inline-start:23px;color:var(--muted);font-size:var(--ui-meta,13px);margin-bottom:14px}
+
+:is(.lc-settings,.mg-dialog) .usage-by-source{display:grid;gap:8px;padding-block:12px;border-block:1px solid var(--line);margin-block:12px}
+:is(.lc-settings,.mg-dialog) .usage-by-source>div{display:flex;align-items:center;justify-content:space-between;gap:4px 14px;flex-wrap:wrap}
+:is(.lc-settings,.mg-dialog) .usage-by-source dd{margin:0;line-height:1.6;font-size:var(--ui-meta,13px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lc-settings .usage-by-source~small{display:block;line-height:1.6;color:var(--muted)}
+.lc-settings .usage-by-source~button{margin-top:14px}
+
+.lc-settings .lc-preference.lc-version-line{justify-content:flex-start;column-gap:10px}
+.lc-settings .lc-version-line .lc-app-version{margin-inline-start:0}
+.lc-settings .lc-version-line button.lc-configure{margin-inline-start:0;padding:4px 8px;min-height:30px}
+.lc-settings .lc-usage-heading h3{margin:0;font-size:var(--ui-heading,17px)}

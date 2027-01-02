@@ -1,7 +1,7 @@
 // The parent test creates a disposable account and starts a loopback-only
 // server. Never sign in to production or upload real documents in this test.
 import assert from "node:assert/strict";
-export async function runManagement({page,click,shot,db,request,actions,errors,external,codes,chunks,session,user,email,password,other,otherEmail,team,mode}){
+export async function runManagement({passwordCode,page,click,shot,db,request,actions,errors,external,codes,chunks,session,user,email,password,other,otherEmail,team,mode}){
   assert.match(email,/@example\.invalid$/);
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   const visible=(s,scope=page)=>scope.getByText(s,{exact:true}).first().waitFor();
@@ -23,8 +23,8 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
   const auth=page.locator(".lc-auth");
   await auth.locator('[name=email]').fill(email);
   await auth.locator('[name=password]').fill(password);
-  if(!["ask","plans"].includes(mode))await auth.getByText(/允许联网操作个人空间/).locator("input").check();
-  await auth.getByText(/编辑账号设置时免重复验证/).locator("input").check();
+  if(!["ask","plans"].includes(mode))await auth.getByText(/允许操作个人内容/).locator("input").check();
+  assert.equal(await auth.getByText(/编辑账号设置时免重复验证/).count(),0);
   await auth.getByText(/我信任此设备/).locator("input").check();
   await auth.getByText(/我已阅读并同意服务条款/).locator("input").check();
   const cross=auth.getByText(/单独同意/).locator("input");
@@ -78,7 +78,9 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     assert.equal(items.length,1);assert.equal(items[0].mastery_score,5);
     const reply=await request("/study/readings",{card_id:items[0].card_id},session,[200,201]);
     assert(reply.already_read_today);
-    await click("卡片");await page.getByRole("button",{name:/移出学习 · 账号 一张验收卡/}).getByText("5%").waitFor();
+    await click("卡片");
+    assert.equal(await page.getByRole("button",{name:/移出学习 · 账号 一张验收卡/}).getAttribute("aria-pressed"),"true");
+    await visible("熟练度 5%",page.locator(".lc-card-progress"));
     console.log("PASS synced study selection, 15 second real read, server gains 5, no duplicate credit, card library refreshed");
     return;
   }
@@ -105,7 +107,7 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
   }
   if(mode==="share"){
     await click("卡片");
-    const menu=page.locator(".lc-project-share"),choose=async()=>{await click("分享与隐私 一张验收卡");await menu.waitFor();};
+    const menu=page.locator(".lc-project-share"),choose=async()=>{await click("分享 一张验收卡");await menu.waitFor();};
     await choose();await menu.getByLabel("发送给好友").selectOption({label:"协作者"});
     await shot("share");await click("发送卡片",menu);await visible("已发送给 协作者",menu);await click("关闭",menu);
     await choose();await click("复制到团队",menu);
@@ -123,13 +125,16 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
   if(mode==="friends"){
     await click("好友");
     await page.getByRole("button",{name:/协作者/}).first().click();
-    await ready("readme2.txt");
+    await click("打开聊天");
+    await page.getByRole("button",{name:/^readme2\.txt/}).click();await dialog.waitFor();
     const pending=page.waitForEvent("download");
     await press("保存附件");const downloaded=await pending;
     assert.equal(downloaded.suggestedFilename(),"readme2.txt");
     const {readFile}=await import("node:fs/promises");
     assert.equal(await readFile(await downloaded.path(),"utf-8"),"second attachment");await close();
-    await ready("一张好友画布");await visible("一张好友画布",dialog);
+    await page.getByRole("button",{name:/^一张好友画布/}).click();
+    await visible("一张好友画布",dialog);
+    await dialog.locator(".lc-trace-article").waitFor();
     assert(!await dialog.locator("[role=alert]").count());
     await shot("friend-canvas");await close();
     console.log("PASS received second attachment bytes and canvas in the local window");
@@ -189,24 +194,29 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     return;
   }
   if(mode==="ask"){
-    await click("知我问答");await ready("授权后可选模型、加图片和指定卡片");
+    await click("知我问答");await ready("允许参考个人空间卡片");
     await dialog.getByRole("checkbox",{name:/允许操作个人空间/}).check();await press("保存权限");
     await page.getByLabel("回答模型").waitFor();await close();
     const question=page.getByLabel("问题",{exact:true}),composer=page.locator(".lc-net-question");
     const image=await page.locator(".lc-qa-heading").screenshot({animations:"disabled"});
     await composer.locator("input[type=file]").setInputFiles({name:"question.png",mimeType:"image/png",buffer:image});
-    await composer.locator("img").first().waitFor();await composer.getByLabel("本次参考").selectOption("manual");
-    await composer.getByLabel("搜索卡片和卡牌包").fill("验收");
-    await composer.getByText("一张验收卡",{exact:true}).first().click();
+    await composer.locator("img").first().waitFor();await page.locator(".qa-configure").click();
+    const config=page.locator(".qa-config-panel");
+    await config.getByRole("combobox",{name:"知识库材料"}).selectOption("manual");
+    await config.getByLabel("搜索卡片和卡牌包").fill("验收");
+    await config.getByRole("checkbox",{name:"一张验收卡"}).check();
+    await click("应用",config);
     await question.fill("测试时图片和卡片如何一起发送？");await shot("ask");
-    await composer.getByRole("checkbox",{name:/同意将本次/}).check();
-    await click("在这台设备上记住对当前模型的同意");await visible("撤回",composer);await click("提问",composer);
+    await click("提问",composer);
+    await click("同意并记住本账号");await visible("撤回账号同意");
     const answer=page.locator(".lc-net-answer");await answer.waitFor({timeout:16000});await answer.locator("img").first().waitFor();
-    await shot("answer");await click("撤回",composer);await composer.getByRole("checkbox",{name:/同意将本次/}).waitFor();
+    await shot("answer");await click("撤回账号同意");
+    await page.getByRole("button",{name:"撤回账号同意"}).waitFor({state:"hidden"});
+    assert.equal((await request("/knowledge-qa/consent")).agreed,false);
     assert((await request("/knowledge-qa/history")).items.some(v=>v.image_count===1));
     await click("设置");await click("知我问答");
     await page.locator(".lc-net-list button").first().click();await answer.locator("img").first().waitFor();await shot("history");
-    console.log("PASS in-app grant, image question, selected source, per-model consent and withdrawal, re-open image history");
+    console.log("PASS in-app grant, image question, selected source, account consent and withdrawal, re-open image history");
     return;
   }
   await click("设置");
@@ -227,7 +237,6 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     await ready("领取你的宝石");
     let total=0;
     for(let scale=0;scale<3;scale++){
-      if(scale)await press("领取你的宝石");
       const groups=dialog.locator(".mg-answers");
       await groups.first().waitFor();
       if(!scale){
@@ -243,12 +252,14 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
       await press("预览结果");await visible("保存背景卡",dialog);
       if(!scale)await shot("preview");
       await press("保存背景卡");
-      await dialog.locator(".mg-ok").first().waitFor();
-      await dialog.getByRole("button",{name:scale===2?"收起个人画像":"领取你的宝石",exact:true}).waitFor();
+      if(scale===2)await dialog.getByRole("button",{name:"收起个人画像",exact:true}).waitFor();
+      else await groups.first().waitFor();
       assert.equal((await request("/gem")).gem.missing.length,2-scale);
     }
     await press("收起个人画像");await press("查看个人画像");await shot("gem");
-    await close();await click("查看个人画像");await visible("收起个人画像");
+    await close();
+    await page.locator(".lc-personalization .personal-gem-portrait").waitFor();
+    await page.getByRole("img",{name:"你的个性宝石"}).waitFor();
     assert.equal(await page.getByRole("button",{name:"领取你的宝石"}).count(),0);
     console.log("PASS personal profile write and edit, anonymous, claim, portrait, answers",total);
     return;
@@ -272,17 +283,15 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     await click("一次性配对",form);await visible("配对链接在 10 分钟内有效",dialog);
     assert((await dialog.getByLabel("配对链接").inputValue()).includes("bootstrap#pair="));
     await press("已保存，关闭");await visible("等待领取",dialog);await close();
-    await ready("账号模型连接");await visible("当前空间还没有模型连接。",dialog);await shot("models");await close();
-    await ready("提问偏好与提示词");await dialog.locator("textarea").first().waitFor();await shot("prompts");await dialog.getByLabel("自定义要求").fill("请用小例子说明");await press("保存到账号");await visible("已保存到账号",dialog);assert.equal((await request("/settings")).explain_custom_prompt,"请用小例子说明");await close();
+    await ready("外部模型连接");await visible("当前空间还没有模型连接。",dialog);await shot("models");await close();
+    await ready("按入口设置资料与提示词");await dialog.getByLabel("共同补充要求").waitFor();await shot("prompts");await dialog.getByLabel("共同补充要求").fill("请用小例子说明");await press("保存当前入口");await visible("已保存当前入口的设置",dialog);assert.equal((await request("/settings")).explain_custom_prompt,"请用小例子说明");await close();
     console.log("PASS masked agent credential, rename, revoke, pairing, model and prompt panels");
     return;
   }
   if(mode==="access"){
-    await click("锁定账号管理");await ready("已授权设备");await visible("确认当前账号",dialog);
-    const grant=async password=>{await dialog.getByLabel("账号密码").fill(password);await press("确认并继续");};
-    await grant("erroneous-1234");await dialog.getByRole("alert").waitFor();
-    assert.equal(await dialog.getByLabel("账号密码").inputValue(),"");
-    await grant(password);await press("管理权限");
+    await ready("已授权设备");
+    assert.equal(await dialog.locator("input[type=password]").count(),0);
+    await press("管理权限");
     await dialog.getByRole("checkbox",{name:/允许操作个人空间/}).waitFor();await shot("permissions");await close();
     await ready("管理本机权限");
     const check=dialog.getByRole("checkbox",{name:/允许使用联网功能/}),workspace=dialog.getByRole("checkbox",{name:/允许操作个人空间/});
@@ -290,20 +299,22 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     await visible("在本机授权");await close();
     await ready("在本机授权");await check.check();await workspace.check();await press("保存权限");
     await visible("管理本机权限");await close();
-    await ready("注销账号");await press("继续注销");await dialog.getByLabel("再次输入账号密码").waitFor();
+    await ready("注销账号");await press("继续注销");await dialog.getByLabel("当前账号密码").waitFor();
     assert(await dialog.getByRole("button",{name:/请等待/}).isDisabled());await shot("cooldown");await press("取消");
     await page.locator(".lc-account .lc-status-choice").click();await page.getByRole("menuitemradio",{name:"离线"}).click();
     await visible("切回在线");
     assert(await page.getByRole("button",{name:"账号信息"}).isDisabled());
-    await click("切回在线");await ready("账号信息");await visible("确认当前账号",dialog);
-    await grant(password);await dialog.getByLabel("昵称").waitFor();await close();
-    await ready("通过邮箱修改密码");
-    await dialog.getByLabel("当前密码",{exact:true}).fill(password);
+    await click("切回在线");await ready("账号信息");
+    await dialog.getByLabel("昵称").waitFor();
+    assert.equal(await dialog.locator("input[type=password]").count(),0);
+    await press("修改密码");
+    assert.equal(await dialog.getByLabel("当前密码",{exact:true}).count(),0);
+    await dialog.getByLabel("邮箱验证码",{exact:true}).fill(await passwordCode());
     await dialog.getByLabel("新密码",{exact:true}).fill(password+"Z");
     await dialog.getByLabel("确认新密码",{exact:true}).fill(password+"Z");
     await press("修改密码并退出");await visible("登录并同步");
     await request("/auth/me",null,session,401);
-    console.log("PASS credential recheck, grant, revocation, offline, deletion countdown, password change and sign out");
+    console.log("PASS no repeat verification, grant, revocation, offline resume, deletion countdown, one code password change and sign out");
     return;
   }
   if(mode==="roles"){
@@ -325,6 +336,8 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
     await visible("查看",dialog);await close();await ready("反馈");await press("我的反馈");
     await dialog.getByRole("button",{name:new RegExp(report)}).click();
     await press("确认已解决");await visible("已确认修复",dialog);
+    assert(chunks.some(s=>s.includes("/Statistics-"))&&chunks.some(s=>s.includes("/Review-")));
+    assert(!chunks.some(s=>s.includes("/Staff-")));
     console.log("PASS feedback screenshot, restricted tabs, role privileges, process and verify");
     return;
   }
@@ -385,7 +398,8 @@ export async function runManagement({page,click,shot,db,request,actions,errors,e
   await press("保存到账号");await visible("已保存到账号",dialog);
   assert.equal((await request("/settings")).collaboration_schedule.idle_minutes,18);
   await shot("schedule");await close();
-  await ready("按提问入口配置资料");await dialog.getByLabel("提问入口").waitFor();
+  await ready("按入口设置资料与提示词");await dialog.getByLabel("提问入口").selectOption("knowledge");
+  await dialog.getByText("此入口使用内置提示词。可自定义提示词的入口为画布解释和追问。",{exact:true}).waitFor();
   await shot("sources");await dialog.getByLabel("联网搜索").selectOption("always");await press("保存当前入口");
   await visible("已保存当前入口的设置",dialog);assert.equal((await request("/question-sources/knowledge")).web,"always");
   await close();await tab("平台信息");await visible("查看账号用量明细");

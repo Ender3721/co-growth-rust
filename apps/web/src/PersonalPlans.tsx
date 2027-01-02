@@ -92,6 +92,15 @@ function PlanList({space, account, offline, switchList, requestAccess, keepLocal
     document.addEventListener("visibilitychange", refresh);
     return () => { ++serial.current; window.removeEventListener("focus", refresh); window.removeEventListener("online", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [load]);
+  // Two visible windows should converge without a focus change. Wait for
+  // a settled read and never replace an open draft or a failed operation.
+  useEffect(() => {
+    if (!account||offline || loading || !loaded || busy || error || editor || deleting) return;
+    const timer=window.setInterval(()=>{
+      if (document.visibilityState==="visible") void load();
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [account, offline, loaded, loading, busy, error, editor, deleting, load]);
   function open(plan: Plan | "new") { if (!account) keepLocal();setCopying(false);setEditor(plan); setDraft(plan === "new" ? emptyDraft() : fields(plan)); setError(""); setDeleting(""); }
   async function mutate(path: string, method: string, body?: unknown, closeEditor = false) {
     if (offline || lock.current) return;
@@ -129,7 +138,7 @@ function PlanList({space, account, offline, switchList, requestAccess, keepLocal
       <div className="plans-form-actions"><button type="button" disabled={busy} onClick={() => setEditor(null)}>{t("取消")}</button><button className="plans-add" disabled={busy || offline || !draft.title.trim()} type="submit"><Check size={16} />{busy ? t("保存中…") : t("保存计划")}</button></div>
     </form>}
     <div className="plans-filters" aria-label={t("筛选计划")}>{([["pending", t("待办")], ["completed", t("已完成")], ["all", t("全部")]] as const).map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}<button className="plans-refresh" aria-label={t("刷新计划")} disabled={offline || busy || loading} onClick={() => { setError(""); void load(); }}><RefreshCw size={15} /></button></div>
-    {loading && !loaded ? <p className="plans-empty" role="status">{t("正在加载计划…")}</p> : !visible.length ? <div className="plans-empty"><ClipboardList size={28} /><strong>{offline && !loaded ? t("联网后查看未来计划") : !loaded && error ? t("计划暂不可用") : filter === "completed" ? t("还没有已完成的计划") : filter === "pending" && plans.length ? t("待办已全部完成") : t("从一件重要的事开始")}</strong><span>{t("计划只保存在当前的本机空间。")}</span></div> : <ul className="plans-list">{visible.map(plan => <li key={plan.id} className={plan.completed ? "is-completed" : ""}>
+    {loading && !loaded ? <p className="plans-empty" role="status">{t("正在加载计划…")}</p> : !visible.length ? <div className="plans-empty"><ClipboardList size={28} /><strong>{offline && !loaded ? t("联网后查看未来计划") : !loaded && error ? t("计划暂不可用") : filter === "completed" ? t("还没有已完成的计划") : filter === "pending" && plans.length ? t("待办已全部完成") : t("从一件重要的事开始")}</strong></div> : <ul className="plans-list">{visible.map(plan => <li key={plan.id} className={plan.completed ? "is-completed" : ""}>
       <input className="plans-check" type="checkbox" checked={plan.completed} disabled={busy || offline} aria-label={(plan.completed ? t("恢复待办：") : t("完成计划：")) + plan.title} onChange={() => void mutate("/plans/" + plan.id, "PUT", { ...fields(plan), completed: !plan.completed, version: plan.version })} />
       <div className="plans-copy"><strong>{plan.title}</strong><div className="plans-meta">{plan.priority === "important" && <span className="plans-important">{t("重要")}</span>}{plan.due_date && <span className={!plan.completed && plan.due_date < day ? "plans-overdue" : ""}><CalendarDays size={13} />{plan.due_date}{!plan.completed && plan.due_date < day ? t(" · 已逾期") : ""}</span>}</div>{plan.notes && <p>{plan.notes}</p>}
       {deleting === plan.id && <div className="plans-delete-confirm"><span>{t("删除这条计划？")}</span><button disabled={busy || offline} onClick={() => void mutate("/plans/" + plan.id + "?version=" + plan.version, "DELETE")}>{t("确认删除")}</button><button disabled={busy} onClick={() => setDeleting("")}>{t("取消")}</button></div>}</div>

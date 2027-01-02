@@ -259,3 +259,35 @@ fn project_query_and_interface_have_separate_real_effects() {
     execute(&mut db, "personal", &id(), cmd).unwrap();
     assert_eq!(page(&db, "canvas", "pinned", 0)["total"], 1);
 }
+
+#[test]
+fn edit_from_card_grid_preserves_revision_and_all_placements() {
+    let mut db = db::open(":memory:".as_ref()).unwrap();
+    let added = execute(
+        &mut db,
+        "personal",
+        &id(),
+        json!({"action":"newCard","title":"原题","content":"原文"}),
+    )
+    .unwrap();
+    let key = added["object"].as_str().unwrap();
+    let first = new(&mut db, "第一处");
+    let second = new(&mut db, "第二处");
+    place(&mut db, &first, key);
+    place(&mut db, &second, key);
+    let change = json!({"action":"editCard","object":key,"version":1,"title":"修订","content":"正文已经更新"});
+    let nonce = id();
+    let result = execute(&mut db, "personal", &nonce, change.clone()).unwrap();
+    assert_eq!(result["version"], 2);
+    assert_eq!(
+        execute(&mut db, "personal", &nonce, change.clone()).unwrap(),
+        result
+    );
+    assert!(execute(&mut db, "personal", &id(), change).is_err());
+    let loaded = store(&db).get(key).unwrap();
+    assert_eq!(loaded.title, "修订");
+    assert_eq!(loaded.body["content"], "正文已经更新");
+    let cards = page(&db, "card", "all", 0);
+    assert_eq!(cards["total"], 1);
+    assert_eq!(cards["items"][0]["locations"], 2);
+}

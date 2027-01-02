@@ -75,7 +75,9 @@ fn valid_labels(labels: &[String], n: usize) -> bool {
 }
 const SELECT: &str =
     "SELECT id,path,title,nodes,opened,destination,target,version,synced,revision,geometry,labels,
-    (SELECT v.revision FROM views v WHERE v.space=destination AND v.id=target)
+    (SELECT v.revision FROM views v WHERE v.space=destination AND v.id=target),
+    (SELECT o.title FROM views v JOIN objects o ON v.space=o.space AND v.object=o.id
+     WHERE v.space=destination AND v.id=target)
     FROM local_files.documents LEFT JOIN file_links ON document=id AND owner=?1
     LEFT JOIN local_files.previews ON file_id=id AND file_revision=revision
     LEFT JOIN file_preview_titles ON viewer=?1 AND file_key=file_id AND saved_revision=revision";
@@ -109,6 +111,7 @@ fn item(row: &Row<'_>) -> rusqlite::Result<Value> {
         "title":row.get::<_,String>(2)?,"nodes":count,"opened":row.get::<_,u64>(4)?,"preview":preview,"previewTitles":labels,"previewDrawings":private.as_ref().and_then(|v|v.get("drawings")),
         "previewCurrent":private.as_ref().and_then(|v|v.get("version")).is_some_and(|v|v==2),
         "link":destination.map(|space| json!({"space":space,"view":row.get::<_,String>(6).ok(),
+            "title":row.get::<_,Option<String>>(13).ok().flatten(),
             "version":version,"current":synced.as_ref()==Some(&revision),"modified":modified}))}),
     )
 }
@@ -573,6 +576,7 @@ mod tests {
         assert_eq!(count(&db), n + 1);
         let row = run(&mut db, "r1", link()).unwrap();
         let view = row["link"]["view"].as_str().unwrap().to_string();
+        assert_eq!(row["link"]["title"], "例");
         assert_ne!(copy["receipt"]["view"], view);
         let after_login = apply(
             &mut db,

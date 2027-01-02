@@ -33,8 +33,8 @@ import type {GraphFormat} from "./format";
 import "./style.css";
 
 const errorText=(e:unknown)=>e instanceof Error?e.message:t("图文档操作失败。");
-type Opened={entry?:Entry;requestedNode?:string;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
-type Commands={refreshPreview:(id:string)=>Promise<Entry>;account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string,term?:string)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:ExampleName)=>void;leave:{current:(()=>Promise<boolean>)|null}};
+type Opened={entry?:Entry;requestedTransfer?:boolean;requestedNode?:string;doc:DocumentData;ref:FileRef;dirty?:boolean;viewport?:ReturnType<CanvasAccess["viewport"]>};
+type Commands={refreshPreview:(id:string)=>Promise<Entry>;account:AccountControls;landing:boolean;done:()=>void;reopen:(id:string,term?:string,transfer?:boolean)=>void;open:()=>void;create:()=>void;createX:()=>void;example:(mode:ExampleName)=>void;leave:{current:(()=>Promise<boolean>)|null}};
 type Editor={
   file:Opened;ready:()=>boolean;pause:()=>boolean;beforeExit:()=>Promise<boolean>;
   save:(copy?:boolean)=>Promise<boolean>;exportCopy:()=>Promise<boolean>;
@@ -86,7 +86,7 @@ export function FileHost({children}:{children:ReactNode}){
     const {bytes}=await encodeDocument(doc,insertion(doc,false));
     return saveFile(bytes,format);
   }
-  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|ExampleName,idToOpen?:string,term?:string){
+  async function choose(mode:"pick"|"pending"|"recent"|"cgraph"|"cgraphx"|ExampleName,idToOpen?:string,term?:string,transfer=false){
     if(!session.token||exiting.current)return;
     if(busy.current){if(mode==="pending")pending.current=true;return;}
     busy.current=true;
@@ -110,6 +110,7 @@ export function FileHost({children}:{children:ReactNode}){
       tell(nativePlatform&&(mode==="pick"||mode==="pending")&&!compactDocument()?copyNotice:"");
       try {
         next.entry=await visit(next.ref,next.doc);
+        next.requestedTransfer=transfer;
         // Opening or re-saving an existing file must never opt it into upload.
         const device=account.device;
         if((mode==="cgraph"||mode==="cgraphx")&&device?.personal&&!next.entry.link) {
@@ -214,7 +215,7 @@ export function FileHost({children}:{children:ReactNode}){
       default:return false;
     }
   });
-  return <Context.Provider value={{refreshPreview,account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:(id,term)=>void choose("recent",id,term),leave}}>
+  return <Context.Provider value={{refreshPreview,account,landing,done:()=>land(false),open:()=>void choose("pick"),create:()=>void choose("cgraph"),createX:()=>void choose("cgraphx"),example:mode=>void choose(mode),reopen:(id,term,transfer)=>void choose("recent",id,term,transfer),leave}}>
     {active?<FileWindows exit={exit}>
       {files.map(file=><Activity key={file.doc.detail.canvas.id} mode={file===active?"visible":"hidden"}>
         <DocumentEditor reload={next=>{
@@ -406,7 +407,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
   }
   const [confirming,ask]=useState(false),[assets,inspect]=useState(false);
   const [entry,record]=useState(opened.entry);
-  const [transfer,showTransfer]=useState(false),[working,workingOn]=useState(false);
+  const [transfer,showTransfer]=useState(!!opened.requestedTransfer),[working,workingOn]=useState(false);
   const [spaces,setSpaces]=useState<Catalog["spaces"]>([]),[destination,select]=useState("");
   const [result,report]=useState("");
   const linked=entry?.link;
@@ -629,7 +630,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
   });
   const storage=nativePlatform?t("本地副本"):t("本地空间");
   const fileState=saving?t("正在保存"):modified?t("未保存"):linked?linked.modified?t("空间有更新"):linked.current?t("已同步"):t("待同步"):undefined;
-  const statusText=tools.compact?(fileState||storage):[storage,fileState||(!nativePlatform?t("本地"):undefined)].filter(Boolean).join(" · ");
+  const statusText=tools.compact?(fileState||storage):[storage,fileState].filter(Boolean).join(" · ");
   return <WorkbenchFrame collapsed wide={false} width={260}>
     <section ref={tools.root} className="canvas-fullscreen lc-shell cg-file-editor" data-flow-view={viewing?"live":"study"}
       data-touch-file={tools.compact||undefined} data-file-panel={tools.panel}>
@@ -697,6 +698,7 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       <strong>{name}</strong><p>{t("原文件保留在本地。只有选择“从空间更新文件”才会写回。")}</p>
       {!!readPlan(doc.graph)?.nodes.length&&<p>{t("运行设置随图保存，运行记录只保留在本次会话。")}</p>}
       {linked&&<section className="cg-linked"><b>{t("同步到 {0}",spaceLabel(linked.space))}</b>
+        <p>{t("关联画布")} · {linked.title||linked.view} · {linked.modified?t("空间有更新"):linked.current?t("已同步到空间"):t("待同步")}</p>
         <p>{linked.modified?linked.current?t("空间有更新，可将新版本写回当前文件。"):
           t("文件和空间都已修改。请另存空间副本，原件和画布都会保留。"):
           t("保存本地文件时更新同一幅画布。目标有其他修改时会暂停。")}</p>
@@ -708,7 +710,9 @@ function DocumentEditor({opened,close,files,focus,editor,reload}:{
       <label className="lc-field">{t("目标空间")}<select disabled={working} value={destination} onChange={e=>{select(e.target.value);report("");}}>
         {spaces.map(s=><option key={s.id} value={s.id}>{spaceLabel(s.id)}</option>)}
       </select></label>
-      <p>{t("复制会新建一幅独立画布。")}{!linked&&t("设置同步会新建画布，并在每次保存后更新它。")}
+      <p><strong>{t("复制到空间")}</strong> · {t("新建独立副本，之后各自保存。")}</p>
+      {!linked&&<p><strong>{t("设置同步")}</strong> · {t("新建关联画布，每次保存文件时更新同一幅画布。")}</p>}
+      <p>
         {doc.attachments.length>0&&t("包含 {0} 份附件。",doc.attachments.length)}
         {destination==="personal"&&account.device?.personal&&t("个人空间将按账号设置同步到云端。")}</p>
       {modified&&<p>{t("请先保存本地修改。")} <button disabled={saving||working} onClick={async()=>{

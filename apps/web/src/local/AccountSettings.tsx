@@ -1,5 +1,4 @@
 import {ManageButton} from "./manage/controls";
-import {useManager} from "./manage/service";
 import {ProfileInfo,type Profile} from "./SettingsOnline";
 import {fileSyncChoice} from "./cgraph/space";
 import {useEffect,useRef,useState} from "react";
@@ -60,7 +59,6 @@ function FileSyncPreference({owner}:{owner:string}) {
 }
 
 export function AccountSettings({profile,account:a,leave,busy,perform,reload,available,configure,sync}:Props&{profile?:Profile}){
-  const management=useManager();
   const d=a.device,disabled=busy||a.busy||a.syncing||a.changingMode;
   const [choice,choose]=useState<Manual>();
   useEffect(()=>choose(undefined),[d?.id]);
@@ -86,7 +84,6 @@ export function AccountSettings({profile,account:a,leave,busy,perform,reload,ava
       {!profile&&<ManageButton to="password" disabled={blocked}>{t("通过邮箱修改密码")}</ManageButton>}
       <ManageButton to="devices" disabled={blocked}>{t("已授权设备")}</ManageButton>
       <ManageButton to="key" disabled={blocked}>{t("卡片查看密钥")}</ManageButton>
-      {management.unlocked&&<button type="button" className="lc-text" onClick={management.lock}><LockKeyhole size={14}/>{t("锁定账号管理")}</button>}
     </div>
     <p>{missing?t("账号连接或同步已暂停。之前的内容保存在本机。"):d.personal?t("个人空间自动双向同步。其他空间只保存在本机。"):t("已登录。本机库不同步，可以使用已授权的在线功能。")}</p>
     <p className="lc-muted">{d.resumable?t("离线授权至 ")+new Date(d.until).toLocaleString():t("本次运行有效，关闭程序后需重新登录。")} {t("· 设备")} {d.id.slice(-6).toUpperCase()}</p>

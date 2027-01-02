@@ -41,6 +41,9 @@ function decorateText(children: ReactNode, renderText?: (text: string) => ReactN
   return Children.map(children, (child) => typeof child === "string" ? renderText(child) : child);
 }
 
+// Shared snapshots may contain third-party Markdown. Only render image
+// bytes that came with the snapshot and keep embedded HTML as source.
+export const SharedSnapshotOnly = createContext(false);
 const MarkdownRenderContext = createContext<Pick<MarkdownContentProps, "media" | "renderText" | "onImageWidthChange" | "onImageLayoutChange" | "htmlPreviewMode" | "htmlPreviewSize" | "onCreateWebpage" | "onCreateCard">>({});
 function useDecoratedText(children: ReactNode) { return decorateText(children, useContext(MarkdownRenderContext).renderText); }
 const components: Components = {
@@ -53,7 +56,7 @@ const components: Components = {
         const item = media.find(item => item.id === id && item.kind === "image");
         url = item?.url || "";
       }
-      url = safeImageUrl(url);
+      url = useContext(SharedSnapshotOnly) && !/^data:image\//i.test(url) ? "" : safeImageUrl(url);
       const start = node?.position?.start.offset, end = node?.position?.end.offset;
       const resize = onImageWidthChange && start !== undefined && end !== undefined
         ? (width?: number) => onImageWidthChange({ start, end, src: src || "", alt: alt || "", title: title || "" }, width) : undefined;
@@ -140,9 +143,10 @@ function markReaderBlocks() {
 export const MarkdownContent = memo(function MarkdownContent({ content, className = "", compact = false, htmlPreviewMode = "code", htmlPreviewSize = "card", readerSourceBlocks, renderText, media, onImageWidthChange, onImageLayoutChange, onCreateWebpage, onCreateCard }: MarkdownContentProps) {
   useUiLanguage();
   const classes = ["markdown-content", compact ? "compact" : "", className].filter(Boolean).join(" ");
+  const shared = useContext(SharedSnapshotOnly);
   const renderOptions = useMemo(() => ({
-    media, renderText, onImageWidthChange, onImageLayoutChange, htmlPreviewMode, htmlPreviewSize, onCreateWebpage, onCreateCard
-  }), [media, renderText, onImageWidthChange, onImageLayoutChange, htmlPreviewMode, htmlPreviewSize, onCreateWebpage, onCreateCard]);
+    media, renderText, onImageWidthChange, onImageLayoutChange, htmlPreviewMode: shared ? "code" as const : htmlPreviewMode, htmlPreviewSize, onCreateWebpage, onCreateCard
+  }), [shared, media, renderText, onImageWidthChange, onImageLayoutChange, htmlPreviewMode, htmlPreviewSize, onCreateWebpage, onCreateCard]);
   return <MarkdownRenderContext.Provider value={renderOptions}><div className={classes}>
     <ReactMarkdown remarkPlugins={[remarkGfm, remarkTextStyles]} rehypePlugins={readerSourceBlocks ? [markReaderBlocks] : undefined}
       /* The reader preserves whitespace. Render each explicit break as exactly one line ending. */

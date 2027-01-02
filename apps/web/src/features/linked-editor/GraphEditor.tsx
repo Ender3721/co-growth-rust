@@ -8,7 +8,7 @@ import { useChildToParentArrows } from "../../graphArrowPreference";
 import { shortcutTitle, useShortcutActions } from "../../keyboardShortcuts";
 import { ShortcutSettings } from "../../ShortcutSettings";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BaseEdge, ControlButton, Controls, getViewportForBounds, Handle, MarkerType, Position, ReactFlow, useInternalNode, type Connection, type EdgeProps, type InternalNode, type Node, type NodeProps, type NodeChange, type ReactFlowInstance } from "@xyflow/react";
+import { BaseEdge, ControlButton, Controls, getViewportForBounds, Handle, MarkerType, Position, ReactFlow, useInternalNode, type Connection, type ConnectionLineComponentProps, type EdgeProps, type InternalNode, type Node, type NodeProps, type NodeChange, type ReactFlowInstance } from "@xyflow/react";
 import { AlertTriangle, Keyboard, Link2, Plus, Trash2, Undo2, Redo2, Unplug, Network, Maximize2, Minimize2, X } from "lucide-react";
 import { t, useUiLanguage } from "../../i18n";
 import { reverseRagTypeLabel } from "../../fileReverseRag";
@@ -26,19 +26,24 @@ type Snapshot = { nodes: LinkedGraphNode[]; edges: LinkedGraphEdge[] };
 const readingFit = { padding: 0.1, minZoom: 0.85, maxZoom: 1.1 };
 const overviewFit = { padding: readingFit.padding, maxZoom: readingFit.maxZoom };
 type DragSession = Snapshot & { before: Snapshot; id: string; branchIds: string[]; parents:ReturnType<LinkedActions["topology"]["parents"]>; viewOffsets: ReadonlyMap<string, number> };
-function LinkedFlowNode({ data, selected }: NodeProps<FlowNode>) {
+function LinkedFlowNode({ data, selected, isConnectable }: NodeProps<FlowNode>) {
   useUiLanguage();
   const node = data.card;
   const contentId = `linked-node-content-${node.id}`;
   return <article data-card-type={node.card_type} style={{width: data.expanded ? linkedReaderWidth : linkedNodeDiameter, height: data.expanded ? undefined : linkedNodeDiameter}}
     className={`linked-flow-card${data.expanded ? " is-expanded" : ""}${selected ? " selected" : ""}${data.attachmentTarget ? " attachment-target" : ""}${data.detached ? " temporarily-detached" : ""}`}>
-    <Handle type="target" position={Position.Top} />
+    <Handle type="target" position={Position.Top} isConnectable={isConnectable} isConnectableStart={false} isConnectableEnd={isConnectable} />
     <div className="linked-flow-card-heading"><strong title={data.expanded ? undefined : node.title}>{node.title}</strong><UI.Button type="button" className="linked-flow-expand nodrag nopan" aria-label={data.expanded ? t("收起节点") : t("展开节点")} title={data.expanded ? t("收起节点") : t("展开节点")} aria-expanded={data.expanded} aria-controls={data.expanded ? contentId : undefined} onClick={event => { event.stopPropagation(); data.onToggle(); }}>{data.expanded ? <Minimize2 size={14}/> : <Maximize2 size={14}/>}</UI.Button></div>
     {data.expanded && <div id={contentId} className="linked-flow-details">
       <UI.Note>{reverseRagTypeLabel(node.card_type)}{node.source_role === "user_assistant" && ` · ${t("问答")}`}{node.card_id && ` · ${t("已收藏")}`}</UI.Note>
       <div className="linked-flow-content nodrag nopan nowheel" tabIndex={0} role="region" aria-label={t("节点正文")}><MarkdownContent content={node.content || node.summary} media={node.media}/><CardMedia media={node.media} content={node.content || node.summary} previewImages/></div>
     </div>}
-    <Handle type="source" position={Position.Bottom} />
+    {/* Hit the outline from any direction. Text, node dragging and the reader keep the interior. */}
+    <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} isConnectableStart={isConnectable} isConnectableEnd={false}>
+      <svg width="100%" height="100%" aria-hidden="true">
+        <rect width="100%" height="100%" rx={data.expanded ? 12 : "50%"} fill="none" />
+      </svg>
+    </Handle>
   </article>;
 }
 const nodeTypes = { linked: LinkedFlowNode };
@@ -54,6 +59,12 @@ function LinkedFlowEdge({ id, source, target, label, style, markerStart, markerE
   return <><BaseEdge id={id} path={path} style={style} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={interactionWidth}/>
     <RelationLabel id={id} x={labelX} y={labelY} label={String(label ?? "")}
       limit={LINKED_RELATION_LABEL_LIMIT} actions={data?.relation as RelationLabelActions | undefined}/></>;
+}
+
+function LinkedConnection({ fromNode, toNode, toX, toY }: ConnectionLineComponentProps<FlowNode>) {
+  const end = toNode ? flowNodeBox(toNode) : { x: toX, y: toY, width: 0, height: 0, round: true };
+  const { path } = linkedGraphCurve(flowNodeBox(fromNode), end);
+  return <path fill="none" stroke="var(--teal)" strokeWidth={2} strokeDasharray="6 4" d={path}/>;
 }
 
 const edgeTypes = { relation: LinkedFlowEdge };
@@ -318,7 +329,7 @@ export function GraphEditor({ actions = linkedActions, nodes: storedNodes, edges
         {shortcutRoot && <UI.Button type="button" className="secondary-button inline" aria-haspopup="dialog" onClick={() => shortcutsDialog.current?.showModal()}><Keyboard size={16}/>{t("操作与快捷键")}</UI.Button>}
       </div>}
       {(attachment || detachPreview) && <UI.Note as="div" className="linked-graph-diagram-help has-drag-preview" role="status">{dragTarget ? t("松开，连接到“{0}”", dragTarget.title) : t("松开，暂时断开上级连接")}</UI.Note>}
-      <div ref={diagramRef} className="linked-graph-diagram" data-testid="linked-graph-diagram"><ReactFlow<FlowNode> onInit={instance=>{flowInstance.current=instance;if (!initialViewport.current) fitForReading();rememberView();}} onMoveEnd={rememberView} defaultViewport={initialViewport.current} nodes={flowNodes} edges={[...flowEdges,...previewEdges]} nodeTypes={nodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={relationDefaults} defaultMarkerColor="var(--teal)" minZoom={0.12} maxZoom={2} nodeDragThreshold={0} nodesDraggable={!disabled} nodesConnectable={!disabled} deleteKeyCode={null} onNodeClick={(_,node)=>{onSelect(node.id);setSelectedEdge("");if(reading)setDetailsOpen(true);}} onEdgeClick={(_,edge)=>{if(edge.id!=="drag-attachment-preview")setSelectedEdge(edge.id);}}
+      <div ref={diagramRef} className="linked-graph-diagram" data-testid="linked-graph-diagram"><ReactFlow<FlowNode> onInit={instance=>{flowInstance.current=instance;if (!initialViewport.current) fitForReading();rememberView();}} onMoveEnd={rememberView} defaultViewport={initialViewport.current} nodes={flowNodes} edges={[...flowEdges,...previewEdges]} nodeTypes={nodeTypes} edgeTypes={edgeTypes} defaultEdgeOptions={relationDefaults} defaultMarkerColor="var(--teal)" minZoom={0.12} maxZoom={2} nodeDragThreshold={0} nodesDraggable={!disabled} nodesConnectable={!disabled} connectionLineComponent={LinkedConnection} isValidConnection={edge => edge.source !== edge.target} deleteKeyCode={null} onNodeClick={(_,node)=>{onSelect(node.id);setSelectedEdge("");if(reading)setDetailsOpen(true);}} onEdgeClick={(_,edge)=>{if(edge.id!=="drag-attachment-preview")setSelectedEdge(edge.id);}}
         onEdgeContextMenu={disabled ? undefined : (event, edge) => {
           if (drag.current) return;
           event.preventDefault(); event.stopPropagation(); setSelectedEdge(edge.id);

@@ -1,6 +1,6 @@
 import {useContext,useEffect,useRef,useState} from "react";
 import {useManager} from "../manage/service";
-import {UsersRound,Send,X,Globe,PanelsTopLeft,LockKeyhole} from "lucide-react";
+import {UsersRound,Send,X,Globe,PanelsTopLeft} from "lucide-react";
 import type {ProjectSummary} from "@co-growth/contracts/graph";
 import {t,useUiLanguage} from "../../i18n";
 import {Connection,useAction,useRead} from "./service";
@@ -29,7 +29,7 @@ export function ProjectShare({item,friends,close}:{item:ProjectSummary;friends:b
   function open(mode:string){
     if(action.busy)return;
     close();
-    manager.open({page:mode==="privacy"?"privacy":mode==="read"?"read":"share",item,mode});
+    manager.open({page:"share",item,mode});
   }
   function send(){
     const cardId=item.accountCard;
@@ -67,7 +67,6 @@ export function ProjectShare({item,friends,close}:{item:ProjectSummary;friends:b
         <button disabled={action.busy} onClick={()=>open("canvas")}><PanelsTopLeft size={16}/>{t("加入个人画布")}</button>
         <button disabled={action.busy} onClick={()=>open("trace")}><Globe size={16}/>{t("分享到广场")}</button>
       </>}
-      <button disabled={action.busy} onClick={()=>open(item.viewProtected?"read":"privacy")}><LockKeyhole size={16}/>{t(item.viewProtected?"验证查看密钥":"管理隐私锁")}</button>
     </div>}
   </dialog>;
 }

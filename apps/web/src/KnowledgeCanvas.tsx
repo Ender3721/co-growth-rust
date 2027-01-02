@@ -310,6 +310,8 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
   const touchBar = host?.file?.touchBar;
   const narrowGuest = Boolean(touchBar || (guest || host?.compact) && window.matchMedia("(max-width:640px)").matches);
   const viewportMemory = useCanvasViewportMemory(narrowGuest ? detail.canvas.id + "-narrow" : detail.canvas.id, CANVAS_MIN_ZOOM, 1.8);
+  const sharedOverview = canvasOnly && readOnly && initialOverview;
+  const startingViewport = sharedOverview ? undefined : (host?.file?.viewport ?? viewportMemory.initial);
   const [canvasTitle, setCanvasTitle] = useState(detail.canvas.title);
   const enabled = (key:string) => host?.enabled(key) ?? true;
   const drawingEnabled=enabled("canvas.drawing");
@@ -2842,7 +2844,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
     <DirectoryContext.Provider value={directory}>
     <CanvasExtensions.Provider value={extensions}><CanvasEditorToolbarSession key={styleScope}><TeamGemProvider teamId={gemTeamId} canvasId={detail.canvas.id} nodeIds={canvasNodes.map(node => node.id)} revision={detail.canvas.version}><ReactFlowProvider key={styleScope}>
       {titleTarget && createPortal(<CanvasTitle title={canvasTitle} canEdit={canEdit} onChange={value=>{setCanvasTitle(value);markEditingActivity();}}/>, titleTarget)}
-      <div ref={canvasToolbarRef} className={`canvas-editor-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`} data-searching={searching || undefined}>
+      {!sharedOverview && <div ref={canvasToolbarRef} className={`canvas-editor-toolbar${toolbarCollapsed ? " is-collapsed" : ""}`} data-searching={searching || undefined}>
         <button
           className="canvas-toolbar-collapse"
           type="button"
@@ -2932,7 +2934,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
             {sharePermission && !canvasOnly && <span className="share-badge">{sharePermission === "edit" ? t("可编辑分享") : t("只读分享")}</span>}
           </div>
         </div>}
-      </div>
+      </div>}
       <input className="canvas-multimodal-input" ref={multimodalInputRef} type="file" accept={MULTIMODAL_ACCEPT} multiple disabled={!canEdit} onChange={(event) => void addMultimodalNode(event)} />
       <input hidden ref={engineeringFileInput} aria-label="选择文件本体" type="file" disabled={!canEdit} onChange={chooseEngineeringFileBody}/>
       <div className="canvas-top-notices" ref={noticeAreaRef}>
@@ -3013,10 +3015,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         panOnScrollSpeed={1}
         edgesFocusable={canEdit}
         deleteKeyCode={null}
-        defaultViewport={host?.file?.viewport ?? viewportMemory.initial}
-        fitView={initiallyHasNodes && !host?.file?.viewport && !viewportMemory.initial}
+        defaultViewport={startingViewport}
+        fitView={initiallyHasNodes && !startingViewport}
         fitViewOptions={fileCanvas || detail.nodes.some(node => basicFrame(node, false)) ? initialFit : undefined}
-        minZoom={CANVAS_MIN_ZOOM}
+        minZoom={sharedOverview ? 0.0001 : CANVAS_MIN_ZOOM}
         maxZoom={1.8}
       >
         {canEdit && interactionMode === "select" && !editingTextSession && !editingObjectId && <CanvasObjectTransform key={styleScope+":"+editingGroup} nodes={selectedStyleNodes} onCommit={commitObjectTransform}/> }
@@ -3078,7 +3080,7 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
         </CanvasToolDock>}
 
         {touchBar && <div className="speaker-float"><SpeakerGuide key={detail.canvas.id} view={speakers} selection={selectedNodeIds} locate={locateNode}/></div>}
-        <div ref={rightDockRef} className="canvas-right-dock nodrag nopan nowheel">
+        {!sharedOverview && <div ref={rightDockRef} className="canvas-right-dock nodrag nopan nowheel">
       <CanvasViewTools canvasOnly={canvasOnly} nodes={canvasNodes} reading={readingMode} onReadingChange={value=>{setReadingMode(value);try{localStorage.setItem("cg.canvas.reading-mode",String(value));}catch{}}} compacted={Boolean(compactRestore)} onCompact={canEdit && enabled("canvas.layout") ? compactCanvas : undefined}>
 
         {conciseBusy && <button onClick={()=>generation.stop("concise")}>停止简洁标注</button>}
@@ -3107,10 +3109,10 @@ export function KnowledgeCanvas({ host, guest, onFirstPaint, titleTarget, reques
           <button type="button" className="canvas-minimap-toggle" aria-label={t("小地图")} title={minimapVisible ? t("隐藏小地图") : t("显示小地图")} aria-pressed={minimapVisible} onClick={()=>changeMinimapVisible(!minimapVisible)}><MapIcon size={16}/></button>
           {enabled("canvas.growth") && <CanvasGrowthControls value={growth} onOpen={openGrowth}/>}
         </div>
-        </div>
-        <CanvasViewportRecorder observe={viewportMemory.observe}/>
+        </div>}
+        {!sharedOverview && <CanvasViewportRecorder observe={viewportMemory.observe}/>}
         {onFirstPaint && <CanvasFirstPaint hasVisibleNodes={flowNodes.some(node => !node.hidden)} onReady={onFirstPaint} />}
-        <CanvasInitialGroupViewport requestedNodeId={requestedNodeId} onRequestedNodeHandled={onRequestedNodeHandled} canvasId={detail.canvas.id} restored={!!(host?.file?.viewport ?? viewportMemory.initial)} folded={initialOverview || foldedGroups.length > 0} nodeIds={flowNodes.map(node => node.id).join("\n")} />
+        <CanvasInitialGroupViewport requestedNodeId={requestedNodeId} onRequestedNodeHandled={onRequestedNodeHandled} canvasId={detail.canvas.id} restored={!!startingViewport} refitOnResize={sharedOverview} folded={initialOverview || foldedGroups.length > 0} nodeIds={flowNodes.map(node => node.id).join("\n")} />
         <Controls showInteractive={false} />
         {fileDrop.overlay}
       </CanvasSurface>
@@ -3787,24 +3789,27 @@ function CanvasFirstPaint({ hasVisibleNodes, onReady }: { hasVisibleNodes: boole
   return null;
 }
 
-function CanvasInitialGroupViewport({ canvasId, folded, restored, nodeIds, requestedNodeId, onRequestedNodeHandled }: { canvasId: string; folded: boolean; restored: boolean; nodeIds: string; requestedNodeId?: string; onRequestedNodeHandled?: () => void }) {
+function CanvasInitialGroupViewport({ canvasId, folded, restored, refitOnResize, nodeIds, requestedNodeId, onRequestedNodeHandled }: { refitOnResize:boolean; canvasId: string; folded: boolean; restored: boolean; nodeIds: string; requestedNodeId?: string; onRequestedNodeHandled?: () => void }) {
   const initialized = useNodesInitialized();
   const flow = useReactFlow();
+  // A shared preview belongs to this dialog size, never the author's editor.
+  const size = useStore(state => refitOnResize ? state.width + "x" + state.height : "");
+  const viewportKey = canvasId + ":" + size;
   const fitted = useRef<string | null>(null);
   useEffect(() => {
     if (!initialized || flow.getNodes().map(node => node.id).join("\n") !== nodeIds) return;
     if (requestedNodeId) {
       if (!flow.getNode(requestedNodeId)) return;
-      fitted.current = canvasId;
+      fitted.current = viewportKey;
       void flow.fitView({ nodes: [{ id: requestedNodeId }], padding: .3, maxZoom: 1.1, duration: 300 });
       onRequestedNodeHandled?.();
       return;
     }
-    if (fitted.current === canvasId) return;
-    fitted.current = canvasId;
+    if (fitted.current === viewportKey) return;
+    fitted.current = viewportKey;
     // Summaries have intrinsic height. Fit only after every visible node is measured.
     if (folded && !restored) void flow.fitView({ padding: .14, maxZoom: 1.1 });
-  }, [canvasId, folded, restored, nodeIds, initialized, flow, requestedNodeId, onRequestedNodeHandled]);
+  }, [viewportKey, folded, restored, nodeIds, initialized, flow, requestedNodeId, onRequestedNodeHandled]);
   return null;
 }
 

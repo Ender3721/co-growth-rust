@@ -47,7 +47,9 @@ impl Store<'_> {
         } else {
             Default::default()
         };
-        if (q.catalog.is_some() || q.ids.is_some()) && (q.kind != "card" || q.offset != 0) {
+        if (q.catalog.is_some() && (q.kind != "card" || q.offset != 0))
+            || (q.ids.is_some() && (q.kind == "graph" || q.offset != 0))
+        {
             return Err(Error::Invalid);
         }
         if let Some(mode) = q.catalog {
@@ -148,6 +150,30 @@ impl Store<'_> {
                 self.preview(&q.kind, &body, &mut item)?;
             }
             items.push(item);
+        }
+        if q.kind == "card" && !items.is_empty() {
+            let visible = items
+                .iter()
+                .filter(|item| item["privacyLocked"] != true)
+                .filter_map(|item| item["id"].as_str().map(str::to_owned))
+                .collect();
+            let mut library = crate::sync::library::read(*self, &visible)?;
+            for item in &mut items {
+                if item["privacyLocked"] == true {
+                    continue;
+                }
+                let Some(id) = item["id"].as_str().map(str::to_owned) else {
+                    continue;
+                };
+                item["cardType"] =
+                    json!(library.types.remove(&id).as_deref().unwrap_or("knowledge"));
+                if let Some(&(_, updated)) = library.card_dates.get(&id) {
+                    item["updated"] = json!(updated);
+                }
+                if let Some(tags) = library.keywords.remove(&id) {
+                    item["keywords"] = json!(tags);
+                }
+            }
         }
         Ok(
             json!({"items":items,"total":total,"limit":PAGE,"offset":q.offset,"kind":q.kind,"space":self.space}),

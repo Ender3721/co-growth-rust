@@ -1,6 +1,8 @@
 //! Embed only the Vite entry and its shipped assets. Never scan the workspace,
 //! user profile, local model, source maps, database or environment files.
+use sha2::{Digest, Sha256};
 use std::{env, fs, path::PathBuf};
+const RESTRICTED: [&str; 5] = ["Roles", "Review", "Staff", "Inbox", "Statistics"];
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     if env::var_os("CARGO_FEATURE_EMBEDDED").is_none() {
@@ -30,13 +32,36 @@ fn main() {
     keys.sort();
     let mut source =
         String::from("fn embedded_asset(key: &str) -> Option<&'static [u8]> { match key {\n");
+    // No role-specific script is shipped. Pin exact file names and digests to
+    // the rest of this build so a server response cannot add executable code.
+    let mut manifest = String::from("&[\n");
+    let mut missing = RESTRICTED.to_vec();
     for key in keys {
         let item = dist.join(&key);
         assert!(fs::symlink_metadata(&item).unwrap().file_type().is_file());
-        source.push_str(&format!("{key:?} => Some(include_bytes!({item:?})),\n"));
+        if let Some(kind) = RESTRICTED
+            .iter()
+            .find(|name| key.starts_with(&format!("assets/{name}-")) && key.ends_with(".js"))
+        {
+            let index = missing
+                .iter()
+                .position(|n| n == kind)
+                .expect("Duplicate restricted chunk");
+            missing.remove(index);
+            let hash = format!("{:x}", Sha256::digest(fs::read(&item).unwrap()));
+            manifest.push_str(&format!("({kind:?}, {key:?}, {hash:?}),\n"));
+        } else {
+            source.push_str(&format!("{key:?} => Some(include_bytes!({item:?})),\n"));
+        }
     }
     source.push_str("_ => None, } }\n");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    assert!(
+        missing.is_empty(),
+        "Missing separate desktop scripts: {missing:?}"
+    );
+    manifest.push(']');
+    fs::write(out.join("role_assets.rs"), manifest).unwrap();
     fs::write(out.join("assets.rs"), source).unwrap();
     println!("cargo:rerun-if-changed=cgraph.ico");
     println!("cargo:rerun-if-changed=cgraphx.ico");

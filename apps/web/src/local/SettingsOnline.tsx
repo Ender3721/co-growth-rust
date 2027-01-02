@@ -3,8 +3,8 @@ import {useManager,useSubmit} from "./manage/service";
 import {useEffect,useState} from "react";
 import {ExternalLink,Monitor,RefreshCw,ShieldCheck} from "lucide-react";
 import {api,post} from "../api";
-import {GemArtwork} from "../PersonalGem";
-import {personalGemPortrait} from "../personalGemPortrait";
+import {GemArtwork,PersonalGemPreview} from "../PersonalGem";
+import {GemCollection} from "./manage/GemCollection";
 import type {GemSnapshot} from "../personalGemTypes";
 import {t,intlLocale} from "../i18n";
 import {nativePlatform} from "../nativeFiles";
@@ -13,45 +13,61 @@ import {Status} from "./online/Status";
 import {AvatarControl} from "./online/AvatarControl";
 export type Profile={email:string;name:string;avatar:string|null;gem:GemSnapshot;
   preferences:{anonymous:boolean};management:boolean;developer:boolean};
-type Tokens={input_tokens:number;output_tokens:number;cached_input_tokens:number;model_requests:number};
-type Usage={today:Tokens;total:Tokens;day:string;canvases:{used:number;limit:number|null};
+import {cacheRate,tokenPair,SourceUsage,type Metric,type TokenPeriod} from "./UsageBreakdown";
+type Usage={today:TokenPeriod;total:TokenPeriod;day:string;canvases:Metric;
+  monthly?:{period_start:string;period_end:string;metrics:{cards:Metric;linked_graphs:Metric}};
+  daily_budget_cny?:number|null;budget_remaining_cny?:number|null;
   total_cache_usage:{hit_rate:number|null;status:string}};
 const website="https://co-growth.cn/";
 export function ProfileInfo({profile,disabled}:{profile:Profile;disabled:boolean}){
+  const manager=useManager();
   return <div className="lc-profile-info">
-    <AvatarControl initial={profile.avatar} disabled={disabled} name={profile.name} save={(avatar,signal)=>
-      post("/online",avatar?{action:"portrait",avatar}:{action:"clearPortrait",confirmed:true},{signal})}/>
+    <AvatarControl initial={profile.avatar} disabled={disabled} name={profile.name} save={async(avatar,signal)=>{
+      const result=await post<{avatar:string|null}>("/online",avatar?{action:"portrait",avatar}:{action:"clearPortrait",confirmed:true},{signal});
+      signal.throwIfAborted();
+      if(result.avatar===avatar)manager.refresh();
+      return result;
+    }}/>
     <span>{profile.email}</span>
     <ManageButton to="password">{t("通过邮箱修改密码")}</ManageButton>
   </div>;
 }
 export function Personalization({profile,offline}:{profile:Profile;offline:boolean}){
   const gem=profile.gem,m=useManager(),submit=useSubmit();
-  const [portrait,show]=useState(false);
   const [anonymous,set]=useState(profile.preferences.anonymous);
   useEffect(()=>set(profile.preferences.anonymous),[profile.preferences.anonymous]);
-  return <section className="settings-section">
+  function changeAnonymous(next:boolean){
+    if(offline||submit.busy)return;
+    const before=anonymous;
+    set(next);
+    void submit.run(async(call,signal)=>{
+      try{
+        const result=await call<{preferences:{anonymous:boolean}}>({action:"gemPreference",body:{anonymous:next}});
+        signal.throwIfAborted();
+        if(result.preferences.anonymous!==next)throw Error(t("未能保存匿名偏好，请重试。"));
+        m.refresh();
+        return t("展示偏好已保存");
+      }catch(error){
+        if(!signal.aborted)set(before);
+        throw error;
+      }
+    });
+  }
+  return <section className="settings-section lc-personalization">
     <h3>{t("个性化")}</h3>
-    <div className="lc-profile-gem">
-      <GemArtwork gem={gem} size={gem?.ready?100:56}/>
-      <div>{gem?.ready&&gem.appearance?<><button type="button" className="lc-site-action" aria-expanded={portrait} onClick={()=>show(!portrait)}>
-        {t(portrait?"收起个人画像":"查看个人画像")}</button>
-        {portrait&&<p>{personalGemPortrait(gem.appearance)}</p>}</>:!gem?.ready&&
-        <ManageButton to={{page:"gem",mode:"claim"}}>{t("领取你的宝石")}</ManageButton>}
-        <label className="lc-anonymous"><input type="checkbox" checked={anonymous} disabled={offline||submit.busy}
-          onChange={e=>{
-            if(!m.unlocked){m.open("gem");return;}
-            const next=e.target.checked;
-            void submit.run(async call=>{
-              await call({action:"gemPreference",body:{anonymous:next}});
-              set(next);m.refresh();return t("展示偏好已保存");
-            });
-          }}/>{t("匿名参与（不展示宝石）")}</label>
-        <SaveStatus {...submit}/>
+    {gem?.ready&&gem.appearance?<PersonalGemPreview gem={gem}/>:<div className="lc-profile-gem">
+      <GemArtwork size={70}/>
+      <div><p>{t("完成性格、学习和工作取向三份量表后就能生成你的宝石。")}</p>
+        <ManageButton to={{page:"gem",mode:"claim"}}>{t("领取你的宝石")}</ManageButton>
       </div>
+    </div>}
+    <div className="lc-gem-preferences">
+      <label className="lc-anonymous"><input type="checkbox" checked={anonymous} disabled={offline||submit.busy}
+        onChange={e=>changeAnonymous(e.target.checked)}/>{t("匿名参与（不展示宝石）")}</label>
+      <ManageButton to="background">{t("前往个人背景卡")}</ManageButton>
     </div>
-    <div className="lc-buttons"><ManageButton to="gem">{t("遇见的宝石")}</ManageButton>
-      <ManageButton to="background">{t("前往个人背景卡")}</ManageButton></div>
+    <SaveStatus {...submit}/>
+    {!offline&&<GemCollection/>}
   </section>;
 }
 export function Version({version,count,offline}:{version:string;count:number;offline:boolean}){
@@ -68,7 +84,7 @@ export function Version({version,count,offline}:{version:string;count:number;off
   }
   return <section className="settings-section">
     <h3><Monitor size={18}/>{t("版本信息")}</h3>
-    <div className="lc-preference"><strong>{t("Co-Growth 本地版")}</strong><span className="lc-app-version">v{version}</span>
+    <div className="lc-preference lc-version-line"><strong>{t("Co-Growth 本地版")}</strong><span className="lc-app-version">v{version}</span>
       {!nativePlatform&&<button type="button" className="lc-configure" disabled={offline||busy} onClick={()=>void check()}>
         <RefreshCw size={14}/>{t(busy?"正在检查更新…":"检查更新")}</button>}
     </div>
@@ -80,8 +96,8 @@ export function Version({version,count,offline}:{version:string;count:number;off
 }
 export function PlatformUsage({profile,active,offline}:{profile?:Profile;active:boolean;offline:boolean}){
   const query=useRead<Usage>(profile&&active?{action:"platformUsage"}:null);
-  const data=query.data,cache=data?.total_cache_usage;
-  const tokens=(r:Tokens)=>r.input_tokens.toLocaleString(intlLocale())+" / "+r.output_tokens.toLocaleString(intlLocale())+" token";
+  const data=query.data,cache=data?.total_cache_usage,month=data?.monthly;
+  const count=(metric:Metric)=>metric.used.toLocaleString(intlLocale())+" / "+(metric.limit===null?t("不限"):metric.limit.toLocaleString(intlLocale()));
   return <>
     <section className="settings-section">
       <h3>{t("联系我们")}</h3>
@@ -89,14 +105,30 @@ export function PlatformUsage({profile,active,offline}:{profile?:Profile;active:
         <ManageButton to="feedback">{t("反馈")}</ManageButton></div>
     </section>
     <section className="settings-section">
-      <h3>{t("平台用量")}</h3>
+      <div className="lc-preference lc-usage-heading">
+        <h3>{t("平台用量")}</h3>
+        {profile&&<button type="button" onClick={query.reload} disabled={query.busy||offline}><RefreshCw size={14}/>{t("刷新平台用量")}</button>}
+      </div>
+      {!profile&&<p>{t(offline?"联网后可查看账号用量。":"登录并开启本机联网后可查看账号用量。")}</p>}
       {profile&&<Status {...query}/>}
-      {data&&<>
-        <div className="lc-preference"><strong>{t("今日输入 / 输出")}</strong><span>{tokens(data.today)}</span></div>
-        <div className="lc-preference"><strong>{t("累计输入 / 输出")}</strong><span>{tokens(data.total)}</span></div>
-        <div className="lc-preference"><strong>{t("总缓存命中率")}</strong><span>{cache?.hit_rate!=null?
-          cache.hit_rate.toLocaleString(intlLocale(),{maximumFractionDigits:1})+"%"+(cache.status==="partial"?" · "+t("部分上报"):""):t("暂无记录")}</span></div>
-        <small>{t("仅统计平台已记录的请求。")}</small>
+      {data&&!query.error&&<>
+        {month&&<p>{t("北京时间 {0} 起，{1} 零点重置",month.period_start,month.period_end)}</p>}
+        <div className="lc-preference"><strong>{t("当前画布")}</strong><span>{count(data.canvases)}</span></div>
+        {month&&<>
+          <div className="lc-preference"><strong>{t("卡片月新增")}</strong><span>{count(month.metrics.cards)}</span></div>
+          <div className="lc-preference"><strong>{t("联图月新增")}</strong><span>{count(month.metrics.linked_graphs)}</span></div>
+        </>}
+        {data.daily_budget_cny!=null&&data.budget_remaining_cny!=null&&<div className="lc-preference">
+          <strong>{t("今日剩余额度")}</strong><span>¥{data.budget_remaining_cny.toLocaleString(intlLocale(),{maximumFractionDigits:4})} / ¥{data.daily_budget_cny}</span>
+        </div>}
+        <h4>{t("Token 与用量")} · {data.day}</h4>
+        <div className="lc-preference"><strong>{t("今日输入 / 输出")}</strong><span>{tokenPair(data.today)}</span></div>
+        <div className="lc-preference"><strong>{t("累计输入 / 输出")}</strong><span>{tokenPair(data.total)}</span></div>
+        <div className="lc-preference"><strong>{t("今日缓存命中率")}</strong><span>{cacheRate(data.today)}</span></div>
+        <div className="lc-preference"><strong>{t("总缓存命中率")}</strong><span>{cache?.hit_rate!=null&&cache.hit_rate>=0&&cache.hit_rate<=100?
+          cache.hit_rate.toLocaleString(intlLocale(),{maximumFractionDigits:1})+"%"+(cache.status==="partial"?" · "+t("部分上报"):""):t("暂无可计算数据")}</span></div>
+        <small>{t("命中率仅按已上报缓存数据的输入 Token 计算。")}</small>
+        <SourceUsage today={data.today} total={data.total}/>
       </>}
       <ManageButton to="usage">{t("查看账号用量明细")}</ManageButton>
     </section>

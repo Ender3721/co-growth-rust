@@ -1,6 +1,6 @@
 .qa-materials{display:grid;gap:8px;min-width:0;flex:1 1 164px}
-.qa-materials label{display:flex;align-items:center;gap:8px;font-size:13px}
-.qa-materials select{width:auto;max-width:100%;min-width:0;padding:6px 8px;font-size:13px}
+.qa-config-panel label{display:flex;align-items:center;gap:8px;font-size:13px}
+.qa-config-panel select{width:auto;max-width:100%;min-width:0;padding:6px 8px;font-size:13px}
 .qa-materials-picker{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
 .qa-materials-picker input[type=search]{width:100%;min-width:0}
 .qa-materials-tags{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
@@ -13,3 +13,36 @@
 .qa-material-row>.chat-image-picker{min-width:0;margin:0;max-width:100%}
 .qa-material-row>.chat-image-picker:has(.chat-image-previews){flex-basis:100%}
 .qa-material-row .chat-image-toolbar button{width:36px;height:36px;padding:0;justify-content:center}
+
+.qa-configure,.qa-config-panel button,.qa-consent-dialog button,.qa-forget{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;background:var(--paper);color:var(--ink);font:inherit;font-size:13px;border:1px solid var(--line);border-radius:7px;padding:8px 12px;line-height:1.4}
+.qa-configure{justify-self:start;justify-content:flex-start;flex-wrap:wrap;min-height:36px;max-width:100%;padding:7px 10px}
+.qa-configure:hover,.qa-config-panel button:hover,.qa-consent-dialog button:hover{border-color:var(--teal)}
+.qa-configure span,.qa-config-panel small,.qa-forget{font-size:12px;color:var(--muted)}
+.qa-config-panel,.qa-consent-dialog{margin:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:20px;width:min(92vw,480px);max-height:88vh;box-sizing:border-box;border-radius:14px;overflow:auto;overscroll-behavior:contain;box-shadow:0 20px 66px rgba(0,0,0,.18)}
+.qa-config-panel[open],.qa-consent-dialog[open]{display:grid;gap:14px}
+.qa-config-panel::backdrop,.qa-consent-dialog::backdrop{background:rgba(12,28,29,.38)}
+.qa-config-panel :is(header,footer),.qa-consent-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.qa-config-panel footer,.qa-consent-dialog footer{justify-content:flex-end}
+.qa-config-panel header button,.qa-forget{padding:5px;border:0;background:none}
+.qa-config-panel h3,.qa-consent-dialog h3{margin:0;font-size:17px}
+.qa-config-panel>label{justify-content:space-between;min-width:0}
+.qa-config-panel>label select{min-width:min(54%,205px);max-width:65%;padding:7px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.qa-config-panel fieldset{display:grid;gap:10px;padding:13px;min-width:0;border:1px solid var(--line);border-radius:9px}
+.qa-config-panel fieldset input[type=checkbox]{flex:0 0 16px;min-width:16px;max-width:16px;margin:0;width:16px;height:16px;accent-color:var(--teal)}
+.qa-config-panel fieldset legend{padding:0 5px;font-size:13px}
+.qa-chosen{display:flex;flex-wrap:wrap;gap:4px;max-height:94px;overflow:auto}
+.qa-chosen span{padding:4px 8px;font-size:12px;border-radius:8px;background:var(--teal-soft);color:var(--ink);overflow-wrap:anywhere}
+.qa-config-panel button.qa-accept,.qa-consent-dialog button.qa-accept{background:var(--teal);color:var(--skin-on-accent,#fff);border-color:var(--teal)}
+.qa-config-panel button:disabled,.qa-consent-dialog button:disabled{opacity:.55;cursor:default}
+.qa-consent-dialog p{margin:0;font-size:14px;line-height:1.7}
+.qa-forget:hover{text-decoration:underline}
+
+.qa-config-panel{width:min(92vw,520px);gap:10px}
+.qa-config-panel label{overflow-wrap:anywhere}
+.qa-config-panel input[type=number]{flex:0 1 205px;width:min(54%,205px);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.qa-config-panel .qa-materials-results{max-height:min(16vh,9rem)}
+.qa-config-panel .qa-materials-picker{gap:5px}
+.qa-config-panel .qa-materials-tags:empty{display:none}
+.qa-config-panel .qa-default-sources{justify-self:start}
+.qa-config-panel .qa-default-sources[aria-pressed=true]{border-color:var(--teal);color:var(--teal);background:var(--teal-soft)}
+.qa-config-panel footer{position:sticky;bottom:-20px;padding:12px 0;background:var(--paper);border-top:1px solid var(--line)}

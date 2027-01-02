@@ -4,7 +4,8 @@ import {CardLock} from "./manage/CardLock";
 import {ProjectShare} from "./online/ProjectShare";
 import {Connection} from "./online/service";
 import type {AccountControls} from "./useAccount";
-import {BookOpenCheck,LockKeyhole,Send} from "lucide-react";
+import {BookOpenCheck,BriefcaseBusiness,ChevronDown,ChevronUp,Pencil,Send} from "lucide-react";
+import {EditLibraryCard,OrganizeCard} from "./CardDialogs";
 import {useProgress} from "./reading/progress";
 import {getUiLanguage,intlLocale,t} from "../i18n";
 import {useEffect,useRef,useState,type CSSProperties} from "react";
@@ -74,6 +75,11 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
   const [error,report]=useState("");
   const manager=useManager();
   const [sharing,choose]=useState("");
+  const pressed=useRef<{id:string;x:number;y:number}|null>(null);
+  const [cardDialog,showCardDialog]=useState<{item:ProjectSummary;mode:"edit"|"pack"}>();
+  function savedCard(){
+    showCardDialog(undefined);refresh(v=>v+1);created();
+  }
   const sharingCard=data?.items.find(item=>item.id===sharing&&item.accountCard);
   const [working,lock]=useState(false);
   const [serial,refresh]=useState(0);
@@ -127,9 +133,9 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
     const view=kind==="canvas"&&canEdit?item.view:null;
     const score=scores.get(item.id);
     const linked=Boolean(cards&&personal&&syncAvailable&&item.accountCard&&!removed);
-    const shareLabel=t(item.privacyLocked?"管理隐私锁":"分享与隐私");
+    const shareLabel=t("分享");
     function openProject(){
-      if(linked&&item.viewProtected){if(offline)report(t("联网验证查看密钥后可阅读。"));else manager.open({page:"read",item});return;}
+      if(item.viewProtected){if(!linked||offline)report(t("联网验证查看密钥后可阅读。"));else manager.open({page:"read",item});return;}
       if(view)open(view);
       else if(kind==="canvas")inspect(item.id);
       else read(item.id);
@@ -138,27 +144,69 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
     const pin=t(item.pinned?"取消置顶{0}":"置顶{0}",item.title);
     const star=t(item.favorite?"取消收藏{0}":"收藏{0}",item.title);
     const remove=t(removed?"恢复{0}":"移出列表{0}",item.title);
+    if(kind==="card"){
+      const collapsed=display.folded(item.id);
+      const fold=t(collapsed?"展开“{0}”":"收起“{0}”",item.title);
+      const editable=!removed&&canCreate&&!item.viewProtected;
+      const content=!item.cardType||item.cardType==="knowledge"||item.cardType==="engineering";
+      const available=linked&&!offline&&!item.privacyLocked;
+      const position=t("查看位置和联动");
+      const brief=item.privacyLocked||(!item.image&&(item.excerpt?.length??0)<=85);
+      return <article className="canvas-project-card lc-card-tile" key={item.id} data-collapsed={collapsed} data-brief={brief}>
+        <div className="lc-card-toolbar">
+          {!removed&&<button type="button" className="canvas-project-action lc-pin" disabled={blocked} aria-pressed={item.pinned} title={pin} aria-label={pin}
+            onClick={()=>void action(()=>repo.send({action:"pinProject",object:item.id,pinned:!item.pinned}))}>
+            {item.pinned?<PinOff size={16}/>:<Pin size={16}/>}</button>}
+          {editable&&<button type="button" className="canvas-project-action" title={t("编辑卡片")} aria-label={t("编辑卡片")+" "+item.title} disabled={blocked}
+            onClick={()=>showCardDialog({item,mode:"edit"})}><Pencil size={16}/></button>}
+          {available&&content&&account.workspaceAccess&&<button type="button" className="canvas-project-action" title={t("放入卡片包")} aria-label={t("放入卡片包")+" "+item.title}
+            disabled={blocked} onClick={()=>showCardDialog({item,mode:"pack"})}><BriefcaseBusiness size={16}/></button>}
+          {available&&<button className="canvas-project-action lc-project-send" type="button" disabled={blocked}
+            aria-label={shareLabel+" "+item.title} title={shareLabel} onClick={()=>choose(item.id)}><Send size={16}/></button>}
+          <button type="button" className="canvas-project-action lc-card-fold" title={fold} aria-label={fold} aria-expanded={!collapsed} onClick={()=>display.toggle(item.id)}>
+            {collapsed?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button>
+        </div>
+        <button type="button" className="canvas-project-open" aria-label={t("打开卡片")+" "+item.title} disabled={blocked}
+          onPointerDown={e=>{pressed.current=e.isPrimary&&!e.shiftKey?{id:item.id,x:e.clientX,y:e.clientY}:null;}}
+          onPointerCancel={()=>{pressed.current=null;}}
+          onClick={e=>{
+            const start=pressed.current;pressed.current=null;
+            const selected=window.getSelection();
+            if(!e.detail||(start?.id===item.id&&Math.hypot(start.x-e.clientX,start.y-e.clientY)<=6&&
+              !(selected&&!selected.isCollapsed&&e.currentTarget.contains(selected.anchorNode))))openProject();
+          }}>
+          <CardSummary item={item} repo={repo} collapsed={collapsed} mastery={score?.mastery}
+            type={data?.details?.subtype?undefined:t(typeNames[item.cardType??"knowledge"])}/>
+        </button>
+        {(!collapsed||removed)&&<div className="lc-card-actions">
+          {score&&!removed&&!item.privacyLocked&&<button type="button" className="canvas-project-action lc-study-action" title={studyLabel}
+            disabled={blocked||progress.busy} aria-pressed={score.enabled} aria-label={studyLabel+" "+item.title} onClick={()=>void progress.toggle(score)}>
+            <BookOpenCheck size={16}/></button>}
+          {linked&&!offline&&<CardLock item={item} disabled={blocked} report={report}/>}
+          {!removed&&<button type="button" className="canvas-project-action lc-project-details" title={position+" · "+t("画布来源")} aria-label={position+" "+item.title}
+            disabled={blocked} onClick={()=>inspect(item.id)}><Link2 size={16}/></button>}
+          {stars&&!removed&&<button type="button" className="canvas-project-action lc-project-star" title={star} aria-label={star}
+            aria-pressed={item.favorite} disabled={blocked} onClick={()=>void action(()=>setObjectFavorite(space,item.id,!item.favorite))}>
+            <Star size={16} fill={item.favorite?"currentColor":"none"}/></button>}
+          <button type="button" className={"canvas-project-action "+(removed?"lc-restore":"canvas-project-delete")} disabled={blocked}
+            title={remove} aria-label={remove} onClick={()=>toggleRemoved(item)}>
+            {removed?<RotateCcw size={16}/>:<Trash2 size={16}/>}</button>
+        </div>}
+        {!collapsed&&!item.privacyLocked&&!!item.keywords?.length&&<div className="lc-card-keywords" aria-label={t("关键词")}>
+          {item.keywords.map(tag=><span key={tag} title={tag}>{tag}</span>)}
+        </div>}
+      </article>;
+    }
     return <article className="canvas-project-card" key={item.id}>
       <button className="canvas-project-open" aria-label={t("打开"+label)+" "+item.title} disabled={blocked}
         onClick={openProject}>
-        {kind==="card"?<CardSummary item={item} repo={repo} collapsed={display.collapsed}/>:<>
         <Preview item={item} kind={kind}/>
         <div className="canvas-project-copy">
           <span>{t(label)}</span><h3 title={item.title}>{item.title}</h3>
           <p>{summary(item,kind)}{item.updated>0&&<> {t("· 更新于")}<time title={new Date(item.updated).toLocaleString()}> {new Date(item.updated).toLocaleDateString(intlLocale(),{month:"long",day:"numeric"})}</time></>}</p>
         </div>
-        </>}
-        {kind!=="card"&&<span className="canvas-open-hint">{view?<><Maximize2 size={15}/>{t("打开全屏画布")}</>:<><ArrowUpRight size={15}/>{t("查看"+label)}</>}</span>}
+        <span className="canvas-open-hint">{view?<><Maximize2 size={15}/>{t("打开全屏画布")}</>:<><ArrowUpRight size={15}/>{t("查看"+label)}</>}</span>
       </button>
-      {linked&&!offline&&<CardLock key={item.id} item={item} disabled={blocked} report={report}/>}
-      {linked&&!offline&&!item.privacyLocked&&<button className="canvas-project-action lc-project-send" type="button" disabled={blocked}
-        aria-label={shareLabel+" "+item.title} title={shareLabel} onClick={()=>choose(item.id)}>
-        {item.privacyLocked?<LockKeyhole size={16}/>:<Send size={16}/>}
-      </button>}
-      {kind==="card"&&score&&!removed&&!item.privacyLocked&&<button type="button" className="canvas-project-action lc-study-action" title={studyLabel}
-        disabled={blocked||progress.busy} aria-pressed={score.enabled} aria-label={studyLabel+" "+item.title} onClick={()=>void progress.toggle(score)}>
-        <BookOpenCheck size={16}/><span>{score.mastery}%</span>
-      </button>}
       {!removed&&<button className="canvas-project-action lc-pin" disabled={blocked} aria-pressed={item.pinned} title={pin} aria-label={pin}
         onClick={()=>void action(()=>repo.send({action:"pinProject",object:item.id,pinned:!item.pinned}))}>
         {item.pinned?<PinOff size={16}/>:<Pin size={16}/>}</button>}
@@ -217,6 +265,8 @@ export function ProjectLibrary({account,friends,study,cloudStudy,kind,space,repo
       <span>{offset/data.limit+1} / {Math.ceil(data.total/data.limit)}</span>
       <button disabled={blocked||offset+data.limit>=data.total} onClick={()=>change(category,offset+data.limit)}>{t("下一页")}<ChevronRight size={16}/></button>
     </nav>}
+    {cards&&cardDialog?.mode==="edit"&&<EditLibraryCard key={cardDialog.item.id} item={cardDialog.item} repo={repo} close={()=>showCardDialog(undefined)} saved={savedCard}/>}
+    {cards&&cardDialog?.mode==="pack"&&personal&&account.workspaceAccess&&!offline&&<OrganizeCard key={cardDialog.item.id} item={cardDialog.item} repo={repo} close={()=>showCardDialog(undefined)} saved={savedCard}/>}
     {sharingCard&&personal&&syncAvailable&&!offline&&<Connection.Provider value={account}>
       <ProjectShare item={sharingCard} key={account.device?.id+":"+sharingCard.accountCard+":"+sharingCard.version} friends={friends} close={()=>choose("")}/>
     </Connection.Provider>}

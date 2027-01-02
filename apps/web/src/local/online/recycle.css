@@ -1,0 +1,22 @@
+.lc-recycle .lc-recycle-toolbar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.lc-recycle-toolbar nav {display:flex;flex-wrap:wrap;gap:4px}
+.lc-recycle-toolbar nav button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 10px;background:none;border:none;border-radius:7px;color:var(--muted);font-size:14px}
+.lc-recycle-toolbar nav button[aria-pressed=true] {background:var(--teal-soft);color:var(--teal);font-weight:600}
+.lc-recycle-toolbar nav span {font-size:12px;font-variant-numeric:tabular-nums}
+.lc-recycle .lc-recycle-toolbar input[type=search] {flex:1 1 220px;max-width:370px;min-width:0;margin:0}
+.lc-recycle .lc-net-recycle {border-radius:0;padding-block:12px;gap:8px}
+.lc-recycle .lc-recycle-label {display:flex;gap:12px;align-items:center;flex:1 1 220px;min-width:0}
+.lc-recycle-label svg {flex:none;color:var(--teal)}
+.lc-recycle-label b {font-size:1rem;line-height:1.5}
+.lc-recycle .lc-recycle-notice {margin:0;color:var(--teal);overflow-wrap:anywhere}
+.lc-recycle .lc-text {white-space:normal}
+.lc-recycle .lc-trash-actions .secondary-button.inline {margin:0;width:auto}
+@container online (max-width:610px) {
+  .lc-recycle .lc-recycle-toolbar input[type=search] {max-width:none}
+  .lc-recycle-toolbar nav {width:100%;justify-content:space-between}
+  .lc-recycle-toolbar nav button {padding-inline:5px;gap:4px}
+  .lc-recycle .lc-net-recycle {align-items:flex-start}
+}
+@container online (max-width:365px) {
+  .lc-recycle-toolbar nav {display:grid;grid-template-columns:1fr 1fr}
+}

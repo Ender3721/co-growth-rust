@@ -30,6 +30,7 @@ export function AvatarControl({initial,name,save,disabled}:{
   const request=useRef<AbortController|null>(null);
   const input=useRef<HTMLInputElement>(null);
   useEffect(()=>()=>request.current?.abort(),[]);
+  useEffect(()=>{if(!request.current)set(initial);},[initial]);
   async function change(file:File|null){
     if(request.current||disabled)return;
     const ctrl=request.current=new AbortController();

@@ -52,7 +52,7 @@ async function check(signedIn){
     await page.goto(target);
     const title=page.locator('[data-id="a"] input.node-title-input');
     await title.waitFor();
-    await page.getByText("本地空间 · 本地",{exact:true}).first().waitFor();
+    await page.getByText("本地空间",{exact:true}).first().waitFor();
     await page.locator(".canvas-mode-switch button",{hasText:"极速"}).waitFor();
     await shot("editor");
     await page.setViewportSize({width:820,height:585});await shot("narrow");
@@ -172,6 +172,12 @@ async function check(signedIn){
       console.log("PASS local file heading, category and file actions fit Chinese and English split views");
     }
     await page.setViewportSize({width:1440,height:900});
+    const syncFilter=page.getByLabel("文件同步状态");
+    const listedFile=page.getByRole("button",{name:"打开 "+name,exact:true});
+    await syncFilter.selectOption("linked");
+    await listedFile.waitFor({state:"detached"});
+    await syncFilter.selectOption("offline");
+    await listedFile.waitFor();
     await page.getByLabel("搜索本地空间").fill("没有结果");
     await page.getByText("没有匹配的本地文件").waitFor();
     await page.getByLabel("搜索本地空间").fill("终点");
@@ -180,8 +186,9 @@ async function check(signedIn){
     await page.locator('.react-flow__node.selected[data-id="b"]').waitFor();
     await click("关闭图文档");await workspace.waitFor();
     await page.getByLabel("搜索本地空间").clear();
-    await click("打开 "+name);
-    await click("复制或同步");await click("复制到空间");await status("已复制到");
+    await click("复制或同步 "+name);
+    await page.getByRole("dialog",{name:"复制或同步",exact:true}).waitFor();
+    await click("复制到空间");await status("已复制到");
     await click("设置同步");await status("已开始同步");await shot("sync");
     await page.getByRole("dialog").getByRole("button",{name:"关闭"}).last().click();
     await title.fill("同步后的内容");
@@ -193,7 +200,19 @@ async function check(signedIn){
     assert(verified.ok());
     assert.deepEqual(await readFile(file),linkedBytes);
     await page.locator(".cg-file-name",{hasText:"已同步"}).waitFor();
-    await click("关闭图文档");await workspace.selectOption("personal");
+    await click("关闭图文档");await syncFilter.waitFor();
+    await syncFilter.selectOption("linked");
+    await page.getByLabel("搜索本地空间").fill("试验");
+    await listedFile.waitFor();
+    const linkButton=page.getByRole("button",{name:"复制或同步 "+name,exact:true});
+    await linkButton.getByText(/同步到 .*本地画布/).waitFor();
+    await syncFilter.selectOption("offline");
+    await listedFile.waitFor({state:"detached"});
+    await syncFilter.selectOption("all");
+    await listedFile.waitFor();
+    await page.getByLabel("搜索本地空间").clear();
+    console.log("PASS local-only and linked filters, search and target title");
+    await workspace.selectOption("personal");
     const cards=page.locator(".lc-projects[data-kind=canvas] .canvas-project-card",{hasText:"本地画布"});
     await cards.first().waitFor();assert.equal(await cards.count(),2);
     await cards.filter({hasText:"同步后的内容"}).first().waitFor();
@@ -304,7 +323,7 @@ async function check(signedIn){
     await page.waitForFunction(()=>document.querySelectorAll(".react-flow__node").length===4);
     await Promise.all([page.waitForResponse(r=>r.url().includes("/cgraph/workspace/")&&
       r.request().postDataJSON()?.action==="visit"&&r.ok()),page.keyboard.press("Control+s")]);
-    await page.locator(".cg-file-name",{hasText:"本地空间 · 本地"}).waitFor();
+    await page.locator(".cg-file-name",{hasText:"本地空间"}).waitFor();
     await page.keyboard.press("Control+w");
     await thumbnail.locator(".canvas-preview-title-face").nth(3).waitFor();assert.equal(await thumbnail.locator(".canvas-preview-title-face").count(),4);
     await click("打开 "+name);await title.waitFor();
@@ -388,11 +407,17 @@ async function onlineExamples(page,shot){
   const button=name=>page.getByRole("button",{name,exact:true}).first();
   const actions=[];
   let workspace=false,automatic=false;
+  // Settings reads the profile as soon as the device reconnects. A real 401
+  // from the isolated server would trigger a separate, unrelated session retry.
+  const profile={name:"小林",email:"qa@example.invalid",gem:{ready:false},preferences:{anonymous:true},management:false,developer:false};
+  await page.route("**/api/online",r=>r.request().postDataJSON().action==="profile"?r.fulfill({json:profile}):r.fallback());
   await page.route("**/api/session/online",r=>r.fulfill({json:{online:true,workspace,url:"https://example.invalid/#connect-device/test/online"}}));
   await page.route("**/api/runtime/new-file-sync",r=>{
     if(r.request().method()==="POST")automatic=r.request().postDataJSON().enabled;
     return r.fulfill({json:{enabled:automatic,account:"test"}});
   });
+  await page.route("**/api/online/manage",r=>r.request().postDataJSON().action==="gems"
+    ?r.fulfill({json:{ok:true,data:{gems:[]}}}):r.fallback());
   let scenario="success";
   await page.unroute("**/api/session");
   await page.route("**/api/session",r=>r.fulfill({json:{device:{id:"example-39",account:"test",
@@ -614,11 +639,7 @@ async function onlineExamples(page,shot){
   let accepted=false;
   examples[2].accountCard=cardId;
   Object.assign(locked,{accountCard:graphId,viewProtected:true});
-  let model=null;
-  await page.route("**/api/runtime/qa-consent",r=>{
-    if(r.request().method()==="POST")model=r.request().postDataJSON().model;
-    return r.fulfill({json:{model}});
-  });
+  let agreed=false;
   await page.route("**/api/online",r=>{
     const req=r.request().postDataJSON();
     if(req.action==="friends")return r.fulfill({json:{code:"AABBCCDDEEFF",user_id:"x",relations:[
@@ -631,13 +652,23 @@ async function onlineExamples(page,shot){
     if(req.action==="send"){
       deliveries.push(req);
       if(deliveries.length===1)return r.fulfill({status:409,json:{error:"conflict"}});
-      const message={id:String(messages.length+1),sender_id:"x",body:req.body,created_at:new Date().toISOString(),items:[{title:"分享"+req.source.kind,kind:req.source.kind}]};
+      const message={id:String(messages.length+1),sender_id:"x",body:req.body,created_at:new Date().toISOString(),items:req.fileCard?[{title:req.fileCard.name,kind:"card",size:Buffer.from(req.fileCard.bytes,"base64").length}]:[{title:"分享"+req.source.kind,kind:req.source.kind}]};
       messages.push(message);return r.fulfill({json:{message}});
     }
-    if(req.action==="profile")return r.fulfill({json:{name:"小林",email:"qa@example.invalid",gem:{ready:false},preferences:{anonymous:true},management:false,developer:false}});
-    if(req.action==="platformUsage")return r.fulfill({json:{today:{input_tokens:1234,output_tokens:6},total:{input_tokens:1500,output_tokens:30},total_cache_usage:{status:"reported",hit_rate:14.25}}});
+    if(req.action==="profile")return r.fulfill({json:profile});
+    if(req.action==="plans")return r.fulfill({json:{plans:[]}});
+    if(req.action==="platformUsage"){
+      const counts={pending_requests:0,cached_input_tokens:178};
+      return r.fulfill({json:{day:"2027-01-02",canvases:{used:3,limit:200},
+        today:{...counts,model_requests:1,input_tokens:1234,output_tokens:6},
+        total:{...counts,model_requests:2,input_tokens:1500,output_tokens:30},
+        total_cache_usage:{status:"reported",hit_rate:14.25}}});
+    }
+    if(req.action==="questionConsent")return r.fulfill({json:{agreed}});
+    if(req.action==="setQuestionConsent"){agreed=req.agreed;return r.fulfill({json:{agreed}});}
+    if(req.action==="questionProviders")return r.fulfill({json:{providers:[{id:"zhihu",configured:true}]}});
     if(req.action==="questionModels")return r.fulfill({json:{default_model:"alpha",models:[{id:"alpha",label:"甲模型"},{id:"beta",label:"乙模型"}]}});
-    if(req.action==="questionCatalog")return r.fulfill({json:{items:[{id:cardId,kind:"card",title:"合成学习资料"}],more:false}});
+    if(req.action==="questionCatalog")return r.fulfill({json:{items:req.background?[]:[{id:cardId,kind:"card",title:"合成学习资料"}],more:false}});
     if(req.action==="history")return r.fulfill({json:{items:[],next_cursor:null}});
     if(req.action==="ask"){
       sent.push(req);
@@ -662,91 +693,90 @@ async function onlineExamples(page,shot){
   assert.equal(await feed.locator(".canvas-preview-links line").count(),6);
   await shot("traces");
   await button("查看痕迹 "+posts[0].title).click();
-  await page.locator(".lc-trace-article .canvas-preview-geometry").waitFor();
+  const traceDialog=square.getByRole("dialog",{name:posts[0].title,exact:true});
+  await traceDialog.locator(".lc-trace-article .react-flow__pane").waitFor();
+  await traceDialog.locator('.react-flow__node[data-id="n3"]').waitFor();
   assert.equal(await square.getByRole("button",{name:/构建空间|收藏/}).count(),0);
-  await button("保存到个人空间").click();
+  await traceDialog.getByRole("button",{name:"保存到个人空间",exact:true}).click();
   await square.getByText("已保存到个人空间的画布库。已同步到本机。",{exact:true}).waitFor();
   assert.deepEqual(savedTraces,[{action:"saveTrace",id:"p0",version:2}]);
   assert.equal(actions.at(-1),"download");
-  await button("打开我的副本").waitFor();
+  await traceDialog.getByRole("button",{name:"打开我的副本",exact:true}).waitFor();
   await shot("trace-saved");
-  await button("返回广场").click();
+  await page.keyboard.press("Escape");
+  await traceDialog.waitFor({state:"hidden"});
   await page.setViewportSize({width:780,height:640});
   await feed.waitFor();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.setViewportSize({width:1440,height:900});
   await nav("知我问答");
   const question=page.getByRole("textbox",{name:"问题",exact:true});
-  const agree=page.locator(".lc-net-permission input");
+  const chooseModel=page.locator(".lc-qa-heading select");
+  await chooseModel.selectOption("alpha");
   await question.fill("练习题");
-  assert(await button("提问").isDisabled());
-  await question.press("Control+Enter");
-  await agree.check();
-  assert(await button("提问").isEnabled());
-  await question.fill("如何整理笔记？");
-  assert(!await agree.isChecked());
+  await button("提问").click();
+  await page.locator(".qa-consent-dialog").waitFor();
   await shot("qa-consent");
-  await question.press("Control+Enter");
+  await page.locator(".qa-consent-dialog").getByRole("button",{name:"取消"}).click();
   assert.deepEqual(sent,[]);
-  await agree.check();
+  await question.fill("如何整理笔记？");
   await question.press("Control+Enter");
+  await button("仅同意本次").click();
   await page.locator(".lc-net-answer").getByText("这是演示回答。").waitFor();
-  await question.fill("下一个问题");
-  assert(!await agree.isChecked()&&await button("提问").isDisabled());
-  assert.deepEqual(sent,[{action:"ask",question:"如何整理笔记？",allowOutbound:true}]);
+  assert.equal(sent[0].materials.library,"off");assert.equal(sent[0].model_selected,"alpha");assert.equal(sent[0].use_saved_consent,false);
   workspace=true;
   await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
-  const chooseModel=page.locator(".lc-qa-heading select");
-  await chooseModel.selectOption("beta");
-  await page.locator(".qa-materials select").selectOption("manual");
+  await button("允许参考个人空间卡片").waitFor({state:"hidden"});
+  await question.fill("下一个问题");await chooseModel.selectOption("beta");
+  await page.locator(".qa-configure").click();
+  await page.getByRole("combobox",{name:"知识库材料"}).selectOption("manual");
   await page.getByRole("checkbox",{name:"合成学习资料"}).check();
-  await agree.check();
-  await button("在这台设备上记住对当前模型的同意").click();
-  await button("撤回").waitFor();
+  await page.getByRole("combobox",{name:"联网检索"}).selectOption("always");
+  await page.getByRole("checkbox",{name:"知乎站内搜索"}).check();
+  await page.locator(".qa-config-panel").getByRole("button",{name:"应用"}).click();
   await button("提问").click();
+  await button("同意并记住本账号").click();
   await page.locator(".lc-net-answer").getByText(/本次参考.*合成学习资料/).waitFor();
-  assert.equal(model,"beta");
+  assert.equal(agreed,true);
   assert.equal(sent[1].model_selected,"beta");assert.deepEqual(sent[1].materials.card_ids,[cardId]);
-  await question.fill("再次提问");assert(await button("提问").isEnabled());
-  await chooseModel.selectOption("alpha");
-  assert(await button("提问").isDisabled());
-  await chooseModel.selectOption("beta");await button("撤回").click();
-  await agree.waitFor();assert.equal(model,null);assert(await button("提问").isDisabled());
+  assert.deepEqual(sent[1].materials.web_providers,["zhihu"]);
+  await question.fill("再次提问");await chooseModel.selectOption("alpha");
+  await button("提问").click();
+  await page.locator(".lc-net-answer h3").getByText("再次提问").waitFor();
+  assert.equal(sent[2].use_saved_consent,true);
+  await button("撤回账号同意").click();await button("撤回账号同意").waitFor({state:"hidden"});assert.equal(agreed,false);
   await shot("qa-advanced");
   await nav("设置");
   await page.getByText("qa@example.invalid").waitFor();
-  // The packaged renderer must stay in this window, including owner confirmation.
-  // Stand in for the native process here. The HTTP tests separately cover its grants.
-  let unlocked=false,ownerName="小林";
+  // The existing login should support editing and reopening in this window.
+  let obsoleteChecks=0,ownerName="小林";
   const tabs=page.context().pages().length;
-  await page.route("**/api/online/owner",route=>{
-    const r=route.request();
-    if(r.method()==="POST")unlocked=r.postDataJSON().password==="temporary-fixture";
-    if(r.method()==="DELETE")unlocked=false;
-    return route.fulfill({json:{seconds:unlocked?1800:0}});
-  });
+  await page.route("**/api/online/owner",route=>{obsoleteChecks++;return route.abort();});
   await page.route("**/api/online/manage",route=>{
     const request=route.request().postDataJSON();
-    if(!unlocked||!["account","rename"].includes(request.action))return route.fulfill({status:403,json:{ok:false}});
+    if(request.action==="gems")return route.fallback();
+    if(!["account","rename"].includes(request.action))return route.fulfill({status:403,json:{ok:false}});
     if(request.action==="rename")ownerName=request.body.display_name;
     return route.fulfill({json:{ok:true,data:{user:{id:"test",display_name:ownerName,email:"qa@example.invalid",email_verification_enabled:true}}}});
   });
   await button("账号信息").click();
   const manage=page.locator("dialog.mg-dialog");
-  await manage.getByLabel("账号密码",{exact:true}).fill("temporary-fixture");
-  await manage.getByRole("button",{name:"确认并继续"}).click();
+  assert.equal(await manage.locator("input[type=password]").count(),0);
   await manage.getByLabel("昵称",{exact:true}).fill("桌面验证");
   await manage.getByRole("button",{name:"保存昵称"}).click();
   await manage.getByText("昵称已保存",{exact:true}).waitFor();
   assert.equal(ownerName,"桌面验证");
   assert.equal(await manage.locator("a").count(),0);assert.equal(page.context().pages().length,tabs);
   await shot("account-native");
-  await manage.getByRole("button",{name:"立即锁定账号管理"}).click();
-  await manage.waitFor({state:"hidden"});
-  await button("账号信息").click();await manage.getByText("确认当前账号",{exact:true}).waitFor();
-  assert.equal(unlocked,false);assert.equal(await manage.getByLabel("昵称",{exact:true}).count(),0);
   await manage.getByRole("button",{name:"关闭",exact:true}).click();
-  console.log("PASS desktop owner confirmation, nickname save and lock without opening a browser");
+  await manage.waitFor({state:"hidden"});
+  await button("账号信息").click();
+  await manage.getByLabel("昵称",{exact:true}).waitFor();
+  assert.equal(await manage.getByLabel("昵称",{exact:true}).inputValue(),"桌面验证");
+  assert.equal(obsoleteChecks,0);
+  assert.equal(await manage.locator("input[type=password]").count(),0);
+  await manage.getByRole("button",{name:"关闭",exact:true}).click();
+  console.log("PASS desktop login persists while reopening settings without a password or a new tab");
   await page.getByRole("tab",{name:"平台信息"}).click();
   await page.getByText("14.3%",{exact:true}).waitFor();
   assert.equal(await page.getByText(/开发者选项|管理者选项/).count(),0);
@@ -760,7 +790,7 @@ async function onlineExamples(page,shot){
   assert.equal(await reader.locator("a").count(),0);
   assert.equal(await shortcut.count(),0);
   await reader.getByRole("button",{name:"关闭",exact:true}).click();
-  await cardPage.getByRole("button",{name:"分享与隐私 花园观察"}).click();
+  await cardPage.getByRole("button",{name:"分享 花园观察"}).click();
   await shortcut.getByRole("combobox").selectOption(friendId);
   await shortcut.getByRole("button",{name:"发送卡片"}).click();
   await shortcut.getByRole("button",{name:"重试"}).click();
@@ -777,7 +807,9 @@ async function onlineExamples(page,shot){
   await page.getByRole("button",{name:"好友申请 (1)"}).click();
   await button("接受").click();
   await page.locator(".lc-contact-list").getByText("小晴").waitFor();
-  await button("与 小明 聊天").click();
+  await button("查看 小明 的宝石").click();
+  await page.getByRole("dialog",{name:"查看 小明 的宝石"}).getByRole("button",{name:"打开聊天"}).click();
+  assert.equal(await button("与 小明 聊天").getAttribute("aria-pressed"),"true");
   const composer=page.locator(".lc-net-compose");
   await composer.getByRole("button",{name:"联图",exact:true}).click();
   assert((await composer.getByRole("searchbox").boundingBox()).width>150);
@@ -790,9 +822,19 @@ async function onlineExamples(page,shot){
   assert.equal(await page.getByRole("log").getByText("分享graph").count(),1);
   await page.evaluate(()=>window.scrollTo(0,0));
   await shot("friends");
+  await composer.getByRole("button",{name:"画布",exact:true}).click();
+  await composer.getByText("合成分享canvas").click();
+  await composer.getByRole("button",{name:"移除分享内容"}).click();
+  const chatFile=composer.locator('input[type=file]');
+  await chatFile.setInputFiles({name:"原件.txt",mimeType:"text/plain",buffer:Buffer.from("文件内容")});
+  await composer.getByText(/发送时会转为一张可下载的文件卡片/).waitFor();
+  assert.equal(deliveries.length,3);
+  await composer.getByRole("button",{name:"发送",exact:true}).click();
+  await page.getByRole("log").getByText("原件.txt").waitFor();
+  assert.deepEqual(deliveries.at(-1).fileCard,{name:"原件.txt",bytes:Buffer.from("文件内容").toString("base64")});
   console.log("PASS in-app protected card reader, personal quick send with identical retry, accept friend, share graph and refresh");
 
-  console.log("PASS account opt-in, foreground grant refresh, model-specific consent and revocation, one-off references and scoped usage");
+  console.log("PASS account opt-in, foreground grant refresh, account consent and revocation, one-off references and scoped usage");
   console.log("PASS dated activity, verified sync, manual warnings, locked previews, traces and per-request model consent (fixtures)");
 }
 try{await check(false);await check(true);}finally{model.close();await browser.close();}

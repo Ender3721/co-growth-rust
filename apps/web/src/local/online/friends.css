@@ -1,0 +1,25 @@
+/* Give every gem a full hit area. Offsetting the artwork keeps the front and rear rows distinct. */
+.lc-friend-header .lc-peer-shelf{flex:1 1 220px;max-width:100%}
+.lc-friend-header .lc-gem-shelf{gap:8px 0;padding:10px 4px 12px 0;max-height:185px;overflow:auto}
+.lc-friend-header .lc-my-gem{display:flex;justify-content:center;align-items:center;padding:0;background:transparent;border:0;border-radius:8px}
+.lc-friend-header .lc-my-gem:hover{background:var(--teal-soft)}
+.lc-friend-header .lc-gem-shelf .lc-more-gems{color:var(--teal);padding:6px 9px;min-width:36px;margin-left:10px}
+.lc-peer-gem[open]{width:min(360px,90vw);display:grid;align-items:center;gap:18px;justify-items:center}
+.lc-peer-gem .lc-net-bar{width:100%}
+.lc-peer-gem p{margin:0;line-height:1.7;overflow-wrap:anywhere}
+.lc-online .lc-friend-add,.lc-pending-row,.lc-peer-row>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.lc-online form.lc-friend-add>input{flex:1 1 9em}
+.lc-online form.lc-friend-add>:is(input,button){height:max(2.65rem,40px);min-height:0;box-sizing:border-box;line-height:1.35;margin:0;padding-block:0}
+.lc-peer-row{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;column-gap:4px}
+.lc-contact-list .lc-peer-row>button:first-child{grid-template-columns:32px minmax(0,1fr) auto;padding:8px}
+.lc-contact-list .lc-peer-more,.lc-contact-list .lc-peer-row>div button{display:flex;justify-content:center;align-items:center;padding:7px 9px;color:var(--teal);min-height:32px}
+.lc-contact-list .lc-peer-more[aria-expanded=true]{background:var(--teal-soft)}
+.lc-contact-list .lc-peer-row>div{grid-column:1/-1;justify-content:end}
+.lc-friend-share>div>input[hidden]{display:none}
+.lc-friend-share .lc-share-chip span{white-space:normal;overflow-wrap:anywhere;text-align:start}
+.lc-friend-header .lc-peer-jewel{margin-right:-7px}
+.lc-friend-header .lc-peer-jewel{position:relative;isolation:isolate;flex:none;filter:drop-shadow(1px 4px 2px rgb(24 44 61 / .22));transition:transform .14s ease}
+.lc-friend-header .lc-peer-jewel:nth-child(2n){transform:translateY(4px) rotate(6deg)}
+.lc-friend-header .lc-peer-jewel:nth-child(2n+1){transform:translateY(-3px) rotate(-6deg)}
+.lc-friend-header .lc-peer-jewel:is(:focus-visible,:hover){z-index:1;transform:translateY(-4px) scale(1.1)}
+@media (prefers-reduced-motion:reduce){.lc-friend-header .lc-peer-jewel{transition:none}}

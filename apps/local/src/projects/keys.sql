@@ -26,6 +26,6 @@ WITH catalog AS MATERIALIZED (
 
     AND (?3!='local' OR c.local_id IS NULL)
     AND (?3 NOT IN ('general','summary','build','conversation','document') OR
-         ?3=coalesce(c.section,CASE WHEN ?2='canvas' THEN 'general' ELSE 'build' END))
+         ?3=c.section OR (?7 IS NULL AND ?3=CASE WHEN ?2='canvas' THEN 'general' ELSE 'build' END))
     AND (?6 IS NULL OR o.id IN (SELECT value FROM json_each(?6)))
 )

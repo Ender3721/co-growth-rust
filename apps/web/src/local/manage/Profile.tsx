@@ -2,48 +2,37 @@ import {useEffect,useState} from "react";
 import {ChevronLeft,ChevronRight,Plus} from "lucide-react";
 import {cardEditorCreateRequestSchema,cardEditorCreateResponseSchema,cardEditorUpdateRequestSchema,cardEditorUpdateResponseSchema} from "@co-growth/contracts/card-editor";
 import {GemArtwork,PersonalGemPreview} from "../../PersonalGem";
-import type {PersonalGem,CollectedGem,GemScale} from "../../personalGemTypes";
-import {intlLocale,t} from "../../i18n";
+import type {PersonalGem,GemScale} from "../../personalGemTypes";
+import {t} from "../../i18n";
 import {personalKinds,typeNames} from "../cardBrowse";
-import {Confirm,Status,useDraft} from "./controls";
+import {Status,useDraft} from "./controls";
 import {useManager,useRemote,useSubmit,type Location} from "./service";
 import Questionnaire from "./Questionnaire";
+import {GemCollection} from "./GemCollection";
 
 type ProfileKind=typeof personalKinds[number];
 type GemState={user:{id:string;display_name:string};gem:PersonalGem;preferences:{anonymous:boolean}};
 type CardRow={id:string;version:number;title:string;card_type:ProfileKind};
 type Card=CardRow&{content:string;summary:string;notes:string};
 const scales:GemScale[]=["personality","learning","work_orientation"];
-function Collection(){
-  const items=useRemote<{gems:CollectedGem[]}>("gems"),submit=useSubmit();
-  const [target,ask]=useState<CollectedGem>();
-  return <section className="mg-card">
-    <h3>{t("遇见的宝石")}</h3>
-    <Status {...items}/>
-    {items.data&&!items.data.gems.length&&<p className="mg-note">{t("还没有收藏其他人的宝石。")}</p>}
-    {items.data?.gems.map(c=><div className="mg-between mg-entry" key={c.contributor.id}>
-      <div className="mg-row"><GemArtwork gem={c.gem} size={48}/>
-        <span>{c.contributor.display_name}<br/><small>{new Date(c.collected_at).toLocaleDateString(intlLocale())}</small></span></div>
-      <button onClick={()=>{submit.clear();ask(c);}}>{t("移除")}</button>
-    </div>)}
-    {target&&<Confirm title={t("从遇见的宝石中移除")} close={()=>ask(undefined)} action="移除" disabled={submit.busy}
-      confirm={()=>submit.run(async call=>{
-        await call({action:"removeGem",id:target.contributor.id,confirmed:true});ask(undefined);items.reload();
-      })}>
-      <p>{target.contributor.display_name}</p><Status {...submit}/>
-    </Confirm>}
-  </section>;
-}
 function Gem({claim}:{claim:boolean}){
   const mine=useRemote<GemState>("gem"),m=useManager(),submit=useSubmit();
   const gem=mine.data?.gem,anonymous=!!mine.data?.preferences.anonymous;
   const [scale,select]=useState<GemScale>();
   const [start,auto]=useState(claim);
+  const [submitted,remember]=useState<PersonalGem>();
   const [notice,report]=useState("");
   const [portrait,describe]=useState(true);
-  useEffect(()=>{if(start&&gem){auto(false);if(!gem.ready&&gem.missing[0])select(gem.missing[0]);}},[gem,start]);
+  useEffect(()=>{
+    // Wait for the post-save result so a just-completed scale cannot reopen.
+    if(!start||!gem||gem===submitted||mine.busy||mine.error)return;
+    auto(false);
+    if(!gem.ready&&gem.missing[0])select(gem.missing[0]);
+  },[gem,start,submitted,mine.busy,mine.error]);
   if(scale)return <Questionnaire key={scale} type={scale} cancel={()=>select(undefined)} saved={async()=>{
-    select(undefined);report(t("已保存量表结果"));mine.reload();m.refresh();await m.account.sync("download");
+    remember(gem);select(undefined);auto(true);
+    report(t("已保存量表结果"));mine.reload();m.refresh();
+    if(m.account.device?.personal)await m.account.sync("download");
   }}/>;
   return <>
     <Status {...mine}/>
@@ -64,7 +53,7 @@ function Gem({claim}:{claim:boolean}){
       <Status {...submit}/>
       <button type="button" onClick={()=>m.open("background")}>{t("查看和编辑个人背景卡")}</button>
     </section>}
-    <Collection/>
+    <GemCollection/>
   </>;
 }
 function Editor({card,done,cancel}:{card?:Card;done:()=>void;cancel:()=>void}){

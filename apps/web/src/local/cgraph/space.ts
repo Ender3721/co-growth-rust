@@ -11,7 +11,7 @@ export const LOCAL_FILES="local-files";
 export type Entry={id:string;name:string;title:string;opened:number;nodes:number;preview?:Geometry|null;previewTitles?:string[]|null;previewCurrent?:boolean;
   previewDrawings?:(import("../../canvasObjects").CanvasObject|null)[]|null;
   receipt?:{revision?:string};
-  link?:{space:string;view:string;version:number;current:boolean;modified:boolean}|null};
+  link?:{space:string;view:string;title?:string|null;version:number;current:boolean;modified:boolean}|null};
 type Action=({action:"visit";title:string;nodes:number;refresh?:string}&ReturnType<typeof documentPreview>)
   |{action:"copy"|"link";space:string;draft:CanvasDraft;document:DocumentArchive}
   |{action:"push";view:string;version:number;draft:CanvasDraft;document:DocumentArchive}

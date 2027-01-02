@@ -6,8 +6,9 @@ import type {Question} from "../practice";
 import type {StudySessionPort} from "./useBoardReading";
 
 type Scores={mastery:number;today:boolean;enabled:boolean};
-export type StudyCard=Question&Scores&{remote?:string|null;cloud?:boolean};
-type Personal={items:(Scores&{id:string})[]};
+type Schedule={last?:string|null;next?:string|null};
+export type StudyCard=Question&Scores&Schedule&{remote?:string|null;cloud?:boolean;remoteAttempts?:number};
+type Personal={items:(Scores&Schedule&{id:string;attempts?:number})[]};
 type List={items:StudyCard[]};
 export function useProgress(space:string,enabled:boolean,cloud:boolean,revision=0){
   const path="/spaces/"+encodeURIComponent(space)+"/study";
@@ -34,13 +35,14 @@ export function useProgress(space:string,enabled:boolean,cloud:boolean,revision=
       for(const card of local.items){
         if(!card.remote||!cloud){items.push(card);continue;}
         const state=index.get(card.remote);
-        if(state)items.push({...card,enabled:state.enabled,today:state.today,mastery:state.mastery,cloud:true});
+        if(state)items.push({...card,enabled:state.enabled,today:state.today,mastery:state.mastery,cloud:true,
+          last:state.last,next:state.next,remoteAttempts:state.attempts});
       }
       display({key:signature,items});
     }).catch(e=>{if(!signal.aborted)say(failure(e));});
     return ()=>{request.abort();pending.current?.abort();pending.current=null;};
   },[path,cloud,enabled,signature,attempt,revision]);
-  const update=useCallback((id:string,patch:Partial<Scores>)=>display(old=>old?.key===signature?
+  const update=useCallback((id:string,patch:Partial<Scores&Pick<Question,"attempts"|"result"|"time">>)=>display(old=>old?.key===signature?
     {...old,items:old.items.map(item=>item.id===id?{...item,...patch}:item)}:old),[signature]);
   const toggle=async(card:StudyCard)=>{
     if(pending.current)return;

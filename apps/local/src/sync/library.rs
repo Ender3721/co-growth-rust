@@ -50,6 +50,14 @@ struct Section {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Overview {
+    counts: BTreeMap<String, u64>,
+    recent_cards: Vec<String>,
+    recent_canvases: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize)]
 pub(super) struct Library {
     #[serde(rename = "spaceName", default, skip_serializing_if = "Option::is_none")]
     pub(super) space_name: Option<String>,
@@ -61,7 +69,11 @@ pub(super) struct Library {
     pub(super) account_name: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     sections: Vec<Section>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    overview: Option<Overview>,
     types: Vec<CardType>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    keywords: BTreeMap<String, Vec<String>>,
     packs: Vec<Pack>,
     gem: Option<Gem>,
 }
@@ -81,6 +93,8 @@ pub(super) fn remember(db: &Connection, library: Option<Library>) -> Result<bool
 #[derive(Default)]
 pub(crate) struct LocalLibrary {
     pub types: BTreeMap<String, String>,
+    pub keywords: BTreeMap<String, Vec<String>>,
+    pub card_dates: BTreeMap<String, (u64, u64)>,
     pub packs: Vec<Pack>,
     pub gem: Option<Gem>,
     pub available: bool,
@@ -93,6 +107,14 @@ pub(crate) fn project_index(s: Store<'_>, kind: &str) -> Result<Option<String>> 
     if kind=="card" || s.space!="personal" || s.audience!=Audience::Personal || !s.db.query_row(
         "SELECT count(*)=2 FROM sqlite_schema WHERE type='table' AND name IN ('sync_card_library','sync_items')",
         [],|r|r.get::<_,bool>(0))? {
+        return Ok(None);
+    }
+    if !s.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sync_card_library WHERE singleton=1 AND
+            (json_type(data,'$.overview')='object' OR json_array_length(data,'$.sections')>0))",
+        [],
+        |r| r.get::<_, bool>(0),
+    )? {
         return Ok(None);
     }
     Ok(Some(s.db.query_row(
@@ -108,8 +130,46 @@ pub(crate) fn project_index(s: Store<'_>, kind: &str) -> Result<Option<String>> 
            CASE WHEN i.refresh=0 AND i.clean=COALESCE(v.revision,o.revision) THEN c.saved END,i.remote))
          FROM sync_items i LEFT JOIN views v ON v.space='personal' AND v.id=i.local
            LEFT JOIN objects o ON o.space='personal' AND o.id=i.local AND o.kind=i.kind
-           LEFT JOIN catalog c ON c.remote=i.remote
+           JOIN catalog c ON c.remote=i.remote
          WHERE i.kind=?1", [kind], |row|row.get(0))?))
+}
+
+// Resolve only entries for this personal replica. The manifest can arrive
+// before the objects, so missing or stale IDs must never open a different view.
+pub(crate) fn overview(s: Store<'_>) -> Result<Option<serde_json::Value>> {
+    if s.space != "personal" || s.audience != Audience::Personal || !s.db.query_row(
+        "SELECT count(*)=2 FROM sqlite_schema WHERE type='table' AND name IN ('sync_card_library','sync_items')",
+        [], |r|r.get::<_,bool>(0))? {
+        return Ok(None);
+    }
+    let cached: Option<String> =
+        s.db.query_row(
+            "SELECT json_extract(data,'$.overview') FROM sync_card_library WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let Some(data) = cached else { return Ok(None) };
+    let mut value: Overview = serde_json::from_str(&data)?;
+    let mut query = s.db.prepare_cached(
+        "SELECT local FROM sync_items WHERE kind=? AND remote=? AND refresh=0 AND stamp NOT LIKE 'protected:%'")?;
+    for (kind, ids) in [
+        ("canvas", &mut value.recent_canvases),
+        ("card", &mut value.recent_cards),
+    ] {
+        let mut matched = Vec::new();
+        for remote in ids.iter().take(6) {
+            if let Some(local) = query
+                .query_row([kind, remote.as_str()], |r| r.get::<_, String>(0))
+                .optional()?
+            {
+                matched.push(local);
+            }
+        }
+        *ids = matched;
+    }
+    Ok(Some(serde_json::to_value(value)?))
 }
 
 pub(crate) fn read(s: Store<'_>, visible: &BTreeSet<String>) -> Result<LocalLibrary> {
@@ -138,7 +198,24 @@ pub(crate) fn read(s: Store<'_>, visible: &BTreeSet<String>) -> Result<LocalLibr
     for pack in &mut library.packs {
         pack.cards = pack.cards.iter().filter_map(|id| resolve(id)).collect();
     }
+    // Reuse source dates already downloaded for confirmed revisions.
+    let mut dated = s.db.prepare_cached(
+        "SELECT i.local,d.created,d.modified FROM sync_items i
+        JOIN sync_object_dates d ON d.local=i.local AND d.remote=i.remote AND d.kind='card'
+        JOIN objects o ON o.space='personal' AND o.id=i.local AND o.revision=d.revision
+        WHERE i.kind='card' AND i.refresh=0 AND i.version=d.version AND i.clean=o.revision",
+    )?;
+    let card_dates = dated
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?))))?
+        .filter(|entry| entry.as_ref().map_or(true, |(id, _)| visible.contains(id)))
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
     Ok(LocalLibrary {
+        card_dates,
+        keywords: library
+            .keywords
+            .into_iter()
+            .filter_map(|(id, tags)| Some((resolve(&id)?, tags)))
+            .collect(),
         types: library
             .types
             .into_iter()
@@ -158,6 +235,107 @@ mod tests {
         sync::{import, initialize, privacy},
     };
     use serde_json::json;
+
+    #[test]
+    fn build_graphs_are_a_subset_of_all_local_objects() {
+        let db = crate::db::open(":memory:".as_ref()).unwrap();
+        initialize(&db).unwrap();
+        let owner = Store::authorized(&db, "personal")
+            .unwrap()
+            .for_session(Audience::Personal);
+        let mut sections = Vec::new();
+        let mut builds = Vec::new();
+        for n in 0..319 {
+            let graph = owner
+                .new_graph("Same", vec!["A".into(), "B".into()])
+                .unwrap();
+            let local = graph["object"].as_str().unwrap();
+            let section = match n {
+                0..=6 => {
+                    builds.push(local.to_owned());
+                    "build"
+                }
+                7..=30 => "conversation",
+                31..=54 => "document",
+                _ => continue,
+            };
+            let remote = format!("graph-{n:03}");
+            db.execute(
+                "INSERT INTO sync_items(kind,remote,local,stamp,version,clean)
+                 VALUES('graph',?,?,'1',1,1)",
+                rusqlite::params![remote, local],
+            )
+            .unwrap();
+            // Tie timestamps in pairs to check that the remote ID breaks ties.
+            sections.push(json!({"id":remote,"category":section,"updatedAt":10000+n/2}));
+        }
+        let metadata = json!({"sections":sections,"types":[],"packs":[]});
+        remember(&db, Some(serde_json::from_value(metadata).unwrap())).unwrap();
+        let page = |category: &str| {
+            owner
+                .projects(ProjectQuery {
+                    kind: "graph".into(),
+                    category: category.into(),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+        let build = page("build");
+        assert_eq!(build["total"], 7);
+        for (i, id) in builds.iter().rev().enumerate() {
+            assert_eq!(build["items"][i]["id"], id.as_str());
+            assert_eq!(build["items"][i]["updated"], 10000 + (6 - i) / 2);
+        }
+        assert_eq!(page("conversation")["total"], 24);
+        assert_eq!(page("document")["total"], 24);
+        assert_eq!(page("local")["total"], 264);
+        assert_eq!(page("all")["total"], 319);
+    }
+
+    #[test]
+    fn recent_canvases_use_owner_view_ids_in_account_order() {
+        let db = crate::db::open(":memory:".as_ref()).unwrap();
+        initialize(&db).unwrap();
+        let guest = Store::authorized(&db, "personal").unwrap();
+        let owner = guest.for_session(Audience::Personal);
+        let mut views = Vec::new();
+        for remote in ["a", "b", "c", "d"] {
+            let view = owner.new_canvas("Same").unwrap();
+            db.execute(
+                "INSERT INTO sync_items(kind,remote,local,stamp,version,clean,refresh)
+                 VALUES('canvas',?,?,?,1,?,?)",
+                rusqlite::params![
+                    remote,
+                    view.id,
+                    if remote == "b" { "protected:1" } else { "1" },
+                    view.version,
+                    remote == "d"
+                ],
+            )
+            .unwrap();
+            views.push(view.id);
+        }
+        let metadata = json!({
+            "types":[],"packs":[],
+            "overview":{"counts":{"canvas":5,"card":1,"graph":2},
+                "recentCards":["missing"],"recentCanvases":["c","d","missing","b","a"]}
+        });
+        remember(&db, Some(serde_json::from_value(metadata).unwrap())).unwrap();
+        assert!(overview(guest).unwrap().is_none());
+        let data = overview(owner).unwrap().unwrap();
+        assert_eq!(data["recentCanvases"], json!([views[2], views[0]]));
+        assert_eq!(data["recentCards"], json!([]));
+        assert_eq!(data["counts"]["canvas"], 5);
+        // An explicitly empty catalog must not fall back to the legacy catch-all.
+        let general = owner
+            .projects(ProjectQuery {
+                kind: "canvas".into(),
+                category: "general".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(general["total"], 0);
+    }
 
     #[test]
     fn owner_categories_precede_pagination_and_do_not_overwrite_local_edits() {
@@ -199,6 +377,8 @@ mod tests {
         assert_eq!(page(guest, "summary")["total"], 0);
         owner.new_canvas("Duplicate name").unwrap();
         assert_eq!(page(owner, "local")["total"], 1);
+        assert_eq!(page(owner, "general")["total"], 15);
+        assert_eq!(page(owner, "all")["total"], 31);
         db.execute(
             "UPDATE sync_items SET clean=clean+1 WHERE remote='canvas-29'",
             [],

@@ -9,7 +9,7 @@ import {failure} from "../repository";
 // No browser credentials or cloud origin here. All operations go through the
 // scoped local session. Only reads can be repeated on reconnect.
 export const Connection=createContext<AccountControls|null>(null);
-export type FriendSource={kind:"card"|"graph";id:string;title:string};
+export type FriendSource={kind:"card"|"graph"|"canvas";id:string;title:string};
 type Read=
   | {action:"friendSources";kind:FriendSource["kind"];q:string}
   | {action:"friendSnapshot";id:string;message:string}
@@ -23,10 +23,10 @@ type Read=
   | {action:"traces";tab:string;kind:string;q:string;before?:string};
 type Write=
   | {action:"requestFriend";code:string}
-  | {action:"respond";id:string;decision:"accept"|"decline"|"cancel";version:number}
+  | {action:"respond";id:string;decision:"accept"|"decline"|"cancel"|"remove"|"block"|"unblock";version:number}
   | {action:"read";id:string;through:string}
-  | {action:"send";id:string;client:string;body:string;source?:Pick<FriendSource,"kind"|"id">}
-  | {action:"ask";question:string;allowOutbound:true;materials?:QuestionSelection;images?:ChatImage[];model_selected?:string}
+  | {action:"send";id:string;client:string;body:string;source?:Pick<FriendSource,"kind"|"id">;fileCard?:{name:string;bytes:string}}
+  | {action:"ask";question:string;allowOutbound:true;use_saved_consent?:boolean;materials?:QuestionSelection;images?:ChatImage[];model_selected?:string}
   | {action:"saveTrace";id:string;version:number}
   | {action:"purge";id:string;confirmed:true}
   | {action:"restore";id:string};

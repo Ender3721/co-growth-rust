@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {FolderOpen,HardDrive,Plus,RefreshCw,Workflow,X} from "lucide-react";
+import {ArrowLeftRight,FolderOpen,HardDrive,Plus,RefreshCw,Workflow,X} from "lucide-react";
 import {FilePreview} from "./FilePreview";
 import {intlLocale,t,useUiLanguage} from "../../i18n";
 import {LanguageButton} from "./Preferences";
@@ -103,6 +103,10 @@ export function LocalSpace({query,canRun}:{query:string;canRun:boolean}){
             {f.link?<><RefreshCw size={15}/>{f.link.modified?t("空间有更新"):f.link.current?t("已同步到空间"):t("待同步")}</>:
               <><HardDrive size={15}/>{t("打开图文档")}</>}
           </span>
+        </button>
+        <button className="cg-link-file" disabled={building} onClick={()=>files.reopen(f.id,undefined,true)}
+          aria-label={t("复制或同步 {0}",f.name)} title={f.link?.title||t("复制或同步到其他空间")}>
+          <ArrowLeftRight size={15}/><span>{f.link?t("同步到 {0}",f.link.title||f.title):t("复制或同步")}</span>
         </button>
         <button className="canvas-project-action cg-forget" title={t("移除记录，保留原文件")} aria-label={t("移除记录 {0}",f.name)} disabled={building} onClick={()=>void remove(f)}><X size={16}/></button>
       </article>)}

@@ -7,13 +7,14 @@ import {Status,useDraft} from "./controls";
 import {useManager,useRemote,useSubmit,type Location,type Spaces} from "./service";
 import type {CanvasRow} from "./Teams";
 import {useStableCopy} from "./copies";
-import {togglePrivacy} from "./CardLock";
+import {canManageStrongLock,togglePrivacy} from "./CardLock";
 
 type Card=ProjectSummary&{accountCard:string};
 type Content={title:string;content:string;summary?:string;notes?:string};
 function Privacy({item,mode}:{item:Card;mode?:string}){
   const m=useManager(),submit=useSubmit();
-  const key=useRemote<unknown>("viewKey");
+  const stronger=canManageStrongLock(item);
+  const key=useRemote<unknown>(stronger?"viewKey":null);
   const state=viewKeyStateSchema.safeParse(key.data).data;
   const [remove,ask]=useState(false),[content,show]=useState<Content>(),[done,finish]=useState(false);
   const attempt=useRef(0),field=useRef<HTMLInputElement>(null);
@@ -49,7 +50,7 @@ function Privacy({item,mode}:{item:Card;mode?:string}){
         {t(item.privacyLocked?"解除轻锁":"开启轻锁")}
       </button>
     </section>}
-    <section className="mg-card">
+    {stronger&&<section className="mg-card">
       <h3>{t(remove?"解除强锁":item.viewProtected?"仅查看这一次":"开启强锁")}</h3>
       <p>{t(remove?"解除后恢复加锁前的状态，正文将重新同步到你的个人设备。":item.viewProtected
         ?"查看不会解除强锁。每次打开都需要查看密钥。"
@@ -84,7 +85,7 @@ function Privacy({item,mode}:{item:Card;mode?:string}){
             {t(remove?"取消":"解除强锁")}</button>}
         </div>
       </form>}
-    </section>
+    </section>}
     <Status {...submit}/>
   </>;
 }
@@ -155,7 +156,7 @@ export default function Cards({route}:{route:Location}){
   const m=useManager(),item=route.item as Card|undefined;
   if(!item?.accountCard)return <p>{t("请同步后核对卡片状态。")}</p>;
   if(!m.account.workspaceAccess)return <button onClick={()=>m.open("access")}>{t("请先允许当前设备操作个人空间。")}</button>;
-  if(route.page!=="share"||item.privacyLocked)return <Privacy item={item} mode={route.mode}/>;
+  if(route.page!=="share"||item.privacyLocked)return <Privacy key={item.accountCard+":"+route.page+":"+route.mode} item={item} mode={route.mode}/>;
   return <>
     <h3>{item.title}</h3>
     {route.mode==="trace"?<Publish item={item}/>:<Destination team={route.mode==="team"} item={item}/>}

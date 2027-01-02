@@ -8,16 +8,19 @@ import {useManager,useRemote,useSubmit,type Location} from "./service";
 
 type Models={models:{id:string;label:string}[]};
 const scenes={explain:"首次划词解释",follow_up:"后续追问"};
-function Templates({overrides,change,disabled}:{overrides:PromptOverrides;change:(next:PromptOverrides)=>void;disabled:boolean}){
-  const [scene,select]=useState<keyof typeof scenes>("explain");
+export function Templates({overrides,change,disabled,entry}:{overrides:PromptOverrides;change:(next:PromptOverrides)=>void;disabled:boolean;entry?:keyof typeof scenes}){
+  const [selected,select]=useState<keyof typeof scenes>("explain");
+  const scene=entry||selected;
+  const rows=promptTemplateRows.filter(r=>r.scene===scene);
+  const resetKeys=entry?rows.map(r=>r.key):Object.keys(overrides);
   const count=Object.values(overrides).reduce((sum,line)=>sum+line.length,0);
   function restore(key:string){const next={...overrides};delete next[key];change(next);}
   return <section className="mg-stack">
     <div className="mg-between"><h3>{t("提示词自定义")}</h3>
       <small className={count>24000?"mg-danger":""}>{t("已自定义 {0} 项",Object.keys(overrides).length)} · {count} / 24000</small>
     </div>
-    <Tabs labels={scenes} value={scene} change={select}/>
-    {promptTemplateRows.filter(r=>r.scene===scene).map(row=>{
+    {!entry&&<Tabs labels={scenes} value={scene} change={select}/>}
+    {rows.map(row=>{
       const edited=Object.prototype.hasOwnProperty.call(overrides,row.key),value=promptTemplateText(overrides,row.key);
       return <details key={row.key} className="mg-entry">
         <summary>{t(row.label)} {edited&&<small> · {t("已修改")}</small>}</summary>
@@ -32,7 +35,12 @@ function Templates({overrides,change,disabled}:{overrides:PromptOverrides;change
         </div>
       </details>;
     })}
-    <div><button type="button" disabled={disabled||!Object.keys(overrides).length} onClick={()=>{if(confirm(t("恢复全部模板？保存到账号后生效。")))change({});}}><RotateCcw size={14}/>{t("恢复全部模板")}</button></div>
+    <div><button type="button" disabled={disabled||!resetKeys.some(key=>key in overrides)} onClick={()=>{
+      if(!confirm(t(entry?"恢复当前入口模板？保存到账号后生效。":"恢复全部模板？保存到账号后生效。")))return;
+      const next={...overrides};
+      for(const key of resetKeys)delete next[key];
+      change(next);
+    }}><RotateCcw size={14}/>{t(entry?"恢复当前入口模板":"恢复全部模板")}</button></div>
   </section>;
 }
 

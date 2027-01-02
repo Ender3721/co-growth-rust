@@ -1,17 +1,20 @@
 import {t} from "../../i18n";
 import {useContext,useEffect,useRef,useState} from "react";
-import {Check,Copy,MessageCircle,RefreshCw,Send,UserRoundPlus} from "lucide-react";
+import {Archive,Check,Copy,MessageCircle,MoreHorizontal,RefreshCw,Send,UserRoundPlus,X} from "lucide-react";
 import {GemArtwork} from "../../PersonalGem";
 import type {GemSnapshot} from "../../personalGemTypes";
-import {FriendShare,ReceivedItem} from "./FriendShare";
+import {ManageButton} from "../manage/controls";
+import {personalGemPortrait} from "../../personalGemPortrait";
+import {fileCard,FriendShare,ReceivedItem} from "./FriendShare";
 import {Connection,date,useAction,useRead,type FriendSource} from "./service";
 import {Status} from "./Status";
+import "./friends.css";
 
-type Relation={gem?:GemSnapshot;id:string;name:string;status:string;version:number;incoming:boolean;can_chat:boolean;has_history:boolean;unread:number};
+type Relation={gem?:GemSnapshot;id:string;name:string;status:string;version:number;incoming:boolean;can_chat:boolean;has_history:boolean;blocked_by_me?:boolean;unread:number};
 type Directory={gem?:GemSnapshot;code:string;user_id:string;relations:Relation[]};
 type ChatMessage={id:string;sender_id:string;client_id:string;body:string;created_at:string;items?:{title:string;kind:string;size?:number|null}[]};
 type Thread={messages:ChatMessage[];can_chat:boolean;more:boolean};
-type Draft={body:string;client:string;source?:FriendSource};
+type Draft={body:string;client:string;source?:FriendSource;file?:File};
 function merge(prior:ChatMessage[],recent:ChatMessage[]){
   const latest=new Map(prior.map(m=>[m.id,m]));
   for(const m of recent)latest.set(m.id,m);
@@ -62,15 +65,19 @@ function Chat({friend,me,draft,setDraft,refresh}:ChatProps){
     });
   }
   const workspace=useContext(Connection)!.workspaceAccess;
-  const ready=(draft?.body.trim()||draft?.source)&&(!draft?.source||workspace);
+  const attachment=draft?.source||draft?.file;
+  const ready=(draft?.body.trim()||attachment)&&(!attachment||workspace);
   function edit(change:Partial<Draft>){
     out.clear();setDraft({body:"",...draft,...change,client:crypto.randomUUID()});
   }
   function submit(){
     if(!draft||!ready||!friend.can_chat||!canSend)return;
-    void out.run(async send=>{
-      const {body,client,source}=draft;
-      const {message}=await send<{message:ChatMessage}>({action:"send",id,body,client,source:source&&{id:source.id,kind:source.kind}});
+    void out.run(async (send,signal)=>{
+      const {body,client,source,file}=draft;
+      const filePayload=file?await fileCard(file,signal):undefined;
+      signal.throwIfAborted();
+      const {message}=await send<{message:ChatMessage}>({action:"send",id,body,client,
+        source:source&&{id:source.id,kind:source.kind},fileCard:filePayload});
       sticky.current=true;list(p=>merge(p,[message]));
       setDraft();refresh();result.reload();
     });
@@ -88,10 +95,10 @@ function Chat({friend,me,draft,setDraft,refresh}:ChatProps){
         {m.items?.map((item,i)=><ReceivedItem key={i} id={id} message={m.id} index={i} title={item.title} kind={item.kind} size={item.size}/>)}
       </div>)}
     </div>
-    <Status {...out}/>
+    <Status {...out} error={out.error&&attachment?t("未发送「{0}」。{1}",draft?.source?.title||draft?.file?.name||"",out.error):out.error}/>
     {friend.can_chat&&canSend?<form className="lc-net-compose" onSubmit={e=>{e.preventDefault();submit();}}>
-      <FriendShare source={draft?.source} change={source=>edit({source})} busy={out.busy}/>
-      {!workspace&&draft?.source&&<button type="button" className="lc-text" onClick={()=>edit({source:undefined})}>{t("授权已撤回，移除待发内容")}</button>}
+      <FriendShare source={draft?.source} file={draft?.file} change={(source,file)=>edit({source,file})} busy={out.busy}/>
+      {!workspace&&attachment&&<button type="button" className="lc-text" onClick={()=>edit({source:undefined,file:undefined})}>{t("授权已撤回，移除待发内容")}</button>}
       <textarea aria-label={t("消息")} disabled={out.busy} value={draft?.body??""} rows={3} maxLength={4000}
         placeholder={t("输入消息，Ctrl + Enter 发送")} onKeyDown={e=>{
           if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();submit();}
@@ -101,34 +108,70 @@ function Chat({friend,me,draft,setDraft,refresh}:ChatProps){
   </article>;
 }
 
+function GemDetail({peer,dismiss,chat}:{peer:Relation;dismiss:()=>void;chat:()=>void}){
+  const modal=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{modal.current?.showModal();},[]);
+  return <dialog className="lc-friend-detail lc-peer-gem" ref={modal} onClose={dismiss}
+      aria-label={t("查看 {0} 的宝石",peer.name)}>
+    <div className="lc-net-bar"><h3>{peer.name}</h3>
+      <button type="button" aria-label={t("关闭")} onClick={()=>modal.current?.close()} className="lc-icon"><X size={18}/></button></div>
+    <GemArtwork gem={peer.gem} size={132}/>
+    <p>{peer.gem?.appearance?personalGemPortrait(peer.gem.appearance):t("这位好友暂未展示宝石。")}</p>
+    <button type="button" className="primary-button inline" onClick={chat}><MessageCircle size={16}/>{t("打开聊天")}</button>
+  </dialog>;
+}
+
 export function Friends(){
   const account=useContext(Connection)!;
   const directory=useRead<Directory>({action:"friends",includeGem:account.workspaceAccess},10000);
   const [filter,search]=useState("");
-  const [tab,switchTab]=useState<"friends"|"requests">("friends");
+  const [tab,setTab]=useState<"friends"|"requests"|"archive">("friends");
+  const [detail,view]=useState(""),[options,toggle]=useState("");
+  const [all,expand]=useState(false);
   const action=useAction();
   const [code,edit]=useState(""),[notice,tell]=useState("");
   const [chosen,open]=useState("");
   const [drafts,save]=useState<Record<string,Draft|undefined>>({});
   const relations=directory.data?.relations??[];
   const pending=relations.filter(f=>f.status==="pending");
-  const friends=relations.filter(f=>f.has_history||f.can_chat);
-  const friend=friends.find(f=>f.id===chosen);
-  function respond(f:Relation,decision:"accept"|"decline"|"cancel"){
+  const friends=relations.filter(f=>f.can_chat);
+  const archive=relations.filter(f=>f.status!=="pending"&&!f.can_chat);
+  const contacts=tab==="archive"?archive:friends.filter(f=>f.name.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
+  const friend=relations.find(f=>f.id===chosen&&(f.has_history||f.can_chat));
+  const peer=friends.find(f=>f.id===detail);
+
+  function switchTab(next:typeof tab){
+    toggle("");setTab(next);
+  }
+  function respond(f:Relation,decision:"accept"|"decline"|"cancel"|"remove"|"block"|"unblock"){
+    if((decision==="remove"||decision==="block")&&!window.confirm(
+        t(decision==="remove"?"移除好友后停止聊天，已有记录保留。":"屏蔽后停止好友申请和聊天，已有记录保留。")))return;
+    tell("");toggle("");
     void action.run(async send=>{
-      await send({action:"respond",id:f.id,version:f.version,decision});
-      if(decision==="accept"){open(f.id);switchTab("friends");}
-      tell(decision==="accept"?t("已接受好友申请"):decision==="decline"?t("已拒绝好友申请"):t("已取消申请"));
-      directory.reload();
+      try{
+        await send({action:"respond",id:f.id,version:f.version,decision});
+        if(decision==="accept"){open(f.id);search("");switchTab("friends");}
+        if(decision==="block"||decision==="remove")switchTab("archive");
+        const messages={accept:"已接受好友申请",decline:"已拒绝好友申请",cancel:"已取消申请",
+          remove:"已移除好友",block:"已屏蔽",unblock:"已解除屏蔽"};
+        tell(t(messages[decision]));
+      }finally{directory.reload();}
     });
+  }
+  function block(f:Relation){
+    return <button type="button" className="lc-text" disabled={action.busy}
+      onClick={()=>respond(f,f.blocked_by_me?"unblock":"block")}>{t(f.blocked_by_me?"解除屏蔽":"屏蔽")}</button>;
   }
   return <div className="lc-friends">
     {directory.data&&<header className="lc-net-pane lc-friend-header">
-      {account.workspaceAccess&&<div><small>{t("我的宝石")}</small><GemArtwork gem={directory.data.gem} size={56}/></div>}
-      <div><small>{t("好友的宝石")}</small><div className="lc-gem-shelf">
-        {friends.filter(f=>f.can_chat).slice(0,12).map(f=><button type="button" key={f.id} title={f.name}
-          aria-label={t("与 {0} 聊天",f.name)} onClick={()=>{open(f.id);switchTab("friends");}}><GemArtwork gem={f.gem} size={42}/></button>)}
-        {!friends.some(f=>f.can_chat)&&<GemArtwork size={42}/>}
+      {account.workspaceAccess&&<div><small>{t("我的宝石")}</small>
+        <ManageButton to="gem" label={t("我的宝石与图鉴")} className="lc-my-gem"><GemArtwork gem={directory.data.gem} size={60}/></ManageButton></div>}
+      <div className="lc-peer-shelf"><small>{t("好友的宝石")}</small><div className="lc-gem-shelf">
+        {(all?friends:friends.slice(0,6)).map(f=><button type="button" key={f.id} title={f.name} className="lc-peer-jewel"
+          aria-label={t("查看 {0} 的宝石",f.name)} onClick={()=>view(f.id)}><GemArtwork gem={f.gem} size={44}/></button>)}
+        {!friends.length&&<GemArtwork size={42}/>}
+        {friends.length>6&&<button className="lc-more-gems" type="button" aria-expanded={all} aria-label={t(all?"收起好友宝石":"展开好友宝石")}
+          onClick={()=>expand(!all)}>{all?"−":"+"+(friends.length-6)}</button>}
       </div></div>
       <div className="lc-friend-code"><small>{t("我的好友码")}</small><strong>{directory.data.code}</strong>
         <button className="lc-icon" title={t("复制好友码")} aria-label={t("复制好友码")} onClick={()=>void (navigator.clipboard?.writeText(directory.data!.code)??Promise.reject())
@@ -139,7 +182,7 @@ export function Friends(){
       <div className="lc-net-bar"><h3>{t("联系人")}</h3><button className="lc-icon" aria-label={t("刷新好友")} onClick={directory.reload} disabled={directory.busy}><RefreshCw size={16}/></button></div>
       <Status {...directory}/>
       {directory.data&&<>
-        <form className="lc-net-bar" onSubmit={e=>{
+        <form className="lc-net-bar lc-friend-add" onSubmit={e=>{
           e.preventDefault();void action.run(async send=>{
             await send({action:"requestFriend",code:code.trim()});edit("");tell(t("已提交好友申请"));switchTab("requests");directory.reload();
           });
@@ -154,23 +197,41 @@ export function Friends(){
           <button type="button" aria-pressed={tab==="requests"} onClick={()=>switchTab("requests")}>{t("好友申请")}{pending.length?" ("+pending.length+")":""}</button>
         </nav>
         {tab==="requests"&&!pending.length&&<small>{t("暂无好友申请")}</small>}
-        {tab==="requests"&&pending.map(f=><div className="lc-net-bar" key={f.id}><span>{f.name}</span>
+        {tab==="requests"&&pending.map(f=><div className="lc-pending-row" key={f.id}><strong>{f.name}</strong>
           {f.incoming?<><button className="lc-text" disabled={action.busy} onClick={()=>respond(f,"accept")}><Check size={14}/>{t("接受")}</button>
             <button className="lc-text" disabled={action.busy} onClick={()=>respond(f,"decline")}>{t("拒绝")}</button></>:
-            <button className="lc-text" disabled={action.busy} onClick={()=>respond(f,"cancel")}>{t("取消申请")}</button>}</div>)}
-        {tab==="friends"&&<>
-        <input type="search" value={filter} aria-label={t("搜索好友")} placeholder={t("搜索好友")} onChange={e=>search(e.target.value)}/>
-        <div className="lc-net-list lc-contact-list">
-          {friends.filter(f=>f.name.toLowerCase().includes(filter.trim().toLowerCase())).map(f=><button key={f.id} aria-pressed={f.id===chosen} onClick={()=>open(f.id)}>
-            <GemArtwork gem={f.gem} size={32}/><strong>{f.name}</strong>{!!f.unread&&<b>{t("{0} 条未读",f.unread)}</b>}
-            {(drafts[f.id]?.body||drafts[f.id]?.source)&&<small>{t("有草稿")}</small>}{!f.can_chat&&<small>{t("历史记录")}</small>}</button>)}
-          {!friends.length&&<p className="lc-net-note">{t("还没有联系人。交换好友码后即可添加好友。")}</p>}
-        </div></>}
+            <button className="lc-text" disabled={action.busy} onClick={()=>respond(f,"cancel")}>{t("取消申请")}</button>}{block(f)}</div>)}
+        {tab!=="requests"&&<>
+          {tab==="friends"?<input type="search" value={filter} aria-label={t("搜索好友")} placeholder={t("搜索好友")}
+            onChange={e=>{search(e.target.value);toggle("");}}/>:<strong>{t("已移除与屏蔽")}</strong>}
+          <div className="lc-net-list lc-contact-list">
+            {contacts.map(f=><div className="lc-peer-row" key={f.id}>
+              <button type="button" aria-pressed={f.id===chosen} onClick={()=>{toggle("");open(f.id);}} disabled={!f.can_chat&&!f.has_history}
+                aria-label={t(f.can_chat?"与 {0} 聊天":"查看与 {0} 的历史记录",f.name)}>
+                <GemArtwork gem={f.gem} size={32}/><strong>{f.name}</strong>{!!f.unread&&f.can_chat&&<b>{t("{0} 条未读",f.unread)}</b>}
+                {(drafts[f.id]?.body||drafts[f.id]?.source||drafts[f.id]?.file)&&<small>{t("有草稿")}</small>}
+                {!f.can_chat&&<small>{t(f.blocked_by_me?"已屏蔽":"关系已结束")}</small>}
+              </button>
+              <button className="lc-peer-more" type="button" aria-expanded={options===f.id} aria-label={t("管理与 {0} 的关系",f.name)}
+                onClick={()=>toggle(options===f.id?"":f.id)}><MoreHorizontal size={16}/></button>
+              {options===f.id&&<div>
+                {f.can_chat&&<button className="lc-text" disabled={action.busy} onClick={()=>respond(f,"remove")}>{t("移除好友")}</button>}
+                {block(f)}
+              </div>}
+            </div>)}
+            {!contacts.length&&<p className="lc-net-note">{t(tab==="archive"?"暂无已移除或屏蔽的好友。":
+              filter.trim()?"没有找到匹配的好友。":"还没有联系人。交换好友码后即可添加好友。")}</p>}
+          </div>
+          <button type="button" className="lc-text" aria-expanded={tab==="archive"} onClick={()=>switchTab(tab==="archive"?"friends":"archive")}>
+            <Archive size={14}/>{t(tab==="archive"?"返回我的好友":"已移除与屏蔽")}</button>
+        </>}
       </>}
     </section>
     {friend&&directory.data?<Chat key={friend.id} friend={friend} me={directory.data.user_id} refresh={directory.reload}
       draft={drafts[friend.id]} setDraft={draft=>save(p=>({...p,[friend.id]:draft}))}/>:
       <div className="lc-net-pane lc-net-empty"><MessageCircle size={30}/><h3>{t("选择好友查看消息")}</h3></div>}
     </div>
+    {peer&&<GemDetail peer={peer} dismiss={()=>view("")}
+      chat={()=>{search("");switchTab("friends");open(peer.id);view("");}}/>}
   </div>;
 }

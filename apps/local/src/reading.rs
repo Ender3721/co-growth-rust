@@ -176,6 +176,63 @@ impl Store<'_> {
 mod tests {
     use super::*;
     #[test]
+    fn practice_history_is_scoped_paginated_and_survives_removing_from_learning() {
+        let home = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&home.path().join("library.sqlite3")).unwrap();
+        crate::runtime::attach(&db, home.path()).unwrap();
+        let store = Store::authorized(&db, "personal").unwrap();
+        let card = Object::new("card", "复习", json!({"content":"正文"}));
+        let other = Object::new("card", "另一张", json!({"content":"分开"}));
+        store.put(&card).unwrap();
+        store.put(&other).unwrap();
+        let membership = |enabled: bool| {
+            store
+                .reading(
+                    serde_json::from_value(
+                        json!({"action":"membership","enabled":enabled,"card":card.id,"version":1}),
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+        };
+        membership(true);
+        for n in 0..21 {
+            let key = id();
+            let save = || {
+                store
+                    .answer(crate::progress::Answer {
+                        card: card.id.clone(),
+                        version: 1,
+                        result: "learned".into(),
+                        answer: n.to_string(),
+                        key: key.clone(),
+                    })
+                    .unwrap()
+            };
+            assert_eq!(save(), save());
+        }
+        membership(false);
+        let first = store.study_history(&card.id, None).unwrap();
+        assert_eq!(first["reviews"].as_array().unwrap().len(), 20);
+        let cursor = first["next_cursor"].as_str().unwrap().to_owned();
+        let second = store.study_history(&card.id, Some(cursor.clone())).unwrap();
+        assert_eq!(second["reviews"].as_array().unwrap().len(), 1);
+        assert!(second["next_cursor"].is_null());
+        assert_eq!(
+            store.study_history(&other.id, Some(cursor)).unwrap()["reviews"],
+            json!([])
+        );
+        let page = store.study().unwrap();
+        let row = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == card.id)
+            .unwrap();
+        assert_eq!(row["attempts"], 21);
+        assert_eq!(row["enabled"], false);
+    }
+    #[test]
     fn dwell_is_continuous_daily_scoped_and_replay_safe() {
         let home = tempfile::tempdir().unwrap();
         let db = crate::db::open(&home.path().join("library.sqlite3")).unwrap();

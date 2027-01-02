@@ -37,6 +37,9 @@ import {onlinePanel,onlineModules,names,panelFor} from "./online/features";
 import {OnlineSection} from "./online";
 import {Connection} from "./online/service";
 import {LocalSettings} from "./LocalSettings";
+import type {GuideTarget} from "./SettingsGuide";
+import {precedingAnswers} from "./canvasQuestionOptions";
+import {readCanvasMultiTurnEnabled} from "../canvasFollowUpPreference";
 import {AccountSettings} from "./AccountSettings";
 import {Header} from "./Header";
 import {FocusHeader} from "./FocusHeader";
@@ -64,7 +67,11 @@ function Drawer({panel,close,children,inline,title}:{panel:Panel;title?:ReactNod
     const dialog=ref.current!;dialog.showModal();
     return ()=>dialog.close();
   },[inline]);
-  const heading=<header><h2>{title??t(labels[panel])}</h2>{(!inline||panel!=="settings")&&<button className="lc-icon" aria-label={t("关闭")} onClick={close}><X size={18}/></button>}</header>;
+  const heading=inline&&panel==="settings"?null:inline&&panel==="tools"?
+    <header className="lc-tools-heading">
+      <div><h2>{t("其他功能")}</h2><p>{t("记录、阅读与卡片探索")}</p></div>
+    </header>:
+    <header><h2>{title??t(labels[panel])}</h2><button className="lc-icon" aria-label={t("关闭")} onClick={close}><X size={18}/></button></header>;
   if(inline)return <section className={"lc-panel lc-page page-enter lc-"+panel}>{heading}{children}</section>;
   return <dialog ref={ref} className={"lc-panel lc-"+panel} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{
     if(e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right)close();}
@@ -118,6 +125,7 @@ export function Workbench({account}:{account:AccountControls}){
   const [snippet,selectText]=useState<Snippet>({term:"",context:""});
   const [detail,setDetail]=useState<CanvasDetail>();
   const [panel,setPanel]=useState<Panel|undefined>(files.landing?"library":undefined);
+  const [guideReturn,setGuideReturn]=useState<{step:number;target:GuideTarget}>();
   const [chosen,choose]=useState<string>();
   const [reading,readProject]=useState<string>();
   const [searchFocus,setSearchFocus]=useState<{id:string;node?:string;unplaced?:boolean}>();
@@ -181,7 +189,7 @@ export function Workbench({account}:{account:AccountControls}){
   const favorites=useSpaceFavorites(space,current?.id||"",enabled("favorites")&&!!current&&!locked);
   const spaceName=catalog?.spaces.find(s=>s.id===space)?.title||"个人空间";
   const closeDetail=()=>{choose(undefined);report("");refreshProjects(v=>v+1);};
-  const close=()=>{setPanel(undefined);readProject(undefined);setSearchFocus(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
+  const close=()=>{setGuideReturn(undefined);setPanel(undefined);readProject(undefined);setSearchFocus(undefined);choose(undefined);rename("");chooseSpace(false);report("");};
   const accept=(value:CanvasDetail|undefined)=>{
     revision.current=value?.canvas.version??0;
     live.current=value;setDetail(value);
@@ -358,11 +366,13 @@ export function Workbench({account}:{account:AccountControls}){
     else if(!editor&&["link","archive"].includes(cmd.action)){setPanel("library");refreshProjects(v=>v+1);}
   });
   const createCanvas=()=>run({action:"newCanvas",title:t("画布")+" "+new Date().toLocaleDateString(language)});
-  function open(next:Panel,key?:string){
+  function open(next:Panel,key?:string,guideStep?:number){
     void perform(async()=>{
       if(next==="library"&&!canRead)throw Error("请在构建空间恢复对象操作。");
       if(next==="canvases"||next==="library")list(await repo.catalog());
       if(next==="library"&&!key)filterBy("card");
+      if(guideStep!==undefined&&(next==="canvases"||next==="study"||next==="tools"))setGuideReturn({target:next,step:guideStep});
+      else if(next!=="settings")setGuideReturn(undefined);
       choose(key);setPanel(next);
     });
   }
@@ -377,7 +387,8 @@ export function Workbench({account}:{account:AccountControls}){
         if(!confirm(t("用新选词替换这幅画布里的问答草稿？取消可保留原草稿。")))return;
         clearDraft("explain");
       }
-      selectText({term:term.slice(0,500),context:body.slice(start,start+1300),source:node?.id});
+      const prior=readCanvasMultiTurnEnabled()?precedingAnswers(live.current,node):undefined;
+      selectText({term:term.slice(0,500),context:body.slice(start,start+1300),source:node?.id,prior});
       setPanel("explain");
     });
   }
@@ -540,6 +551,7 @@ export function Workbench({account}:{account:AccountControls}){
   const tools=panel&&!onlinePanel(panel)&&(!projectPage||chosen)&&<Drawer key={panel+(chosen||"")} panel={panel}
       title={projectPage?projectNames[projectKind]+"详情":undefined} close={projectPage?closeDetail:close} inline={!editor&&!projectPage}>
       {error&&<p role="alert">{error}</p>}
+      {guideReturn&&guideReturn.target===panel&&<button type="button" className="lc-back" onClick={()=>open("settings")}>{t("返回新手指引")}</button>}
       {panel==="tools"&&<MoreTools enabled={enabled} offline={offline} hideOffline={runtime.hideOffline} busy={busy}
         space={space==="personal"&&spaceName==="个人空间"?t("个人空间"):spaceName} build={()=>enterBuilder("all")} openFiles={files.open}
         create={draft=>run({action:"newCanvas",title:draft.title,draft})}
@@ -561,7 +573,7 @@ export function Workbench({account}:{account:AccountControls}){
         <p>所需能力已暂停。</p><button onClick={()=>enterBuilder(panel==="study"?"study.session":panel==="explain"?"ai.explain":"graph.generate")}>恢复功能</button></>}
       {panel==="library"&&canRead&&<LibraryPanel back={projectPage?closeDetail:undefined} stars={projectPage?projectStars:enabled("favorites")} linking={enabled("linking")} canPlace={enabled("object.reuse")&&enabled("canvas.workspace")} canLocate={enabled("canvas.workspace")} versions={enabled("object.history")} key={chosen||"list"} initialFilter={filter} onFilter={filterBy} current={current} initial={chosen} busy={busy}
         repo={repo} run={run} space={space} spaceName={spaceName} locate={selectView}/>}
-      {panel==="spaces"&&<SpaceManager key={space+JSON.stringify(catalog.spaces.map(s=>s.title))} spaces={catalog.spaces} account={account} counts={space==="personal"?catalog.counts:null} current={local&&enabled("file.cgraph")?LOCAL_FILES:space}
+      {panel==="spaces"&&<SpaceManager key={space+JSON.stringify(catalog.spaces.map(s=>s.title))} spaces={catalog.spaces} account={account} counts={space==="personal"?catalog.overview?.counts??catalog.counts:null} current={local&&enabled("file.cgraph")?LOCAL_FILES:space}
         canCreate={enabled("canvas.library")} files={enabled("file.cgraph")} busy={busy} run={run}
         owner={account.device?.name} sync={!!account.device?.personal&&enabled("device.sync")} offline={offline}
         enter={id=>void perform(async()=>{
@@ -572,7 +584,7 @@ export function Workbench({account}:{account:AccountControls}){
       {panel==="canvases"&&<>
         {enabled("file.cgraph")&&<button className="lc-row" onClick={()=>void perform(async()=>{
           close();screen(false);showLocal(true);filterBy("canvas");setPanel("library");searchLocal("");
-        })}><Files size={16}/>{t("本地空间 · 本地")}</button>}
+        })}><Files size={16}/>{t("本地空间")}</button>}
         {editor&&<label className="lc-field">当前空间<select value={space} disabled={busy} onChange={e=>{const id=e.target.value;void perform(()=>load(id));}}>
           {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>}
         {enabled("canvas.library")&&<><form className="lc-create" onSubmit={e=>{e.preventDefault();run({action:addingSpace?"newSpace":"newCanvas",title:name});}}>
@@ -590,7 +602,7 @@ export function Workbench({account}:{account:AccountControls}){
             if(confirm("移除「"+v.title+"」的这个位置？画布仍保留在对象库。"))run({action:"removeView",view:v.id,version:v.version});
           }}><Trash2 size={15}/></button></div>)}
       </>}
-      {panel==="settings"&&<Connection.Provider value={account}><LocalSettings key={account.device?.id||"guest"} account={account} open={open} data={{...runtime,offline}} apply={configure} configure={enterBuilder}
+      {panel==="settings"&&<Connection.Provider value={account}><LocalSettings key={account.device?.id||"guest"} account={account} resume={guideReturn?.step} open={(target,step)=>open(target,undefined,step)} data={{...runtime,offline}} apply={configure} configure={enterBuilder}
         spaceName={spaceName}
         busy={busy||savingVisibility} visibility={hide=>{
           const before=runtime.hideOffline;

@@ -46,9 +46,9 @@ export default function Questionnaire({type,cancel,saved}:{type:GemScale;cancel:
       <div className="mg-row"><progress className="mg-grow" max={questions.length} value={count}/>{count} / {questions.length}</div>
       {rows.map((q,index)=><fieldset className="mg-card mg-answers" disabled={submit.busy} key={q.id}>
         <legend>{page*size+index+1}. {t(q.text)}</legend>
-        <div className="mg-between"><small>{t(optionLabels[min])}</small><small>{t(optionLabels[max])}</small></div>
-        <div className="mg-row">{values.map(score=><label key={score} title={t(optionLabels[score])}>
-          <input type="radio" name={q.id} checked={answers[q.id]===score} value={score} aria-label={score+" · "+t(optionLabels[score])}
+        <div className="mg-between"><small>{t(optionLabels[min]||String(min))}</small><small>{t(optionLabels[max]||String(max))}</small></div>
+        <div className="mg-row">{values.map(score=><label key={score} title={t(optionLabels[score]||String(score))}>
+          <input type="radio" name={q.id} checked={answers[q.id]===score} value={score} aria-label={score+" · "+t(optionLabels[score]||String(score))}
             onChange={()=>reply(prev=>({...prev,[q.id]:score}))}/><span>{score}</span></label>)}</div>
       </fieldset>)}
       {last&&<p className="mg-note">{t("点击预览会把答案交给账号服务计分。确认保存后，答案和结果将存入你的个人背景卡。")}</p>}

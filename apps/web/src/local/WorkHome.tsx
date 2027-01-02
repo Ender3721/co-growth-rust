@@ -40,7 +40,8 @@ type Props={
 
 function Overview({connection,catalog,createCanvas,page,selectView,enabled,build,busy,space,detail,connected,repo}:Props){
   const manager=useManager();
-  const counts=catalog.counts;
+  const personal=space==="personal"&&!!connection.device?.personal;
+  const counts=personal?catalog.overview?.counts:catalog.counts;
   const read=enabled("object.operations");
   const go=(kind:ObjectKind)=>page("library",kind);
   const metrics=read&&counts&&<div className="stat-band">
@@ -49,10 +50,10 @@ function Overview({connection,catalog,createCanvas,page,selectView,enabled,build
         </button>;})}
       </div>;
   return <div className="dashboard-layout page-enter lc-overview">
-    {enabled("home.start")&&<QuickStart repo={repo} views={catalog.views} detail={detail}
+    {enabled("home.start")&&<QuickStart repo={repo} views={catalog.views} detail={detail} overview={catalog.overview} personal={personal}
       connected={connected} enabled={enabled} page={page} createCanvas={createCanvas} open={selectView} build={build} busy={busy}/>}
     <div className="workbench-overview">
-      {enabled("home.activity")?<PersonalActivityHeatmap key={space} activity={catalog.activity} accountActivity={catalog.accountActivity}>{metrics}</PersonalActivityHeatmap>:metrics}
+      {enabled("home.activity")?<PersonalActivityHeatmap key={space} activity={catalog.activity} accountActivity={personal?catalog.accountActivity??[]:undefined}>{metrics}</PersonalActivityHeatmap>:metrics}
       {enabled("plans.ui")&&<PersonalPlans key={space} space={space} offline={connection.offline} cloud={space==="personal"&&connection.workspaceAccess}
         requestAccess={space==="personal"&&connection.device?.personal&&!connection.workspaceAccess&&!connection.offline&&enabled("online.gateway")
           ? ()=>manager.open("access"):undefined}/>}
@@ -118,7 +119,7 @@ export function WorkHome(props:Props){
         </div>,
         content:<div className="nav-group nav-primary-sections" role="group" aria-label={t("内容导航")}>
           {kinds.filter(k=>canRead||k==="canvas"&&canEdit).map(k=>{const Icon=icons[k];
-            return <div className="nav-primary-section" key={k}>{nav(labels[k],<Icon size={18}/>,canRead?"library":"canvases",canRead?k:undefined,props.localPage?undefined:catalog.counts?.[k])}</div>;})}
+            return <div className="nav-primary-section" key={k}>{nav(labels[k],<Icon size={18}/>,canRead?"library":"canvases",canRead?k:undefined,props.localPage?undefined:(space==="personal"&&connection.device?.personal?catalog.overview?.counts:catalog.counts)?.[k])}</div>;})}
         </div>,
         study:<div className="nav-group">{enabled("study.session")&&nav("交互学习",<BrainCircuit size={18}/>,"study")}
           {online("knowledge-qa",<Sparkles size={18}/>)}</div>,
@@ -141,7 +142,7 @@ export function WorkHome(props:Props){
           <UsersRound size={18}/><select data-personal={space==="personal"} aria-label={t("切换工作空间")} value={props.localPage?LOCAL_FILES:space} disabled={busy}
             onChange={event=>selectSpace(event.target.value)}>
             {catalog.spaces.map(s=><option key={s.id} value={s.id}>{s.id==="personal"?connection.device?.spaceName||(account?t("{0}的个人空间",account):t("个人空间 · 本机")):s.title+" · "+t("本机")}</option>)}
-            {enabled("file.cgraph")&&<option value={LOCAL_FILES}>{t("本地空间 · 本地")}</option>}
+            {enabled("file.cgraph")&&<option value={LOCAL_FILES}>{t("本地空间")}</option>}
           </select>
         </section>}
         {!panel&&<Overview {...props} key={space}/> }

@@ -51,23 +51,22 @@ export function MoreTools(props:Props){
     }catch(e){if(!abort.signal.aborted)report(failure(e));}
     finally{if(!abort.signal.aborted)wait(false);}
   }
+  const canvasTools=enabled("canvas.library")&&enabled("canvas.workspace");
   if(!tool)return <div className="lc-options">
-    {children}
-    {enabled("canvas.library")&&enabled("canvas.workspace")&&<>
-      {option("points",<ListOrdered/>,"按序号、换行或标题拆分，一点一卡")}
-      {option("chats",<MessageSquareText/>,"按发言人拆成卡片，保留对话顺序")}
-      {option("documents",<FileText/>,"在本机读取 PDF、DOCX 和文本")}
-    </>}
+    {canvasTools&&option("points",<ListOrdered/>,"按序号、换行或标题拆分，一点一卡")}
+    {canvasTools&&option("chats",<MessageSquareText/>,"按发言人拆成卡片，保留对话顺序")}
+    {online("reverse",<FileSearch/>,"文件逆 RAG","按内容分类并提交到卡片库")}
+    {canvasTools&&option("documents",<FileText/>,"在本机读取 PDF、DOCX 和文本")}
     {enabled("card.content")&&<>
       {option("diary",<Pencil/>,"将今天的记录保存为一张卡片")}
       {option("experience",<BriefcaseBusiness/>,"记录做法、结果和下次要改进的事")}
     </>}
-    {online("reverse",<FileSearch/>,"文件逆 RAG","按内容分类并提交到卡片库")}
     <UniverseLink offline={offline} hideOffline={props.hideOffline}/>
     {online("reviews",<Radar/>,"模型评价广场","查看公开评分，评价用过的模型")}
     <button aria-label={t("自定义模块")} onClick={props.build}><Blocks/>{t("自定义模块")}<small>{t("进入构建空间，调整功能和接线")}</small></button>
     {enabled("ui.custom")&&option("skin",<Palette/>,"预览并保存配色、字体和圆角")}
     {enabled("file.cgraph")&&<button aria-label={t("打开图文档")} onClick={props.openFiles}><HardDrive/>{t("打开图文档")}<small>{t("在本地空间打开 .cgraph 或 .cgraphx 文件")}</small></button>}
+    {children}
   </div>;
   const notes=tool==="diary"||tool==="experience",chat=tool==="chats",name=t(names[tool]);
   function parse(){

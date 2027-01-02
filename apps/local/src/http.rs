@@ -130,12 +130,20 @@ async fn asset(State(_app): State<App>, req: Request) -> Result<Response> {
         (&path[1..], mime)
     };
     #[cfg(feature = "embedded")]
-    let data = embedded_asset(key).ok_or(Error::Missing)?;
+    let body = match embedded_asset(key) {
+        Some(bytes) => Body::from(bytes),
+        None => Body::from(_app.accounts.panel(key)?),
+    };
     #[cfg(not(feature = "embedded"))]
-    let data = tokio::fs::read(_app.root.join(key))
-        .await
-        .map_err(|_| Error::Missing)?;
-    Ok(([(header::CONTENT_TYPE, mime)], Body::from(data)).into_response())
+    let body = {
+        _app.accounts.check_panel(key)?;
+        Body::from(
+            tokio::fs::read(_app.root.join(key))
+                .await
+                .map_err(|_| Error::Missing)?,
+        )
+    };
+    Ok(([(header::CONTENT_TYPE, mime)], body).into_response())
 }
 type Reply = Result<Json<Value>>;
 async fn catalog(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply {
@@ -254,13 +262,21 @@ async fn list(
     })
     .await
 }
-async fn read(Extension(a): Extension<Active>, Path((space, obj)): Path<(Id, Id)>) -> Reply {
+#[derive(Deserialize, Default)]
+struct DetailOptions {
+    sources: Option<bool>,
+}
+async fn read(
+    Extension(a): Extension<Active>,
+    Path((space, obj)): Path<(Id, Id)>,
+    Query(options): Query<DetailOptions>,
+) -> Reply {
     let audience = a.audience();
     a.run(move |db| {
         Store::authorized(db, &space)?
             .for_session(audience)
             .require("object.operations")?
-            .object_detail(&obj)
+            .object_detail_with_sources(&obj, options.sources.unwrap_or(false))
     })
     .await
 }
@@ -444,6 +460,23 @@ async fn study(Extension(a): Extension<Active>, Path(space): Path<Id>) -> Reply 
     a.run(move |db| Store::authorized(db, &space)?.for_session(audience).study())
         .await
 }
+#[derive(Deserialize)]
+struct ReviewCursor {
+    before: Option<Id>,
+}
+async fn study_history(
+    Extension(a): Extension<Active>,
+    Path((space, card)): Path<(Id, Id)>,
+    Query(cursor): Query<ReviewCursor>,
+) -> Reply {
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .for_session(audience)
+            .study_history(&card, cursor.before)
+    })
+    .await
+}
 async fn reading(
     Extension(a): Extension<Active>,
     Path(space): Path<Id>,
@@ -462,8 +495,13 @@ async fn answer(
     Path(space): Path<Id>,
     Json(value): Json<crate::progress::Answer>,
 ) -> Reply {
-    a.run(move |db| Store::authorized(db, &space)?.answer(value))
-        .await
+    let audience = a.audience();
+    a.run(move |db| {
+        Store::authorized(db, &space)?
+            .for_session(audience)
+            .answer(value)
+    })
+    .await
 }
 async fn explain(
     Extension(a): Extension<Active>,
@@ -496,6 +534,10 @@ pub fn router(a: App) -> Router {
         .route("/api/spaces/{space}/guide/{id}", get(guide).put(save_guide))
         .route("/api/spaces/{space}/study", get(study).post(answer))
         .route("/api/spaces/{space}/study/reading", post(reading))
+        .route(
+            "/api/spaces/{space}/study/reviews/{card}",
+            get(study_history),
+        )
         .route("/api/spaces/{space}/explain", post(explain))
         .route("/api/session/canvas-reply", post(canvas_reply))
         .route("/api/runtime", get(runtime).post(change))

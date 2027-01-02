@@ -71,7 +71,6 @@ async fn start(State(app): State<App>, Extension(a): Extension<Active>) -> Reply
         id,
         code: code.clone(),
         expected: None,
-        owner: None,
         proof,
         expires,
         next: now() + interval * 1000,
@@ -129,12 +128,9 @@ async fn poll(State(app): State<App>, Extension(a): Extension<Active>) -> Reply 
         *slot = None;
         return Err(Error::Forbidden);
     }
-    let owner = p.owner.take();
     *slot = None;
     let _transfer = app.accounts.transfers.lock().await;
-    app.accounts
-        .switch_with_owner(&a, Some(device), owner)
-        .map(Json)
+    app.accounts.switch(&a, Some(device)).map(Json)
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

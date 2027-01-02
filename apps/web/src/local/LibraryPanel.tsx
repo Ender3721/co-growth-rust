@@ -37,10 +37,10 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
     setError("");read(undefined);showHistory(undefined);preview(undefined);
     if(!key)return;
     const ctrl=new AbortController();
-    void repo.object(key,ctrl.signal).then(r=>{if(!ctrl.signal.aborted)read(r);})
+    void repo.object(key,ctrl.signal,canLocate).then(r=>{if(!ctrl.signal.aborted)read(r);})
       .catch(e=>{if(!ctrl.signal.aborted)setError(failure(e));});
     return ()=>ctrl.abort();
-  },[key,repo,revision]);
+  },[key,repo,revision,canLocate]);
   async function star(o:SpaceObject){
     try{await setObjectFavorite(space,o.id,!o.favorite);refresh(n=>n+1);}
     catch(e){setError(failure(e));}
@@ -82,11 +82,17 @@ export function LibraryPanel({stars,linking,canPlace,canLocate,versions,space,sp
         {item.linked&&item.locations>0&&<button disabled={busy} onClick={()=>preview({mode:"all",object:item.id})}><Unlink size={14}/>关闭全部联动</button>}
         <button disabled={busy} onClick={()=>preview({mode:"link",object:item.id})}><Link2 size={14}/>查看并联动</button>
       </div></>}
+      {canLocate&&item.kind==="card"&&(item.positions.length>0||!!item.targets?.length)&&<h4>{t("画布来源与位置")}</h4>}
+      {canLocate&&item.targets?.filter(target=>target.kind==="canvas"&&!item.positions.some(p=>
+        p.canvasId===target.id&&(!target.node||p.nodeIds.includes(target.node)))).map(target=>
+        <div className="lc-row" key={target.id+"-"+(target.node??"")}>
+          <button className="lc-main" onClick={()=>locate(target.id,target.node)}><MapPin size={15}/><span>{target.title}</span><ArrowUpRight size={14}/></button>
+        </div>)}
       {canLocate&&item.positions.map((p,i)=><div className="lc-row" key={p.canvasId+p.placement}>
         <button className="lc-main" onClick={()=>locate(p.canvasId,p.nodeIds[0])}><MapPin size={15}/><span>{p.title} · 位置 {i+1}</span><ArrowUpRight size={14}/></button>
         {linking&&<button disabled={busy} onClick={()=>preview({mode:"one",object:item.id,view:p.canvasId,placement:p.placement})}>仅此处独立</button>}
       </div>)}
-      {!item.locations&&!item.successors?.length&&<p>当前没有放置位置。取消收藏不会删除内容。</p>}
+      {!item.locations&&!item.targets?.length&&!item.successors?.length&&<p>当前没有放置位置。取消收藏不会删除内容。</p>}
       {(versions||item.origins.length>0)&&<h4>{versions?"来源与历史":"来源"}</h4>}
       <div className="lc-buttons">{item.origins.map(o=><button key={o.id} onClick={()=>select(o.id)}>来源 · v{o.version}</button>)}
         {versions&&<button onClick={()=>history?showHistory(undefined):void repo.history(item.id).then(showHistory).catch(e=>setError(failure(e)))}><Clock3 size={14}/>版本记录</button>}

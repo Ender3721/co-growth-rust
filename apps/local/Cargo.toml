@@ -1,6 +1,6 @@
 [package]
 name = "co-growth-local"
-version = "0.3.36"
+version = "0.3.37"
 edition = "2021"
 publish = false
 description = "Co-Growth personal workspace, loopback only"
@@ -9,6 +9,9 @@ description = "Co-Growth personal workspace, loopback only"
 embedded = []
 native = ["embedded"]
 desktop = ["embedded", "dep:tauri", "dep:tauri-build"]
+
+[build-dependencies]
+sha2 = "0.10"
 
 [target.'cfg(windows)'.build-dependencies]
 tauri-build = { version = "2", optional = true }

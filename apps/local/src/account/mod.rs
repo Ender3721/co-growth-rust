@@ -2,6 +2,7 @@
 //! dispatched operations hold the old library. No request chooses a database.
 pub mod cloud;
 pub(crate) mod model_vault;
+mod role_assets;
 mod routes;
 mod sign_in;
 mod vault;
@@ -46,13 +47,13 @@ pub struct Active {
     #[cfg(all(feature = "native", target_os = "macos"))]
     pub(crate) room_choice: Arc<crate::room::Choice>,
     pub(crate) models: Arc<model_vault::ModelVault>,
-    pub(crate) owner: Arc<crate::online::Owner>,
     #[cfg(windows)]
     pub(crate) directories: Arc<crate::file_tree::Hub>,
     pub(crate) progress: crate::sync::Progress,
     pub db: Arc<Mutex<Connection>>,
     pub device: Option<Device>,
     pub key: String,
+    pub(crate) panels: Arc<role_assets::Panels>,
     offline: tokio::sync::watch::Sender<bool>,
 }
 impl Active {
@@ -94,13 +95,13 @@ impl Active {
             #[cfg(all(feature = "native", target_os = "macos"))]
             room_choice: Default::default(),
             progress: Default::default(),
-            owner: Default::default(),
             models: Arc::new(model_vault::ModelVault::new(dir, device.as_ref())),
             #[cfg(windows)]
             directories: Arc::new(crate::file_tree::Hub::new(
                 dir,
                 device.as_ref().map(|d| (d.account.as_str(), d.until)),
             )?),
+            panels: Arc::default(),
             offline: tokio::sync::watch::channel(device.as_ref().is_some_and(|d| d.offline)).0,
             db: Arc::new(Mutex::new(db)),
             device,
@@ -162,7 +163,6 @@ struct Pending {
     id: String,
     code: String,
     expected: Option<String>,
-    owner: Option<Arc<crate::online::Owner>>,
     proof: String,
     expires: u64,
     next: u64,
@@ -249,24 +249,13 @@ impl Accounts {
             next.offline = offline;
             vault::save(&self.dir, &next)?;
             active.device = Some(next);
-            active.owner.clear();
             active.offline.send_replace(offline);
+            active.panels.clear()?;
         }
         Ok(active.identity())
     }
     pub fn switch(&self, previous: &Active, device: Option<Device>) -> Result<Value> {
-        self.switch_with_owner(previous, device, None)
-    }
-    fn switch_with_owner(
-        &self,
-        previous: &Active,
-        device: Option<Device>,
-        owner: Option<Arc<crate::online::Owner>>,
-    ) -> Result<Value> {
-        let mut next = Active::open(&self.dir, device)?;
-        if let Some(owner) = owner {
-            next.owner = owner;
-        }
+        let next = Active::open(&self.dir, device)?;
         let mut current = self.active.write().map_err(|_| Error::Storage)?;
         if previous.key != current.key {
             return Err(Error::Forbidden);
@@ -278,7 +267,9 @@ impl Accounts {
         }
         let mut result = next.identity();
         result["session"] = json!(next.key);
-        current.owner.clear();
+        // Cancel in-flight online work belonging to the old identity.
+        current.offline.send_replace(true);
+        current.panels.clear()?;
         current.models.close();
         #[cfg(windows)]
         current.directories.close();

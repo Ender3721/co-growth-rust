@@ -58,8 +58,51 @@ function measure(items: Measurement[]) {
   }
 }
 
-// One observer per scene. Cache the last real dimensions of virtualized cards
-// so that panning a small sibling out of view cannot enlarge the others.
+// Read all visible thumbnails before changing any layout. Previously each
+// thumbnail measured its own text and then forced the next one to lay out the
+// entire directory again. A microtask still sizes the first frame in WebKit.
+type Prepare = (changed: Measurement[]) => (() => void) | undefined;
+const previews = new Set<Prepare>();
+function flushPreviews() {
+  const batch = Array.from(previews);
+  previews.clear();
+  const changed: Measurement[] = [];
+  const render = batch.map(prepare => prepare(changed));
+  measure(changed);
+  for (const apply of render) apply?.();
+}
+function queuePreview(prepare: Prepare) {
+  if (!previews.size) queueMicrotask(flushPreviews);
+  previews.add(prepare);
+}
+
+// ResizeObserver callbacks can run microtasks between separate observers.
+// Dispatch one batch so sibling thumbnails share the same read/measure/write pass.
+type Resize = (entries: ResizeObserverEntry[]) => void;
+const targets = new WeakMap<Element, Resize>();
+let observer: ResizeObserver | undefined;
+function observe(element: HTMLElement, notify: Resize) {
+  observer ??= new ResizeObserver(entries => {
+    const byScene = new Map<Resize, ResizeObserverEntry[]>();
+    for (const entry of entries) {
+      const resize = targets.get(entry.target);
+      if (!resize) continue;
+      let group = byScene.get(resize);
+      if (!group) byScene.set(resize, group = []);
+      group.push(entry);
+    }
+    for (const [resize, group] of byScene) resize(group);
+  });
+  targets.set(element, notify);
+  observer.observe(element);
+  return () => {
+    targets.delete(element);
+    observer?.unobserve(element);
+  };
+}
+
+// Cache the last real dimensions of virtualized cards so panning a small
+// sibling out of view cannot enlarge the others.
 export class OverviewTypography {
   private faces = new Map<string, OverviewFace>();
   private groups = new Map<string, string>();
@@ -76,7 +119,7 @@ export class OverviewTypography {
     }
     this.fit();
   };
-  private observer?: ResizeObserver;
+  private readBoxes = false;
   private edges?: OverviewLink[];
 
   // A late web font can change line breaks without resizing the card or
@@ -122,28 +165,39 @@ export class OverviewTypography {
     this.edges = edges;
     this.groups = overviewFamilies(faces, edges);
     this.sceneWidth = sceneWidth;
-    // A thumbnail is visible from the first paint. In WebKit the first resize
-    // notification can arrive a frame later, leaving a clipped default title.
-    if (sceneWidth) for (const [element, face] of this.mounted) {
-      const { clientWidth: width, clientHeight: height } = element;
-      if (!width || !height) continue;
-      face.box = { width, height };
-      this.boxes.set(face.id, face.box);
-    }
+    this.readBoxes = !!sceneWidth;
     this.fit();
   }
 
   watch(element: HTMLElement, id: string) {
     this.mounted.set(element, { id });
-    this.observer ??= new ResizeObserver(this.resize);
-    this.observer.observe(element);
+    const stop = observe(element, this.resize);
     return () => {
-      this.observer?.unobserve(element);
+      stop();
       this.mounted.delete(element);
+      if (!this.mounted.size) previews.delete(this.prepare);
     };
   }
 
   private fit() {
+    if (this.sceneWidth) return queuePreview(this.prepare);
+    // Full editors retain synchronous measurement, including sibling groups.
+    const changed: Measurement[] = [];
+    const render = this.prepare(changed);
+    measure(changed);
+    render?.();
+  }
+
+  private readonly prepare: Prepare = changed => {
+    if (this.readBoxes) {
+      this.readBoxes = false;
+      for (const [element, face] of this.mounted) {
+        const { width, height } = element.getBoundingClientRect();
+        if (!width || !height) continue;
+        face.box = { width, height };
+        this.boxes.set(face.id, face.box);
+      }
+    }
     const visible = new Map<string, HTMLElement>();
     for (const [element, { id, box }] of this.mounted) if (box) visible.set(id, element);
     const first = visible.values().next().value;
@@ -152,7 +206,6 @@ export class OverviewTypography {
     const scale = scene && this.sceneWidth ? scene.offsetWidth / this.sceneWidth : 1;
     const family = getComputedStyle(first.firstElementChild!).fontFamily;
     const active = new Set(Array.from(visible.keys(), id => this.groups.get(id)));
-    const changed: Measurement[] = [];
     const members: [string, Measurement][] = [];
     for (const [id, face] of this.faces) {
       const group = this.groups.get(id)!;
@@ -168,15 +221,16 @@ export class OverviewTypography {
       }
       members.push([group, item]);
     }
-    measure(changed);
-    const sizes = new Map<string, number>();
-    for (const [group, item] of members) sizes.set(group, Math.min(item.size, sizes.get(group) ?? Infinity));
-    for (const [id, element] of visible) {
-      const size = sizes.get(this.groups.get(id)!);
-      if (size && element.style.getPropertyValue("--overview-font-size") !== size + "px") {
-        element.style.setProperty("--overview-font-size", size + "px");
-        element.dataset.overviewSized = "";
+    return () => {
+      const sizes = new Map<string, number>();
+      for (const [group, item] of members) sizes.set(group, Math.min(item.size, sizes.get(group) ?? Infinity));
+      for (const [id, element] of visible) {
+        const size = sizes.get(this.groups.get(id)!);
+        if (size && element.style.getPropertyValue("--overview-font-size") !== size + "px") {
+          element.style.setProperty("--overview-font-size", size + "px");
+          element.dataset.overviewSized = "";
+        }
       }
-    }
-  }
+    };
+  };
 }

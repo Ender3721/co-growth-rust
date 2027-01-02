@@ -69,7 +69,7 @@
     "from": "device.login",
     "to": "card.content",
     "file": "apps/local/src/account/mod.rs",
-    "line": 8
+    "line": 9
   },
   {
     "from": "device.sync",
@@ -166,6 +166,12 @@
     "to": "space.access",
     "file": "apps/local/src/structure.rs",
     "line": 3
+  },
+  {
+    "from": "home.start",
+    "to": "canvas.drawing",
+    "file": "apps/web/src/local/QuickStart.tsx",
+    "line": 8
   },
   {
     "from": "home.start",
@@ -321,7 +327,7 @@
     "from": "projects.ui",
     "to": "canvas.drawing",
     "file": "apps/web/src/local/ProjectLibrary.tsx",
-    "line": 15
+    "line": 16
   },
   {
     "from": "source.manual",
@@ -357,6 +363,6 @@
     "from": "study.session",
     "to": "study.practice",
     "file": "apps/web/src/local/Study.tsx",
-    "line": 9
+    "line": 11
   }
 ]

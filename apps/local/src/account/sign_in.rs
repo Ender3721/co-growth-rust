@@ -5,7 +5,7 @@ use super::*;
 use crate::http::App;
 use axum::{extract::State, Extension, Json};
 use reqwest::Client;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Deserialize, PartialEq)]
@@ -42,8 +42,6 @@ pub(super) struct Input {
     online: bool,
     #[serde(default)]
     workspace: bool,
-    #[serde(default)]
-    manage: bool,
 }
 impl Drop for Input {
     fn drop(&mut self) {
@@ -99,25 +97,6 @@ fn take_secret(v: &mut Value) -> Result<Zeroizing<String>> {
     }
     Ok(token)
 }
-async fn temporary(client: &Client, parent: &str, id: &str) -> Result<Arc<crate::online::Owner>> {
-    let start = Instant::now();
-    let (status, mut value) = send(
-        client,
-        "auth/client-session",
-        Some(parent),
-        &json!({"temporary":true}),
-    )
-    .await?;
-    if status != 200 {
-        return Err(Error::Unavailable);
-    }
-    let token = take_secret(&mut value)?;
-    if value["user"]["id"] != id || value["validForSeconds"] != 1800 {
-        let _ = send(client, "auth/logout", Some(&token), &json!({})).await;
-        return Err(Error::Unavailable);
-    }
-    crate::online::Owner::temporary(token, start)
-}
 fn request(input: &Input) -> Result<(&'static str, Value)> {
     let mut body = json!({"email":input.email.trim()});
     if input.email.trim().is_empty() || input.email.len() > 254 {
@@ -139,10 +118,7 @@ fn request(input: &Input) -> Result<(&'static str, Value)> {
         body["code"] = json!(input.code);
     }
     if matches!(input.action, Action::Login | Action::Register) {
-        if !input.offline
-            || input.workspace && (!input.online || !input.personal)
-            || input.manage && !input.online
-        {
+        if !input.offline || input.workspace && (!input.online || !input.personal) {
             return Err(Error::Invalid);
         }
         let terms = input
@@ -226,18 +202,13 @@ pub(super) async fn confirm(
     // Only this process supplies the server's pending device id and code.
     // Never let the form authorize a different machine or pass its own path.
     let decision = json!({"id":pending.id,"code":pending.code,"allow":true,"offline":true,
-      "personal":input.personal,"online":input.online,"workspace":input.workspace});
+      "personal":input.personal,"online":input.online,"workspace":input.workspace,"accountLogin":true});
     let (status, answer) = send(&client, "v1/devices/decision", Some(&token), &decision).await?;
     if status != 200 || answer["approved"] != true {
         let _ = send(&client, "auth/logout", Some(&token), &json!({})).await;
         return Err(Error::Rule("确认码已失效或已使用，请重新登录。"));
     }
     pending.expected = Some(account.to_owned());
-    if input.manage {
-        // The grant is optional. A missing grant must not invalidate the
-        // approved device. The user can always confirm again in settings.
-        pending.owner = temporary(&client, &token, account).await.ok();
-    }
     Ok(Json(json!({"ok":true,"approved":true})))
 }
 #[cfg(test)]

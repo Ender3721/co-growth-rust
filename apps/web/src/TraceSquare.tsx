@@ -5,9 +5,10 @@ import { CardTimes } from "./CardTimes";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bookmark, Footprints, Network, Plus, Search, X, LayoutDashboard } from "lucide-react";
 import { api } from "./api";
+import { traceRequest } from "./local/online/traceRequest";
 import { reportGuideAction } from "./guidedTourEvents";
 import { t, useUiLanguage } from "./i18n";
-import { MarkdownContent } from "./MarkdownContent";
+import { MarkdownContent, SharedSnapshotOnly } from "./MarkdownContent";
 import { CardMedia } from "./CardMedia";
 import { GraphEditor } from "./LinkedGraphEditor";
 import type { LinkedGraphNode, LinkedGraphEdge } from "./linkedGraph";
@@ -24,6 +25,7 @@ const sourceIcon = (kind:Source["kind"]) => kind==="canvas"?<LayoutDashboard siz
 type Preview = {snapshot:Snapshot;hash:string;post_version?:number;post_status?:string;introduction?:string;privacy?:{removed_nodes:number;removed_edges:number}};
 type Post = { id: string; kind: Source["kind"]; title: string; introduction: string; excerpt: string; author: string; version: number; saved: boolean; save_count: number; mine: boolean; available: boolean; status: string; created_at: string; updated_at: string; owner_source_id?:string; review_reason?:string|null };
 const errors: Record<string,string> = {
+  workspace_required:"请先允许本机操作个人空间。",
   trace_source_unavailable:"原内容已删除、上锁或不属于你的个人空间。", trace_card_type_unavailable:"请选择知识卡、工程卡或经历卡。",
   trace_attachment_unavailable:"部分附件无法读取，请在原内容中检查后重试。",trace_post_too_large:"内容及附件超过16 MB，请精简后分享。",
   trace_canvas_too_large:"画布内容及附件超过60 MB，请精简后分享。",
@@ -41,13 +43,39 @@ const errors: Record<string,string> = {
 export function errorText(error: unknown) { return t(errors[error instanceof Error?error.message:""] || "操作失败，请重试。"); }
 export function TraceDialog({ title,children,footer,onClose,busy=false,compact=false }: { title:string;children:ReactNode;footer?:ReactNode;onClose:()=>void;busy?:boolean;compact?:boolean }) {
   const ref=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const dialog=ref.current!,opener=document.activeElement as HTMLElement|null,overflow=document.body.style.overflow;dialog.showModal();document.body.style.overflow="hidden";return()=>{dialog.close();document.body.style.overflow=overflow;if(opener?.isConnected)opener.focus({preventScroll:true});};},[]);
+  useEffect(()=>{
+    const dialog=ref.current!,opener=document.activeElement as HTMLElement|null,overflow=document.body.style.overflow;
+    // Keep the originating row in place even if a resize reflows the grid.
+    const row=opener?.closest("article.trace-post, .lc-trace-list > article");
+    const top=row?.getBoundingClientRect().top;
+    let scroll=row?.parentElement;
+    while(scroll&&!/auto|scroll/.test(getComputedStyle(scroll).overflowY))scroll=scroll.parentElement;
+    const container=scroll||document.scrollingElement;
+    dialog.showModal();
+    document.body.style.overflow="hidden";
+    return()=>{
+      dialog.close();
+      document.body.style.overflow=overflow;
+      if(opener?.isConnected)opener.focus({preventScroll:true});
+      if(row?.isConnected&&container&&top!==undefined)container.scrollTop+=row.getBoundingClientRect().top-top;
+    };
+  },[]);
   return <dialog ref={ref} className={compact ? "trace-dialog trace-dialog-compact" : "trace-dialog"} aria-label={title} onCancel={event=>{event.preventDefault();if(!busy)onClose();}}><header><h2>{title}</h2><button className="icon-button" disabled={busy} aria-label={t("关闭")} onClick={onClose}><X size={21}/></button></header><div className="trace-dialog-body">{children}</div>{footer&&<footer>{footer}</footer>}</dialog>;
 }
 export function TraceContent({snapshot}:{snapshot:Snapshot}) {
+  const display=useMemo<Snapshot>(()=>{
+    const embedded=(item:{url:string;canvasObject?:unknown})=>item.canvasObject || /^data:/i.test(item.url);
+    if(snapshot.kind==="canvas")return {...snapshot, nodes:snapshot.nodes.map(node=>
+      node.media?.some(item=>!embedded(item))?{...node,media:node.media.filter(embedded)}:node)};
+    return {...snapshot,nodes:snapshot.nodes.map(node=>
+      node.media?.some(item=>!embedded(item))?{...node,media:node.media.filter(embedded)}:node)};
+  },[snapshot]);
+  return <SharedSnapshotOnly.Provider value><ReadOnlyTrace snapshot={display}/></SharedSnapshotOnly.Provider>;
+}
+function ReadOnlyTrace({snapshot}:{snapshot:Snapshot}) {
   const [selected,setSelected]=useState(snapshot.nodes[0]?.id||"");
   if(snapshot.kind==="canvas")return <div className="trace-canvas"><KnowledgeCanvas key={snapshot.canvas.id+":"+snapshot.canvas.version} detail={snapshot} readOnly canvasOnly initialOverview sharePermission="view"/></div>;
-  return snapshot.kind==="graph"?<div className="trace-graph"><GraphEditor nodes={snapshot.nodes} edges={snapshot.edges} selected={selected} onSelect={setSelected} onChange={()=>{}} onError={()=>{}} disabled/></div>:<div className="trace-card-content"><h3>{snapshot.nodes[0]?.title}</h3>{snapshot.nodes[0]?.summary&&snapshot.nodes[0].summary!==snapshot.nodes[0].content&&<details><summary>{t("摘要")}</summary><MarkdownContent content={snapshot.nodes[0].summary} media={snapshot.nodes[0].media}/></details>}<MarkdownContent content={snapshot.nodes[0]?.content||snapshot.nodes[0]?.summary||""} media={snapshot.nodes[0]?.media}/><CardMedia media={snapshot.nodes[0]?.media} content={snapshot.nodes[0]?.content} previewImages/>{!!snapshot.nodes[0]?.tags.length&&<p className="trace-tags">{snapshot.nodes[0].tags.map(tag=><span key={tag}>{tag}</span>)}</p>}</div>;
+  return snapshot.kind==="graph"?<div className="trace-graph"><GraphEditor nodes={snapshot.nodes} edges={snapshot.edges} selected={selected} onSelect={setSelected} onChange={()=>{}} onError={()=>{}} disabled/></div>:<div className="trace-card-content"><h3>{snapshot.nodes[0]?.title}</h3>{snapshot.nodes[0]?.summary&&snapshot.nodes[0].summary!==snapshot.nodes[0].content&&<details><summary>{t("摘要")}</summary><MarkdownContent content={snapshot.nodes[0].summary} media={snapshot.nodes[0].media}/></details>}<MarkdownContent content={snapshot.nodes[0]?.content||snapshot.nodes[0]?.summary||""} media={snapshot.nodes[0]?.media}/><CardMedia media={snapshot.nodes[0]?.media} content={snapshot.nodes[0]?.content} previewImages/>{!!snapshot.nodes[0]?.tags?.length&&<p className="trace-tags">{snapshot.nodes[0].tags.map(tag=><span key={tag}>{tag}</span>)}</p>}</div>;
 }
 export function PublishTrace({onClose,onPublished,initialSource}:{onClose:()=>void;onPublished:()=>void;initialSource?:Pick<Source,"id"|"kind"|"title">}) {
   const [sources,setSources]=useState<Source[]>([]),[q,setQ]=useState(""),[source,setSource]=useState<Source|null>(null);
@@ -67,7 +95,7 @@ export function PublishTrace({onClose,onPublished,initialSource}:{onClose:()=>vo
   useEffect(()=>{
     if(initialSource){setLoading(false);return;}
     let live=true;const controller=new AbortController();setLoading(true);setError("");setSources([]);
-    const timer=setTimeout(()=>{void api<{sources:Source[]}>("/traces/sources?"+new URLSearchParams({kind,q,body:needBody?"1":"0"}),{signal:controller.signal})
+    const timer=setTimeout(()=>{void traceRequest<{sources:Source[]}>({action:"traceSources",query:{kind,q,body:needBody?"1":"0"}},controller.signal)
       .then(data=>{if(live)setSources(data.sources.map(item=>({...item,title:item.title||"",content:item.content||"",ai_answer:""})));})
       .catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setLoading(false);});},200);
     return()=>{live=false;clearTimeout(timer);controller.abort();};
@@ -78,7 +106,7 @@ export function PublishTrace({onClose,onPublished,initialSource}:{onClose:()=>vo
     const current=++serial.current;previewRequest.current?.abort();const controller=new AbortController();previewRequest.current=controller;
     const timeout=setTimeout(()=>controller.abort(),20000);
     setSource(item);setPreview(null);setConsent(false);setConfirmOpen(false);setBusy(true);setError("");
-    try{const data=await api<Preview>("/traces/preview",{method:"POST",signal:controller.signal,body:JSON.stringify({kind:item.kind,id:item.id})});if(current===serial.current){setPreview(data);if(!keepIntroduction)setIntro(data.introduction||"");}}
+    try{const data=await traceRequest<Preview>({action:"previewTrace",body:{kind:item.kind,id:item.id}},controller.signal);if(current===serial.current){setPreview(data);if(!keepIntroduction)setIntro(data.introduction||"");}}
     catch(e){if(current===serial.current)setError(controller.signal.aborted?t("预览读取超时，请重试；也可以关闭后重新选择画布。"):errorText(e));}
     finally{clearTimeout(timeout);if(current===serial.current){setBusy(false);previewRequest.current=null;}}
   }
@@ -87,7 +115,7 @@ export function PublishTrace({onClose,onPublished,initialSource}:{onClose:()=>vo
     if(!consent){setConfirmOpen(true);return;}
     setConfirmOpen(false);setBusy(true);setSubmitting(true);setError("");
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
-    try{await api("/traces",{method:"POST",signal:controller.signal,body:JSON.stringify({source:{kind:source.kind,id:source.id},hash:preview.hash,introduction:intro,confirmed:true,expected_version:preview.post_version})});reportGuideAction({type:"trace-submitted"});onPublished();}
+    try{await traceRequest({action:"shareTrace",confirmed:true,body:{source:{kind:source.kind,id:source.id},hash:preview.hash,introduction:intro,confirmed:true,expected_version:preview.post_version}},controller.signal);reportGuideAction({type:"trace-submitted"});onPublished();}
     catch(e){setError(controller.signal.aborted?t("提交结果暂未确认，请刷新我的发布后再重试。"):errorText(e));if(e instanceof Error&&["trace_preview_changed","trace_post_exists"].includes(e.message)){setPreview(null);setConsent(false);}}
     finally{clearTimeout(timeout);setBusy(false);setSubmitting(false);}
   }

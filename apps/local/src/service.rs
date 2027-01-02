@@ -10,6 +10,12 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 enum Command {
+    EditCard {
+        object: Id,
+        version: u64,
+        title: String,
+        content: String,
+    },
     NewCard {
         title: String,
         content: String,
@@ -97,7 +103,7 @@ pub fn execute_as(
         Some("pinProject" | "removeProject") => "projects.index",
         Some("newGraph") => "graph.structure",
         Some("includeProject") => "device.sync",
-        Some("newCard") => "card.content",
+        Some("newCard" | "editCard") => "card.content",
         Some("place") => "object.reuse",
         Some("restore") => "object.history",
         Some("link" | "preview") => "linking",
@@ -112,6 +118,12 @@ pub fn execute_as(
     }
     let result = match serde_json::from_value::<Command>(body)? {
         Command::NewGraph { title, members } => s.new_graph(&title, members)?,
+        Command::EditCard {
+            object,
+            version,
+            title,
+            content,
+        } => s.edit_card(&object, version, &title, &content)?,
         Command::NewCard { title, content } => s.new_card(&title, &content)?,
         Command::IncludeProject { object, version } => {
             s.require("object.operations")?;

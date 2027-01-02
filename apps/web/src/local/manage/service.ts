@@ -8,7 +8,7 @@ import type {ProjectSummary} from "@co-growth/contracts/graph";
 export const titles={
   access:"本机联网权限",devices:"已授权设备",password:"通过邮箱修改密码",identity:"账号信息",deletion:"注销账号",key:"卡片查看密钥",
   delivery:"好友分享",gem:"个性宝石",background:"个人背景卡",contact:"联系我们与隐私政策",feedback:"反馈",usage:"账号用量明细",
-  preferences:"提问偏好与提示词",sources:"按提问入口配置资料",schedule:"协作记录",providers:"账号模型连接",keys:"平台 API 密钥",agents:"智能体协作",
+  preferences:"提问偏好与提示词",sources:"按入口设置资料与提示词",schedule:"协作记录",providers:"账号模型连接",keys:"平台 API 密钥",agents:"智能体协作",
   teams:"团队空间",team:"管理团队",personal:"个人空间",privacy:"卡片隐私",share:"分享卡片",read:"查看强锁卡片",
   reviews:"模型评价广场",reverse:"文件逆 RAG",universe:"语义宇宙",developer:"开发者选项",management:"管理者选项"
 } as const;
@@ -17,7 +17,7 @@ export type Location={page:Page;id?:string;item?:ProjectSummary;mode?:string;del
 export type Navigate=(next:Page|Location)=>void;
 export type Manager={
   account:AccountControls;open:Navigate;close:()=>void;refresh:()=>void;revision:number;
-  lock:()=>void;unlocked:boolean;expired:()=>void;dirty:(value:boolean)=>void;
+  unlocked:boolean;dirty:(value:boolean)=>void;
 };
 export const Management=createContext<Manager|null>(null);
 export function useManager(){
@@ -27,7 +27,11 @@ export function useManager(){
 }
 
 const labels:Record<string,string>={
-  verify_owner:"临时验证已过期，请重新确认账号。",workspace_required:"请先允许当前设备操作个人空间。",
+  desktop_panels_unavailable:"无法加载此版本的管理面板，请检查版本更新后重试。",
+  device_account_login_required:"此设备沿用旧版的受限授权。请在本地版重新登录一次，以后使用账号设置无需再次验证。",
+  device_online_required:"请先开启本机联网功能。",device_workspace_required:"请先允许当前设备操作个人空间。",
+  password_reset_unavailable:"此环境暂时无法使用邮箱验证码，请稍后重试。",
+  workspace_required:"请先允许当前设备操作个人空间。",
   forbidden:"当前账号无权执行这项操作。",not_found:"内容不存在或已被移除。",conflict:"内容已更新，请刷新后再试。",
   rate_limited:"请求频繁，请稍后再试。",invalid_request:"请检查输入的内容。",too_large:"内容过大，请缩小后重试。",
   invalid_credentials:"账号密码不正确，请重试。",password_reset_code_required:"请输入邮件中的验证码。",
@@ -35,6 +39,8 @@ const labels:Record<string,string>={
   account_deletion_wait:"请等倒计时结束。",account_deletion_expired:"确认已过期，请重新开始。",
   privacy_key_invalid:"查看密钥不正确。",privacy_key_unset:"请先设置卡片查看密钥。",privacy_key_limited:"尝试次数过多，请稍后再试。",
   privacy_key_linked:"这张卡片仍在使用中，仅未共享、未关联、无附件的个人文字知识卡可加强锁。",
+  card_not_found_or_not_in_trash:"这张卡片已恢复或彻底删除，请刷新回收空间。",
+  recycle_restore_conflict:"恢复失败，已有相同来源或标识。回收内容仍保留，请处理冲突后重试。",
   card_privacy_conflict:"另一端已更新，请同步后再试。",card_not_found:"找不到卡片，请同步后再试。",
   member_account_not_found:"未找到这个邮箱对应的账号。",team_not_found_or_forbidden:"团队不存在或权限已改变。",team_seat_limit_exceeded:"团队成员已达上限。",
   team_owner_cannot_leave:"请先转让团队所有权。",workspace_owner_role_fixed:"负责人不能直接更改自己的角色。",card_privacy_locked:"卡片已锁定，请核对隐私状态。",
@@ -62,11 +68,11 @@ export type Operation={
 };
 type Response<T>={ok:true;data:T}|{ok:false;code:string};
 export type Send=<T>(op:Operation)=>Promise<T>;
-function useSend(){
+export function useSend(){
   const m=useManager();
   const ref=useRef(m);ref.current=m;
   return useCallback(async<T,>(op:Operation,signal:AbortSignal)=>{
-    const {account,expired}=ref.current;
+    const {account}=ref.current;
     signal.throwIfAborted();
     if(account.offline||!account.device)throw Error(t("已离线，联网后可以继续。"));
     const response=await post<Response<T>>("/online/manage",op,{signal}).catch(e=>{
@@ -75,8 +81,7 @@ function useSend(){
     });
     signal.throwIfAborted();
     if(!response.ok){
-      if(response.code==="verify_owner")expired();
-      if(response.code==="workspace_required")void account.checkOnline();
+      if(["workspace_required","device_online_required","device_workspace_required"].includes(response.code))void account.checkOnline();
       throw Error(t(labels[response.code]||"未能完成操作，请检查权限和输入后重试。"));
     }
     return response.data;

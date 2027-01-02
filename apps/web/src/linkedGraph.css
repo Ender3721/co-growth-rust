@@ -40,7 +40,19 @@
 .linked-flow-content .markdown-content { line-height:1.7; overflow-wrap:anywhere; }
 .linked-flow-content .markdown-content>:first-child { margin-top:0; }.linked-flow-content .markdown-content>:last-child { margin-bottom:0; }
 
-.linked-flow-card .react-flow__handle { width:10px; height:10px; background:var(--node-ink); border:2px solid var(--paper); }
+/* Relation arrows carry direction. The source is an invisible, generous hit
+   strip around the rim, the destination activates only while connecting. */
+.linked-flow-card .react-flow__handle {
+  inset:0; width:100%; height:100%; transform:none; border:0; background:transparent;
+  border-radius:inherit; pointer-events:none; z-index:2;
+}
+.linked-flow-card .react-flow__handle.source svg { overflow:visible; pointer-events:none; }
+.linked-flow-card .react-flow__handle.source rect { stroke:transparent; stroke-width:17px; }
+.linked-flow-card .react-flow__handle.source.connectionindicator rect { pointer-events:stroke; cursor:crosshair; }
+.linked-flow-card .react-flow__handle.target.connectionindicator { pointer-events:auto; cursor:crosshair; }
+.linked-flow-card .react-flow__handle:is(.source:has(rect:hover),.connectingfrom,.clickconnecting,.target.valid) {
+  outline:2px solid var(--node-ink); outline-offset:3px;
+}
 .linked-graph-diagram .react-flow__edge-text { fill:var(--ink); }
 .linked-graph-diagram .react-flow__edge-textbg { fill:var(--device-face); }
 .linked-graph-diagram .linked-graph-actual-size { font-weight:650; font-variant-numeric:tabular-nums; }

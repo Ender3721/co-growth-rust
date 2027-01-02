@@ -3,7 +3,8 @@ import {cardCatalogSchema,projectSearchSchema,spaceObjectListSchema,spaceObjectD
 import type {CanvasDetail,CanvasDraft,CanvasMedia} from "../types";
 export type View={id:string;object:string;title:string;count:number;updated:number;version:number};
 type ActivityDay={day:string;count:number};
-export type Catalog={activity:ActivityDay[];accountActivity?:ActivityDay[]|null;counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string;canvases?:number|null}[];views:View[]};
+export type AccountOverview={counts:Record<ObjectKind,number>;recentCards:string[];recentCanvases:string[]};
+export type Catalog={overview?:AccountOverview|null;activity:ActivityDay[];accountActivity?:ActivityDay[]|null;counts:Record<ObjectKind,number>|null;spaces:{id:string;title:string;canvases?:number|null}[];views:View[]};
 export type DocumentNode={id:string;title:string;content:string;comment?:string;subtitle?:string;sourceTerm?:string;x:number;y:number;media?:CanvasMedia[]};
 export type ProjectDocument={canInclude:boolean;privacyLocked?:boolean;id:string;space:string;version:number;kind:"graph"|"card";title:string;
   nodes:DocumentNode[];edges:import("@co-growth/contracts/graph").LinkedGraphEdge[]};
@@ -18,6 +19,7 @@ export type LocalCommand={action:"save";draft:CanvasDraft;view:string;version:nu
  |{action:"newSpace";title:string}
  |{action:"renameSpace";id:string;previous:string;title:string}
  |{action:"newCard";title:string;content:string}
+ |{action:"editCard";object:string;version:number;title:string;content:string}
  |{action:"newGraph";title:string;members:string[]}
  |{action:"includeProject";object:string;version:number}
  |{action:"pinProject";object:string;pinned:boolean}
@@ -64,8 +66,8 @@ export function localLibrary(space:string) {
       const q=filter==="favorites"?"favorites=1":"kind="+filter;
       return spaceObjectListSchema.parse(await api(objects+"?"+q+"&offset="+offset,{signal}));
     },
-    object:async(key:string,signal?:AbortSignal):Promise<LocalObject>=>{
-      const raw=await api<LocalObject>(objects+"/"+encodeURIComponent(key),{signal});
+    object:async(key:string,signal?:AbortSignal,sources=false):Promise<LocalObject>=>{
+      const raw=await api<LocalObject>(objects+"/"+encodeURIComponent(key)+(sources?"?sources=true":""),{signal});
       const parsed=spaceObjectDetailSchema.parse(raw);
       if(parsed.teamId!==space)throw Error("空间已切换，请重新打开。");
       return {...parsed,parent:raw.parent,reason:raw.reason};

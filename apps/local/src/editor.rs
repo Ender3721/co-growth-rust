@@ -31,6 +31,39 @@ impl Store<'_> {
         Ok(json!({"object":card.id,"version":1}))
     }
 
+    /// Editing from the library follows the same revision and placement rules
+    /// as editing inside a canvas. Only these two fields come from the form.
+    pub fn edit_card(&self, key: &str, version: u64, name: &str, content: &str) -> Result<Value> {
+        if name.trim().is_empty()
+            || name.trim().chars().count() > 240
+            || content.chars().count() > 100_000
+        {
+            return Err(Error::Invalid);
+        }
+        let mut card = self.get(key)?;
+        if card.kind != "card" || !card.body.is_object() {
+            return Err(Error::Invalid);
+        }
+        if card.version != version {
+            return Err(Error::Conflict);
+        }
+        if self.space=="personal" && self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='sync_items')",[],|row|row.get::<_,bool>(0)
+        )? && self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_items WHERE kind='card' AND local=?1 AND stamp LIKE 'protected:%')",
+            [key], |row|row.get::<_,bool>(0)
+        )? { return Err(Error::Invalid); }
+        let mut body = card.body.clone();
+        body["title"] = json!(name.trim());
+        body["content"] = json!(content);
+        if self.update(&mut card, body, name.trim())? {
+            for view in self.related(key)? {
+                self.bump(&view)?;
+            }
+        }
+        Ok(json!({"object":key,"version":card.version}))
+    }
+
     pub fn save(&self, view: &str, version: u64, draft: Draft) -> Result<Value> {
         let old = self.check_version(view, version)?;
         let objects = self.load(view)?;

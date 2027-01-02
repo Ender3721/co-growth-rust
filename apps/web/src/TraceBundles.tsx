@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { BundleDetail, BundlePreview, BundleSummary } from "@co-growth/contracts/trace-bundles";
-import { api } from "./api";
+import { traceRequest as bundleApi } from "./local/online/traceRequest";
 import { t } from "./i18n";
 import type { TraceImportResult } from "./TraceSquare";
 import "./traceBundles.css";
@@ -20,14 +20,8 @@ function useMounted() {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   return live;
 }
-async function bundleApi<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const controller = new AbortController(), abort = () => controller.abort();
-  if (options.signal?.aborted) abort(); else options.signal?.addEventListener("abort", abort, {once: true});
-  const timer = setTimeout(abort, 45000);
-  try { return await api<T>(path, {...options, signal: controller.signal}); }
-  finally { clearTimeout(timer); options.signal?.removeEventListener("abort", abort); }
-}
 const messages: Record<string, string> = {
+  workspace_required: "请先允许本机操作个人空间。", copy_pending: "副本已保存，尚未同步到本机。请稍后再打开。",
   bundle_unavailable: "知识包已关闭或不存在。", bundle_locked: "口令已更新，请重新解锁。",
   bundle_passphrase_invalid: "口令不正确。", bundle_try_later: "尝试次数过多，请15分钟后重试。",
   bundle_changed: "知识包已更新，请刷新后重试。", bundle_view_disabled: "创建者未开放持续查看。",
@@ -62,18 +56,18 @@ function PublishBundle({existing, onClose, onSaved, renderSnapshot}: {existing?:
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [retry, setRetry] = useState(0), [loading, setLoading] = useState(true);
   const live = useMounted();
   useEffect(() => { const controller = new AbortController(); setLoading(true);
-    void bundleApi<{sources: Array<{id: string; title: string}>}>("/traces/sources?kind=canvas", {signal: controller.signal})
+    void bundleApi<{sources: Array<{id: string; title: string}>}>({action:"traceSources",query:{kind:"canvas"}}, controller.signal)
       .then(value => {if (!controller.signal.aborted) setSources(value.sources);}).catch(error => {if (!controller.signal.aborted) setError(message(error));})
       .finally(() => {if (!controller.signal.aborted) setLoading(false);}); return () => controller.abort(); }, [retry]);
   async function prepare() {
     if (busy || !selected.length) return;
     setBusy(true); setError(""); setPreview(null); setConsent(false);
-    try { const result = await bundleApi<BundlePreview>("/trace-bundles/preview", {method: "POST", body: JSON.stringify({sources: selected})}); if (live.current) {setPreview(result); setPreviewIndex(0);} }
+    try { const result = await bundleApi<BundlePreview>({action:"bundlePreview",body:{sources:selected}}); if (live.current) {setPreview(result); setPreviewIndex(0);} }
     catch (error) {if (live.current) setError(message(error));} finally {if (live.current) setBusy(false);}
   }
   async function save() {
     if (!preview || !consent || busy) return; setBusy(true); setError("");
-    try { await bundleApi(existing ? `/trace-bundles/${existing.bundle.id}` : "/trace-bundles", {method: existing ? "PUT" : "POST", body: JSON.stringify({title, introduction, sources: selected, hash: preview.hash, confirmed: true, permissions, ...(passphrase ? {passphrase} : {}), ...(existing ? {version: existing.bundle.version} : {creation_id: creationId})})}); if (live.current) onSaved(); }
+    try { await bundleApi({action:existing?"bundleEdit":"bundleCreate",id:existing?.bundle.id,confirmed:true,body:{title, introduction, sources: selected, hash: preview.hash, confirmed: true, permissions, ...(passphrase ? {passphrase} : {}), ...(existing ? {version: existing.bundle.version} : {creation_id: creationId})}}); if (live.current) onSaved(); }
     catch (error) {if (live.current) {setError(message(error)); if (error instanceof Error && error.message === "trace_preview_changed") {setPreview(null);setConsent(false);}}} finally {if (live.current) setBusy(false);}
   }
   const valid = title.trim() && (permissions.view || permissions.copy) && (passphrase.length >= 8 || (existing && !passphrase));
@@ -98,34 +92,34 @@ function PublishBundle({existing, onClose, onSaved, renderSnapshot}: {existing?:
       </>}
   </Dialog>;
 }
-function ReadBundle({id, onClose, onChanged, onEdit, onOpenImport, renderSnapshot}: {id: string; onClose: () => void; onChanged: () => void; onEdit: (value: BundleDetail) => void; onOpenImport: OpenImport; renderSnapshot: RenderSnapshot}) {
+function ReadBundle({id, onClose, onChanged, onEdit, onOpenImport, renderSnapshot,canEdit,canSave}: {canEdit:boolean;canSave:boolean;id: string; onClose: () => void; onChanged: () => void; onEdit: (value: BundleDetail) => void; onOpenImport: OpenImport; renderSnapshot: RenderSnapshot}) {
   const [data, setData] = useState<BundleDetail | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState(""), [snapshot, setSnapshot] = useState<unknown>(null), [copy, setCopy] = useState<TraceImportResult | null>(null);
   const [permissions, setPermissions] = useState({view: true, copy: false}), [active, setActive] = useState(true), [passphrase, setPassphrase] = useState("");
   const serial = useRef(0); useEffect(() => () => {serial.current++;}, []);
   useEffect(() => {const controller = new AbortController(); setData(null); setSnapshot(null); setSelected(""); setCopy(null); setBusy(false); setError("");
-    void bundleApi<BundleDetail>(`/trace-bundles/${id}`, {signal: controller.signal}).then(value => {if (!controller.signal.aborted) {setData(value);setPermissions(value.bundle.permissions);setActive(value.bundle.active);}}).catch(error => {if (!controller.signal.aborted) setError(message(error));});
+    void bundleApi<BundleDetail>({action:"bundle",id}, controller.signal).then(value => {if (!controller.signal.aborted) {setData(value);setPermissions(value.bundle.permissions);setActive(value.bundle.active);}}).catch(error => {if (!controller.signal.aborted) setError(message(error));});
     return () => {controller.abort();serial.current++;};}, [id, revision]);
   async function choose(source: string) {
     const current = ++serial.current; setSelected(source); setSnapshot(null); setCopy(null); setError("");
     if (!data?.bundle.permissions.view && !data?.bundle.mine) return;
-    setBusy(true); try {const value = await bundleApi<{snapshot: unknown}>(`/trace-bundles/${id}/items/${source}`);if (serial.current === current) setSnapshot(value.snapshot);}
+    setBusy(true); try {const value = await bundleApi<{snapshot: unknown}>({action:"bundleItem",id,target:source});if (serial.current === current) setSnapshot(value.snapshot);}
     catch (error) {if (serial.current === current) setError(message(error));} finally {if (serial.current === current) setBusy(false);}
   }
   async function saveCopy() {
     if (!data || !selected || busy) return; setBusy(true); setError(""); const current = serial.current;
-    try {if (copy) await onOpenImport(copy); else {const result = await bundleApi<TraceImportResult>(`/trace-bundles/${id}/items/${selected}/import`, {method: "POST", body: JSON.stringify({version: data.bundle.version})});if (serial.current === current) setCopy(result);}}
+    try {if (copy) await onOpenImport(copy); else {const result = await bundleApi<TraceImportResult>({action:"bundleImport",id,target:selected,confirmed:true,body:{version:data.bundle.version}});if (serial.current === current) setCopy(result);}}
     catch (error) {if (serial.current === current) setError(message(error));} finally {if (serial.current === current) setBusy(false);}
   }
   async function manage() {
     if (!data || busy) return;setBusy(true);setError(""); const current = serial.current;
-    try {await bundleApi(`/trace-bundles/${id}`, {method: "PATCH", body: JSON.stringify({version: data.bundle.version, permissions, active, ...(passphrase ? {passphrase} : {})})});if (serial.current === current) {setPassphrase("");onChanged();setRevision(value => value + 1);}}
+    try {await bundleApi({action:"bundleManage",id,confirmed:true,body:{version:data.bundle.version, permissions, active, ...(passphrase ? {passphrase} : {})}});if (serial.current === current) {setPassphrase("");onChanged();setRevision(value => value + 1);}}
     catch (error) {if (serial.current === current) setError(message(error));} finally {if (serial.current === current) setBusy(false);}
   }
-  return <Dialog title={data?.bundle.title || t("知识包")} onClose={onClose} busy={busy} footer={selected && (data?.bundle.permissions.copy || data?.bundle.mine) ? <><span>{copy ? t("已保存独立副本，可自行编辑。") : t("保存后与原知识包独立维护。")}</span><button className="primary-button" disabled={busy} onClick={() => void saveCopy()}>{t(copy ? "打开我的副本" : "保存独立副本")}</button></> : undefined}>
+  return <Dialog title={data?.bundle.title || t("知识包")} onClose={onClose} busy={busy} footer={selected && (data?.bundle.permissions.copy || data?.bundle.mine) ? !canSave?<span>{t("保存副本需要个人空间同步权限。")}</span>:<><span>{copy ? t("已保存独立副本，可自行编辑。") : t("保存后与原知识包独立维护。")}</span><button className="primary-button" disabled={busy} onClick={() => void saveCopy()}>{t(copy ? "打开我的副本" : "保存独立副本")}</button></> : undefined}>
     {error && <p role="alert" className="form-error">{error}<button className="secondary-button" onClick={() => {setError("");setRevision(value => value + 1);}}>{t("刷新")}</button></p>}
     {!data ? !error && <p role="status">{t("加载中…")}</p> : <><p>{data.bundle.introduction}</p><p className="trace-byline">{data.bundle.author}</p>
-      {data.bundle.mine && <details className="bundle-manage"><summary>{t("管理知识包")}</summary><p>{t("把知识包编号和口令发给需要访问的人。更换口令后，所有用户需要重新解锁。")}</p>
+      {canEdit && data.bundle.mine && <details className="bundle-manage"><summary>{t("管理知识包")}</summary><p>{t("把知识包编号和口令发给需要访问的人。更换口令后，所有用户需要重新解锁。")}</p>
         <label>{t("知识包编号")}<input readOnly value={data.bundle.id} onFocus={event => event.target.select()}/></label>
         <Permissions value={permissions} onChange={setPermissions} disabled={busy}/><label className="bundle-active"><input type="checkbox" disabled={busy} checked={active} onChange={event => setActive(event.target.checked)}/>{t("开放知识包")}</label>
         <label>{t("新口令（留空保留）")}<input type="password" disabled={busy} autoComplete="new-password" maxLength={128} value={passphrase} onChange={event => setPassphrase(event.target.value)}/></label>
@@ -136,25 +130,25 @@ function ReadBundle({id, onClose, onChanged, onEdit, onOpenImport, renderSnapsho
     </>}
   </Dialog>;
 }
-export function TraceBundles({onClose, onOpenImport, renderSnapshot}: {onClose: () => void; onOpenImport: OpenImport; renderSnapshot: RenderSnapshot}) {
+export function TraceBundles({onClose, onOpenImport, renderSnapshot,canEdit=true,canSave=true}: {canEdit?:boolean;canSave?:boolean;onClose: () => void; onOpenImport: OpenImport; renderSnapshot: RenderSnapshot}) {
   const live = useMounted();
   const [bundles, setBundles] = useState<BundleSummary[]>([]), [revision, setRevision] = useState(0), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [id, setId] = useState(""), [passphrase, setPassphrase] = useState(""), [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false), [editing, setEditing] = useState<BundleDetail | undefined>(), [reading, setReading] = useState("");
   useEffect(() => {const controller = new AbortController(); setLoading(true);
-    void bundleApi<{bundles: BundleSummary[]}>("/trace-bundles", {signal: controller.signal}).then(value => {if (!controller.signal.aborted) setBundles(value.bundles);})
+    void bundleApi<{bundles: BundleSummary[]}>({action:"bundles"}, controller.signal).then(value => {if (!controller.signal.aborted) setBundles(value.bundles);})
       .catch(error => {if (!controller.signal.aborted) setError(message(error));}).finally(() => {if (!controller.signal.aborted) setLoading(false);});return () => controller.abort();}, [revision]);
   async function unlock() {
-    if (busy) return;setBusy(true);setError("");try {await bundleApi(`/trace-bundles/${encodeURIComponent(id.trim())}/unlock`, {method: "POST", body: JSON.stringify({passphrase})});if (live.current) {setPassphrase("");setReading(id.trim());setRevision(value => value + 1);}}
+    if (busy) return;setBusy(true);setError("");try {await bundleApi({action:"bundleUnlock",id:id.trim(),body:{passphrase}});if (live.current) {setPassphrase("");setReading(id.trim());setRevision(value => value + 1);}}
     catch (error) {if (live.current) setError(message(error));}finally {if (live.current) setBusy(false);}
   }
-  return <><Dialog title={t("痕迹知识包")} onClose={onClose} busy={busy} footer={<button className="primary-button" disabled={busy} onClick={() => {setEditing(undefined);setCreating(true);}}>{t("创建知识包")}</button>}>
+  return <><Dialog title={t("痕迹知识包")} onClose={onClose} busy={busy} footer={canEdit?<button className="primary-button" disabled={busy} onClick={() => {setEditing(undefined);setCreating(true);}}>{t("创建知识包")}</button>:<span>{t("允许本机操作个人空间后，可创建或管理知识包。")}</span>}>
     <p>{t("把多张画布组织为知识包，使用共享口令邀请他人查看或保存副本。")}</p>
     <form className="bundle-unlock" onSubmit={event => {event.preventDefault();void unlock();}}><label>{t("知识包编号")}<input required disabled={busy} value={id} onChange={event => setId(event.target.value)} autoComplete="off"/></label><label>{t("共享口令")}<input required disabled={busy} type="password" autoComplete="off" maxLength={128} value={passphrase} onChange={event => setPassphrase(event.target.value)}/></label><button className="primary-button" disabled={busy || !id.trim() || !passphrase}>{t("解锁知识包")}</button></form>
     {error && <p role="alert" className="form-error">{error}<button className="secondary-button" onClick={() => {setError("");setRevision(value => value + 1);}}>{t("刷新")}</button></p>}
     {loading ? <p role="status">{t("加载中…")}</p> : <div className="bundle-list">{bundles.map(bundle => <button className="bundle-list-item" key={bundle.id} onClick={() => setReading(bundle.id)}><strong>{bundle.title}</strong><span>{bundle.mine ? t("我的知识包") : bundle.author} · {t("{0} 张画布", bundle.item_count)}{!bundle.active && ` · ${t("已关闭")}`}</span></button>)}{!bundles.length && <p>{t("还没有创建或解锁知识包。")}</p>}</div>}
   </Dialog>
-    {reading && !creating && <ReadBundle id={reading} onClose={() => setReading("")} onChanged={() => setRevision(value => value + 1)} onEdit={value => {setEditing(value);setCreating(true);}} onOpenImport={onOpenImport} renderSnapshot={renderSnapshot}/>}
-    {creating && <PublishBundle existing={editing} onClose={() => setCreating(false)} onSaved={() => {setCreating(false);setReading("");setRevision(value => value + 1);}} renderSnapshot={renderSnapshot}/>}
+    {reading && !creating && <ReadBundle canEdit={canEdit} canSave={canSave} id={reading} onClose={() => setReading("")} onChanged={() => setRevision(value => value + 1)} onEdit={value => {setEditing(value);setCreating(true);}} onOpenImport={onOpenImport} renderSnapshot={renderSnapshot}/>}
+    {canEdit && creating && <PublishBundle existing={editing} onClose={() => setCreating(false)} onSaved={() => {setCreating(false);setReading("");setRevision(value => value + 1);}} renderSnapshot={renderSnapshot}/>}
   </>;
 }

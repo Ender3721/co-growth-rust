@@ -16,9 +16,9 @@ type Props={panel:OnlinePanel;account:AccountControls;enabled:boolean;configure:
 export function OnlineSection({panel,account,enabled,configure,openCopy,canSync}:Props){
   const Page=pages[panel];
   return <section className="lc-online page-enter" aria-label={t(names[panel])}>
-    <header className="section-title">
+    {(panel!=="traces"||!enabled||!account.onlineAccess)&&<header className="section-title">
       <div><span className="eyebrow">{captions[panel]}</span><h2>{t(names[panel])}</h2></div>
-    </header>
+    </header>}
     {!enabled?<p role="status">{t("这项功能已停用。")}<button type="button" className="lc-text" onClick={configure}>{t("在构建空间恢复")}</button></p>:<>
       {account.offline&&<div className="lc-net-status" role="status"><CloudOff size={17}/>
         {account.manualOffline?"已设为离线，切回在线后可以继续。":"已离线，联网后可以继续。"}未发送的内容不会自动提交。

@@ -9,6 +9,10 @@ use uuid::Uuid;
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum Command {
     StudyIndex {},
+    StudyHistory {
+        card: String,
+        before: Option<String>,
+    },
     StudyMembership {
         card: String,
         enabled: bool,
@@ -68,21 +72,32 @@ pub(super) enum Command {
         client: String,
         body: String,
         source: Option<FriendSource>,
+        #[serde(rename = "fileCard")]
+        file_card: Option<FriendFileCard>,
     },
     Read {
         id: String,
         through: String,
     },
     QuestionModels {},
+    QuestionProviders {},
+    QuestionConsent {},
+    SetQuestionConsent {
+        agreed: bool,
+    },
     QuestionCatalog {
         q: String,
         offset: u32,
+        #[serde(default)]
+        background: bool,
+        ids: Option<Vec<String>>,
     },
     Ask {
         question: String,
         model_selected: Option<String>,
         images: Option<Vec<Attachment>>,
         materials: Option<Selection>,
+        use_saved_consent: Option<bool>,
         #[serde(default, rename = "allowOutbound")]
         allow_outbound: bool,
     },
@@ -129,6 +144,59 @@ pub(super) struct Selection {
     library: String,
     card_ids: Vec<String>,
     pack_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    web_providers: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background_card_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    custom_api_ids: Option<Vec<String>>,
+}
+
+impl Selection {
+    fn validate(&self, consent: Option<bool>) -> Result<()> {
+        let backgrounds = self.background_card_ids.as_deref().unwrap_or_default();
+        let custom = self.custom_api_ids.as_deref().unwrap_or_default();
+        let providers = self.web_providers.as_deref().unwrap_or_default();
+        let explicit_web = self.web_providers.is_some() || self.custom_api_ids.is_some();
+        let manual = !self.card_ids.is_empty() || !self.pack_ids.is_empty();
+        if !matches!(self.library.as_str(), "inherit" | "manual" | "off" | "auto")
+            || !matches!(self.web.as_deref(), None | Some("off" | "auto" | "always"))
+            || self.library == "inherit" && self.web.is_none() && !explicit_web
+            || !backgrounds.is_empty() && matches!(self.library.as_str(), "inherit" | "off")
+            || self.library == "manual" && !manual && backgrounds.is_empty()
+            || self.library != "manual" && manual
+            || explicit_web
+                && (self.web.as_deref() == Some("off") || providers.is_empty() && custom.is_empty())
+            || self.card_ids.len() > 100
+            || self.pack_ids.len() > 30
+            || backgrounds.len() > 100
+            || custom.len() > 5
+            || providers.len() > 3
+            || !custom.is_empty() && consent.is_none()
+            || providers.iter().enumerate().any(|(i, id)| {
+                !matches!(id.as_str(), "tavily" | "zhihu" | "zhihu_global")
+                    || providers[..i].contains(id)
+            })
+            || custom
+                .iter()
+                .enumerate()
+                .any(|(i, id)| custom[..i].contains(id))
+        {
+            return Err(Error::Invalid);
+        }
+        for id in self
+            .card_ids
+            .iter()
+            .chain(&self.pack_ids)
+            .chain(backgrounds)
+            .chain(custom)
+        {
+            uuid(id)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -136,6 +204,13 @@ pub(super) struct Selection {
 pub(super) struct FriendSource {
     kind: String,
     id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FriendFileCard {
+    name: String,
+    bytes: String,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -187,6 +262,16 @@ impl Command {
         let mut query = vec![];
         let (module, path, body) = match self {
             StudyIndex {} => ("study.session", "/v1/devices/study".into(), None),
+            StudyHistory { card, before } => {
+                if let Some(id) = before {
+                    query.push(("before", uuid(&id)?));
+                }
+                (
+                    "study.session",
+                    format!("/cards/{}/study/reviews", uuid(&card)?),
+                    None,
+                )
+            }
             StudyMembership { card, enabled } => (
                 "study.session",
                 format!("/cards/{}/study", uuid(&card)?),
@@ -256,7 +341,9 @@ impl Command {
                 (FRIENDS, "/friends".into(), None)
             }
             FriendSources { kind, q } => {
-                if !matches!(kind.as_str(), "card" | "graph") || q.encode_utf16().count() > 120 {
+                if !matches!(kind.as_str(), "card" | "graph" | "canvas")
+                    || q.encode_utf16().count() > 120
+                {
                     return Err(Error::Invalid);
                 }
                 query.extend([("kind", kind), ("q", q)]);
@@ -282,7 +369,11 @@ impl Command {
                 decision,
                 version,
             } => {
-                if !matches!(decision.as_str(), "accept" | "decline" | "cancel") || version == 0 {
+                if !matches!(
+                    decision.as_str(),
+                    "accept" | "decline" | "cancel" | "remove" | "block" | "unblock"
+                ) || version == 0
+                {
                     return Err(Error::Invalid);
                 }
                 (
@@ -308,15 +399,41 @@ impl Command {
                 client,
                 body,
                 source,
+                file_card,
             } => {
-                let mut draft = json!({"client_id":uuid(&client)?,"body":body.trim()});
-                if let Some(item) = source {
-                    if !matches!(item.kind.as_str(), "card" | "graph")
-                        || body.trim().encode_utf16().count() > 4000
+                let client = uuid(&client)?;
+                let mut draft = json!({"client_id":client,"body":body.trim()});
+                if body.trim().encode_utf16().count() > 4000 {
+                    return Err(Error::Invalid);
+                }
+                if let Some(file) = file_card {
+                    if source.is_some()
+                        || file.name.contains(['/', '\\'])
+                        || file.name.chars().any(char::is_control)
+                        || file.bytes.len() > 16 * 1024 * 1024 - 4096
+                        || file.bytes.is_empty()
+                        || file.bytes.len() % 4 != 0
+                        || !file
+                            .bytes
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
                     {
                         return Err(Error::Invalid);
                     }
-                    draft["items"] = json!([{"kind":item.kind,"id":uuid(&item.id)?}]);
+                    draft["items"] = json!([{"kind":"card","id":client}]);
+                    draft["file_card"] = json!({"name":text(&file.name,240)?,"bytes":file.bytes});
+                } else if let Some(item) = source {
+                    let source_id = match item.kind.as_str() {
+                        "card" | "graph" => uuid(&item.id)?,
+                        "canvas"
+                            if !item.id.chars().any(char::is_control)
+                                && item.id == item.id.trim() =>
+                        {
+                            text(&item.id, 64)?.to_owned()
+                        }
+                        _ => return Err(Error::Invalid),
+                    };
+                    draft["items"] = json!([{"kind":item.kind,"id":source_id}]);
                 } else {
                     text(&body, 4000)?;
                 }
@@ -336,12 +453,35 @@ impl Command {
                 ..
             } => return Err(Error::Rule("请先确认本次发送给第三方模型的内容。")),
             QuestionModels {} => (QA, "/models".into(), None),
-            QuestionCatalog { q, offset } => {
+            QuestionProviders {} => (QA, "/question-sources/providers".into(), None),
+            QuestionConsent {} => (QA, "/knowledge-qa/consent".into(), None),
+            SetQuestionConsent { agreed } => (
+                QA,
+                "/knowledge-qa/consent".into(),
+                Some(json!({"agreed":agreed})),
+            ),
+            QuestionCatalog {
+                q,
+                offset,
+                background,
+                ids,
+            } => {
                 if q.encode_utf16().count() > 200 || offset > 100_000 {
                     return Err(Error::Invalid);
                 }
                 query.push(("q", q));
                 query.push(("offset", offset.to_string()));
+                query.push((
+                    "kind",
+                    if background { "background" } else { "library" }.into(),
+                ));
+                if let Some(ids) = ids {
+                    if ids.is_empty() || ids.len() > 130 {
+                        return Err(Error::Invalid);
+                    }
+                    let ids = ids.iter().map(|id| uuid(id)).collect::<Result<Vec<_>>>()?;
+                    query.push(("ids", ids.join(",")));
+                }
                 (QA, "/question-sources/catalog".into(), None)
             }
             Ask {
@@ -349,9 +489,13 @@ impl Command {
                 model_selected,
                 images,
                 materials,
+                use_saved_consent,
                 allow_outbound: true,
             } => {
                 let mut body = json!({"question":text(&question,8000)?});
+                if let Some(saved) = use_saved_consent {
+                    body["use_saved_consent"] = json!(saved);
+                }
                 if let Some(model) = model_selected {
                     body["model_selected"] = json!(text(&model, 120)?);
                 }
@@ -387,17 +531,7 @@ impl Command {
                     body["images"] = json!(images);
                 }
                 if let Some(value) = materials {
-                    if !matches!(value.library.as_str(), "manual" | "off" | "auto")
-                        || (value.library == "manual")
-                            != (value.card_ids.len() + value.pack_ids.len() > 0)
-                        || value.card_ids.len() > 100
-                        || value.pack_ids.len() > 30
-                    {
-                        return Err(Error::Invalid);
-                    }
-                    for id in value.card_ids.iter().chain(value.pack_ids.iter()) {
-                        uuid(id)?;
-                    }
+                    value.validate(use_saved_consent)?;
                     body["materials"] = json!(value);
                 }
                 (QA, "/knowledge-qa".into(), Some(body))
@@ -471,7 +605,7 @@ impl Command {
         };
         let method = if path.starts_with("/recycle-space/") && !path.ends_with("/restore") {
             Method::DELETE
-        } else if path.starts_with("/cards/") || path == "/settings/avatar" {
+        } else if (path.starts_with("/cards/") && body.is_some()) || path == "/settings/avatar" {
             Method::PUT
         } else if path.starts_with("/plans/") {
             if body.is_none() {
@@ -498,6 +632,94 @@ impl Command {
 mod tests {
     use super::*;
     #[test]
+    fn friend_actions_and_snapshot_ids() {
+        let id = Uuid::new_v4().to_string();
+        let call = |input| serde_json::from_value::<Command>(input).unwrap().call();
+        for decision in ["remove", "block", "unblock"] {
+            let op =
+                call(json!({"action":"respond","id":id,"decision":decision,"version":2})).unwrap();
+            assert_eq!(op.path, format!("/friends/{id}/action"));
+            assert_eq!(op.body.unwrap()["action"], decision);
+        }
+        let mut send = json!({"action":"send","id":id,"client":id,"body":"","source":{"kind":"canvas","id":"old-project-7"}});
+        let op = call(send.clone()).unwrap();
+        assert_eq!(op.body.unwrap()["items"][0]["id"], "old-project-7");
+        send["source"]["kind"] = json!("card");
+        assert!(call(send.clone()).is_err());
+        send["fileCard"] = json!({"name":"demo.txt","bytes":"dGVzdA=="});
+        assert!(call(send.clone()).is_err());
+        send.as_object_mut().unwrap().remove("source");
+        let op = call(send.clone()).unwrap().body.unwrap();
+        assert_eq!(op["items"][0]["kind"], "card");
+        assert_eq!(op["file_card"]["name"], "demo.txt");
+        send["fileCard"]["name"] = json!("../demo");
+        assert!(call(send).is_err());
+    }
+
+    #[test]
+    fn account_consent_and_question_sources_are_validated() {
+        let call = |input| serde_json::from_value::<Command>(input).unwrap().call();
+        let read = call(json!({"action":"questionConsent"})).unwrap();
+        assert_eq!(read.path, "/knowledge-qa/consent");
+        assert_eq!(read.method, Method::GET);
+        let revoke = call(json!({"action":"setQuestionConsent","agreed":false})).unwrap();
+        assert_eq!(revoke.method, Method::POST);
+        assert_eq!(revoke.body.unwrap()["agreed"], false);
+        let mut ask = json!({"action":"ask","question":"查资料","allowOutbound":true,"use_saved_consent":true,
+            "materials":{"library":"off","card_ids":[],"pack_ids":[],"web":"always","web_providers":["zhihu"]}});
+        let body = call(ask.clone()).unwrap().body.unwrap();
+        assert_eq!(body["use_saved_consent"], true);
+        assert_eq!(body["materials"]["web_providers"], json!(["zhihu"]));
+        let id = Uuid::new_v4().to_string();
+        let catalog = call(
+            json!({"action":"questionCatalog","q":"","offset":0,"background":true,"ids":[id]}),
+        )
+        .unwrap();
+        assert_eq!(catalog.query.last(), Some(&("ids", id.clone())));
+        assert!(call(json!({"action":"questionCatalog","q":"","offset":0,"ids":["bad"]})).is_err());
+        assert!(call(
+            json!({"action":"questionCatalog","q":"","offset":0,"ids":vec![id.clone();131]})
+        )
+        .is_err());
+        let mut scoped = json!({"action":"ask","question":"请看指定背景","allowOutbound":true,"use_saved_consent":false,
+          "materials":{"library":"manual","card_ids":[],"pack_ids":[],"background_card_ids":[id],
+          "web":"always","web_providers":[],"custom_api_ids":[id]}});
+        assert_eq!(
+            call(scoped.clone()).unwrap().body.unwrap()["use_saved_consent"],
+            false
+        );
+        scoped["materials"]["library"] = json!("off");
+        assert!(call(scoped).is_err());
+        ask["materials"]["web_providers"] = json!(["unknown"]);
+        assert!(call(ask.clone()).is_err());
+        ask["materials"]["web_providers"] = json!(["zhihu", "zhihu"]);
+        assert!(call(ask.clone()).is_err());
+        ask["materials"]["web_providers"] = json!(["tavily"]);
+        ask["materials"]["web"] = json!("off");
+        assert!(call(ask).is_err());
+    }
+
+    #[test]
+    fn study_history_is_a_read_with_validated_cursor() {
+        let id = Uuid::new_v4().to_string();
+        let read = |before| {
+            Command::StudyHistory {
+                card: id.clone(),
+                before,
+            }
+            .call()
+        };
+        let first = read(None).unwrap();
+        assert_eq!(first.method, Method::GET);
+        assert_eq!(first.path, format!("/cards/{id}/study/reviews"));
+        assert!(first.query.is_empty());
+        assert_eq!(
+            read(Some(id.clone())).unwrap().query,
+            vec![("before", id.clone())]
+        );
+        assert!(read(Some("../wrong".into())).is_err());
+    }
+    #[test]
     fn accepts_only_known_fields_and_identifiers() {
         let id = Uuid::new_v4().to_string();
         for v in [
@@ -512,7 +734,8 @@ mod tests {
             json!({"action":"saveTrace","id":id,"version":1,"snapshot":{"title":"client"}}),
             json!({"action":"saveTrace","id":id,"version":1,"team_id":id}),
             json!({"action":"bookmark","id":id,"saved":true}),
-            json!({"action":"respond","id":id,"decision":"remove","version":1}),
+            json!({"action":"respond","id":id,"decision":"remove","version":0}),
+            json!({"action":"respond","id":id,"decision":"delete","version":1}),
             json!({"action":"messages","id":id,"after":"1&before=2"}),
             json!({"action":"ask","question":"test","allowOutbound":true,"images":[{"name":"a","data_url":"https://invalid.example"}]}),
             json!({"action":"ask","question":"test","allowOutbound":true,"materials":{"library":"manual","card_ids":[],"pack_ids":[]}}),

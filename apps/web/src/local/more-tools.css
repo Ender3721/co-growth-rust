@@ -13,3 +13,11 @@
 .lc-options small{line-height:1.5}
 dialog.lc-tools .skin-layout{display:flex;flex-direction:column}
 dialog.lc-tools .skin-preview{display:none}
+.lc-desktop .lc-panel.lc-page.lc-tools {max-width:1600px;padding:0;border:0;background:transparent}
+.lc-desktop .lc-page.lc-tools > .lc-tools-heading {height:auto;padding:4px 0 16px;margin-bottom:18px;background:transparent}
+.lc-desktop .lc-page.lc-tools > .lc-tools-heading h2 {margin:0;font-size:var(--ui-title,24px);line-height:1.35}
+.lc-desktop .lc-page.lc-tools > .lc-tools-heading p {margin:6px 0 0;font-size:var(--ui-body,15px)}
+.lc-desktop .lc-panel.lc-page.lc-tools .lc-options {grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
+.lc-desktop .lc-page.lc-tools .lc-options button {min-height:126px;padding:20px;gap:10px 16px;align-items:start;align-content:start;background:var(--paper);font-size:var(--ui-body,15px)}
+.lc-desktop .lc-page.lc-tools .lc-options button:hover:not(:disabled) {background:var(--teal-soft)}
+.lc-desktop .lc-page.lc-tools .lc-options button small {font-size:var(--ui-caption,13px);line-height:1.7}

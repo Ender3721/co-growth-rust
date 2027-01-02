@@ -89,6 +89,7 @@ impl Store<'_> {
         self.require("study.session")?;
         let o = self.get(&a.card)?;
         if o.kind != "card"
+            || crate::sync::privacy::cards(*self)?.contains(&a.card)
             || !valid(&a.key)
             || !matches!(a.result.as_str(), "again" | "learned")
             || a.answer.len() > 20000
@@ -99,30 +100,60 @@ impl Store<'_> {
             return Err(Error::Conflict);
         }
         let value = serde_json::to_string(&a)?;
+        let mut time = now();
         let n=self.db.execute("INSERT OR IGNORE INTO progress(space,kind,id,version,data) VALUES (?1,'answer',?2,?3,?4)",
-             params![self.space,a.key,now(),value])?;
+             params![self.space,a.key,time,value])?;
         if n == 0 {
-            let prior: String = self.db.query_row(
-                "SELECT data FROM progress WHERE space=?1 AND kind='answer' AND id=?2",
+            let (prior, original): (String, u64) = self.db.query_row(
+                "SELECT data,version FROM progress WHERE space=?1 AND kind='answer' AND id=?2",
                 [self.space, &a.key],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
+            time = original;
             if prior != value {
                 return Err(Error::Conflict);
             }
         }
-        Ok(json!({"ok":true}))
+        Ok(json!({"ok":true,"time":time}))
+    }
+    pub fn study_history(&self, card: &str, before: Option<Id>) -> Result<Value> {
+        self.require("study.session")?;
+        if self.get(card)?.kind != "card" || crate::sync::privacy::cards(*self)?.contains(card) {
+            return Err(Error::Missing);
+        }
+        if before.as_deref().is_some_and(|id| !valid(id)) {
+            return Err(Error::Invalid);
+        }
+        let mut statement = self.db.prepare(
+            "SELECT id,version,json_extract(data,'$.result'),json_extract(data,'$.answer')
+             FROM progress WHERE space=?1 AND kind='answer' AND json_extract(data,'$.card')=?2
+               AND (?3 IS NULL OR (version,rowid)<(SELECT version,rowid FROM progress
+                    WHERE space=?1 AND kind='answer' AND json_extract(data,'$.card')=?2 AND id=?3))
+             ORDER BY version DESC,rowid DESC LIMIT 21",
+        )?;
+        let mut reviews = statement
+            .query_map(params![self.space, card, before], |r| {
+                Ok(json!({
+                    "review_id":r.get::<_,String>(0)?, "studied_at":r.get::<_,u64>(1)?,
+                    "result":r.get::<_,String>(2)?, "user_answer":r.get::<_,String>(3)?
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let next = (reviews.len() > 20).then(|| reviews[19]["review_id"].clone());
+        reviews.truncate(20);
+        Ok(json!({"reviews":reviews,"next_cursor":next}))
     }
     pub fn study(&self) -> Result<Value> {
         self.require("study.session")?;
         let mut q=self.db.prepare("WITH recent AS (
           SELECT json_extract(data,'$.card') AS card,json_extract(data,'$.result') AS result,version AS time,
+          COUNT(*) OVER (PARTITION BY json_extract(data,'$.card')) AS attempts,
           ROW_NUMBER() OVER (PARTITION BY json_extract(data,'$.card') ORDER BY version DESC,rowid DESC) AS rn
           FROM progress WHERE space=?1 AND kind='answer')
-          SELECT o.id,o.title,o.revision,r.result,r.time FROM objects o LEFT JOIN recent r ON r.card=o.id AND r.rn=1
+          SELECT o.id,o.title,o.revision,r.result,r.time,COALESCE(r.attempts,0) FROM objects o LEFT JOIN recent r ON r.card=o.id AND r.rn=1
           WHERE o.space=?1 AND o.archived=0 AND o.kind='card' AND o.redirect IS NULL ORDER BY COALESCE(r.time,0),o.created,o.id")?;
         let items=q.query_map([self.space],|r|Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
-            "version":r.get::<_,u64>(2)?,"result":r.get::<_,Option<String>>(3)?,"time":r.get::<_,Option<u64>>(4)?})))?
+            "version":r.get::<_,u64>(2)?,"result":r.get::<_,Option<String>>(3)?,"time":r.get::<_,Option<u64>>(4)?,"attempts":r.get::<_,u64>(5)?})))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         self.study_items(items)
     }

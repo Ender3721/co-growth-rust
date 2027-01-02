@@ -1,14 +1,14 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {ArrowRight,Check,Cloud,FolderPlus,Pencil,Plus,UsersRound} from "lucide-react";
 import {t} from "../../i18n";
 import {Confirm,Status,Tabs,useDraft} from "./controls";
-import {useManager,useRemote,useSubmit,type Workspace,type Spaces,type Location} from "./service";
+import {useManager,useRemote,useSend,useSubmit,type Workspace,type Spaces,type Location} from "./service";
 import {Geometry} from "../online/SharedSnapshot";
 import type {SourceItem} from "@co-growth/contracts/question-sources";
 import {PickCard} from "./PickCard";
 import {useStableCopy} from "./copies";
 
-const roles={owner:"负责人",admin:"管理员",editor:"编辑",viewer:"只读"};
+export const roles={owner:"负责人",admin:"管理员",editor:"编辑",viewer:"只读"};
 type Role=keyof typeof roles;
 type Member={id:string;email:string;display_name:string;role:Role;status:string};
 type TeamProps={team:Workspace;reload:()=>void};
@@ -38,15 +38,14 @@ function EditTeam({team,done}:{team?:Workspace;done:(id?:string)=>void}){
   </form>;
 }
 
-function Members({team,reload}:TeamProps){
+function Members({team,reload,list}:TeamProps&{list:ReturnType<typeof useMembers>}){
   const {account,close}=useManager(),self=account.device!.account;
-  const list=useRemote<{members:Member[]}>({action:"members",id:team.id});
   const edit=useSubmit();
   const [email,type]=useState(""),[role,choose]=useState<Role>("viewer");
   const [confirm,ask]=useState<{action:"exclude"|"transfer"|"member";target?:Member;role?:Role;email:string}>();
   const admin=permitted(team),owner=team.role==="owner";
   const personal=team.type==="personal"||team.shared_personal;
-  const seats:Role[]=owner?["viewer","editor","admin"]:["viewer","editor"];
+  const seats:Role[]=personal?["viewer"]:owner?["viewer","editor","admin"]:["viewer","editor"];
   function options(){return seats.map(r=><option key={r} value={r}>{t(roles[r])}</option>);}
   function accept(){
     if(!confirm)return;
@@ -62,11 +61,12 @@ function Members({team,reload}:TeamProps){
     });
   }
   return <>
-    {admin&&!personal&&<form className="mg-card" onSubmit={e=>{
+    {admin&&<form className="mg-card" onSubmit={e=>{
       e.preventDefault();if(!email.trim())return;
       ask({action:"member",email:email.trim(),role});
     }}>
       <h4>{t("添加成员")}</h4>
+      {personal&&<small>{t("加入的成员可查看知识卡，其他卡片需要逐张开启共享。")}</small>}
       <div className="mg-grid">
         <label>{t("已注册邮箱")}<input type="email" required maxLength={255} value={email} onChange={e=>type(e.target.value)} disabled={edit.busy}/></label>
         <label>{t("成员权限")}<select value={role} onChange={e=>choose(e.target.value as Role)} disabled={edit.busy}>{options()}</select></label>
@@ -97,14 +97,91 @@ function Members({team,reload}:TeamProps){
     </Confirm>}
   </>;
 }
-type Card={id:string;title:string;summary?:string;owner_name:string;owner_id:string;source:string};
-function TeamKnowledge({team}:TeamProps){
-  const list=useRemote<{cards:Card[]}>({action:"teamCards",id:team.id});
+type Card={id:string;title:string;card_type:string;summary?:string;owner_name?:string;owner_id?:string;source?:string};
+type Page={cards:Card[];has_more?:boolean;next_offset?:number;shared_card_ids?:string[]};
+function useMembers(id:string){
+  return useRemote<{members:Member[]}>({action:"members",id});
+}
+function useCanvases(team_id:string){
+  return useRemote<{canvases:CanvasRow[]}>({action:"canvases",query:{team_id}});
+}
+function useCards(team:Workspace){
+  const personal=team.type==="personal";
+  const {account}=useManager();
+  const allowed=!personal||account.workspaceAccess;
+  const send=useSend();
+  const [data,set]=useState<Card[]>();
+  const [error,report]=useState("");
+  const [revision,bump]=useState(0);
+  const reload=()=>bump(previous=>previous+1);
+  useEffect(()=>{
+    if(!allowed){set(undefined);return;}
+    const task=new AbortController();
+    report("");set(undefined);
+    const run=async()=>{
+      const cards=new Map<string,Card>();
+      let offset=0;
+      while(!task.signal.aborted){
+        const query={limit:"200",offset:String(offset)};
+        const page=await send<Page>(personal?{action:"personalCards",query}:{action:"teamCards",id:team.id,query},task.signal);
+        for(const row of page.cards)cards.set(row.id,row);
+        if(!page.has_more){set([...cards.values()]);return;}
+        if(!page.cards.length||!page.next_offset||page.next_offset<=offset)throw Error(t("读取失败"));
+        offset=page.next_offset;
+      }
+    };
+    void run().catch(err=>{if(!task.signal.aborted)report(err instanceof Error?err.message:t("读取失败"));});
+    return ()=>task.abort();
+  },[team.id,personal,allowed,send,revision]);
+  return {data:allowed?data:undefined,error,busy:allowed&&!data&&!error,reload};
+}
+type CardProps=TeamProps&{list:ReturnType<typeof useCards>};
+function PersonalCards({team,list}:CardProps){
+  const {account,open}=useManager();
+  const state=useRemote<Page>(account.workspaceAccess?{action:"teamCards",id:team.id,query:{limit:"1"}}:null);
+  const change=useSubmit();
+  const [q,filter]=useState("");
+  const [chosen,choose]=useState<Card>();
+  const [limit,more]=useState(50);
+  const shared=new Set(state.data?.shared_card_ids);
+  const results=list.data?.filter(card=>card.title.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()));
+  if(!account.workspaceAccess)return <button onClick={()=>open("access")}>{t("管理个人空间的分享权限")}</button>;
+  return <>
+    <small>{t("知识卡默认共享。背景卡、工程卡只有解锁后，空间成员才可查看。")}</small>
+    <Status {...list}/><Status {...state}/><Status {...change}/>
+    <input type="search" aria-label={t("搜索空间卡片")} placeholder={t("搜索空间卡片")} value={q}
+      onChange={event=>{filter(event.target.value);more(50);}}/>
+    {results&&!results.length&&<p className="mg-dim">{t("未找到卡片")}</p>}
+    {results?.slice(0,limit).map(card=>{
+      const on=shared.has(card.id);
+      return <div className="mg-entry" key={card.id}>
+        <div className="mg-between"><div><strong>{card.title}</strong><br/>
+          <small>{card.card_type==="knowledge"?t("知识 · 默认共享"):!state.data?"—":t(on?"已共享":"仅自己可见")}</small></div>
+          {card.card_type!=="knowledge"&&team.role==="owner"&&<button disabled={!state.data||!!state.error||state.busy||change.busy}
+            aria-label={t(on?"取消共享：":"解锁共享：")+card.title} onClick={()=>choose(card)}>{t(on?"取消共享":"解锁共享")}</button>}
+        </div>
+      </div>;
+    })}
+    {results&&results.length>limit&&<button onClick={()=>more(limit+50)}>{t("更多")}</button>}
+    {chosen&&<Confirm title={t(shared.has(chosen.id)?"取消共享":"解锁共享")} close={()=>choose(undefined)}
+      confirm={()=>{
+        const enabled=!shared.has(chosen.id);
+        choose(undefined);
+        void change.run(async call=>{
+          const result=await call<{ok:boolean;is_shared:boolean}>({action:"sharePersonalCard",id:team.id,target:chosen.id,body:{enabled},confirmed:true});
+          if(!result.ok||result.is_shared!==enabled)throw Error(t("保存未生效，请重试。"));
+          state.reload();return t(enabled?"已解锁，空间成员现在可以查看这张卡片":"已取消共享，空间成员无法再读取这张卡片");
+        });
+      }}><p>{team.name} · {chosen.title}</p></Confirm>}
+  </>;
+}
+function TeamKnowledge({team,list}:CardProps){
   const edit=useSubmit(),copy=useStableCopy(),{account}=useManager();
   const [target,choose]=useState<SourceItem>(),[remove,ask]=useState<Card>(),[show,set]=useState(false);
   const write=team.type==="organization"&&!team.shared_personal&&team.role!=="viewer";
   const [q,filter]=useState("");
-  const results=list.data?.cards.filter(c=>(c.title+" "+(c.summary||"")).toLowerCase().includes(q.toLowerCase()));
+  const [limit,more]=useState(50);
+  const results=list.data?.filter(c=>(c.title+" "+(c.summary||"")).toLowerCase().includes(q.toLowerCase()));
   return <>
     {write&&account.workspaceAccess&&<div>
       <button onClick={()=>set(!show)} aria-expanded={show} disabled={edit.busy}><Plus size={15}/>{t("从个人空间复制卡片")}</button>
@@ -118,15 +195,16 @@ function TeamKnowledge({team}:TeamProps){
       </section>}
     </div>}
     <Status {...edit}/><Status {...list}/>
-    {list.data&&<input type="search" aria-label={t("搜索空间卡片")} placeholder={t("搜索空间卡片")} value={q} onChange={e=>filter(e.target.value)}/>}
+    {list.data&&<input type="search" aria-label={t("搜索空间卡片")} placeholder={t("搜索空间卡片")} value={q} onChange={e=>{filter(e.target.value);more(50);}}/>}
     {results&&!results.length&&<p className="mg-dim">{t("未找到卡片")}</p>}
-    {results?.map(c=><div className="mg-entry" key={c.id}>
+    {results?.slice(0,limit).map(c=><div className="mg-entry" key={c.id}>
       <h4>{c.title}</h4>{c.summary&&<p>{c.summary}</p>}
       <div className="mg-between"><small>{c.owner_name}</small>
-        {team.type==="organization"&&!team.shared_personal&&c.source!=="owner"&&(permitted(team)||c.owner_id===account.device?.account)&&
+        {write&&c.source!=="owner"&&(permitted(team)||c.owner_id===account.device?.account)&&
           <button disabled={edit.busy} onClick={()=>ask(c)}>{t("移出团队")}</button>}
       </div>
     </div>)}
+    {results&&results.length>limit&&<button onClick={()=>more(limit+50)}>{t("更多")}</button>}
     {remove&&<Confirm title={t("将此卡片移出团队？")} close={()=>ask(undefined)} confirm={()=>{
       ask(undefined);void edit.run(async call=>{await call({action:"withdrawCard",id:team.id,target:remove.id,confirmed:true});list.reload();return t("已移出团队");});
     }}><p>{remove.title}</p></Confirm>}
@@ -144,30 +222,38 @@ function ViewCanvas({id}:{id:string}){
     </>}
   </div>;
 }
-function Canvases({team}:TeamProps){
-  const list=useRemote<{canvases:CanvasRow[]}>({action:"canvases",query:{team_id:team.id}}),edit=useSubmit();
+function Canvases({team,list}:TeamProps&{list:ReturnType<typeof useCanvases>}){
+  const edit=useSubmit();
+  const [q,filter]=useState(""),[limit,more]=useState(50);
+  const results=list.data?.canvases.filter(c=>c.title.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()));
   const [current,show]=useState(""),[name,type]=useState(""),[creating,create]=useState(false);
   return <>
     {team.role!=="viewer"&&team.type==="organization"&&!team.shared_personal&&
       (creating?<form className="mg-card" onSubmit={e=>{e.preventDefault();if(!name.trim())return;void edit.run(async call=>{
         const v=await call<{project_id:string}>({action:"newTeamCanvas",body:{team_id:team.id,title:name.trim()}});
-        create(false);type("");list.reload();show(v.project_id);return t("团队画布已创建");
+        create(false);type("");filter("");more(50);list.reload();show(v.project_id);return t("团队画布已创建");
       });}}>
         <label>{t("画布名称")}<input required value={name} maxLength={200} onChange={e=>type(e.target.value)} disabled={edit.busy}/></label>
         <div className="mg-row"><button type="submit" disabled={edit.busy||!name.trim()} className="mg-primary">{t("创建")}</button>
           <button type="button" disabled={edit.busy} onClick={()=>create(false)}>{t("取消")}</button></div>
       </form>:<div><button onClick={()=>create(true)}><FolderPlus size={16}/>{t("新建团队画布")}</button></div>)}
     <Status {...edit}/><Status {...list}/>
-    {list.data&&!list.data.canvases.length&&<p>{t("暂无画布")}</p>}
-    {list.data?.canvases.map(c=><div className="mg-entry" key={c.id}>
+    {list.data&&<input type="search" aria-label={t("搜索空间画布")} placeholder={t("搜索空间画布")} value={q}
+      onChange={event=>{filter(event.target.value);more(50);}}/>}
+    {results&&!results.length&&<p>{t(q.trim()?"未找到画布":"暂无画布")}</p>}
+    {results?.slice(0,limit).map(c=><div className="mg-entry" key={c.id}>
       <div className="mg-between"><div><h4>{c.title}</h4><small>{t("{0} 个节点",c.node_count)}</small></div>
         <button aria-expanded={current===c.id} onClick={()=>show(current===c.id?"":c.id)}>{t(current===c.id?"收起":"预览")}</button></div>
       {current===c.id&&<ViewCanvas id={c.id}/>}
     </div>)}
+    {results&&results.length>limit&&<button onClick={()=>more(limit+50)}>{t("更多")}</button>}
   </>;
 }
 const tabs={members:"成员",cards:"知识库",canvases:"画布"};
-function TeamView({team,reload}:TeamProps){
+export function TeamView({team,reload}:TeamProps){
+  const members=useMembers(team.id),cards=useCards(team),canvases=useCanvases(team.id);
+  const metric=(count?:number,error?:string)=>count??(error?"—":"…");
+  const personal=team.type==="personal";
   const [tab,select]=useState<keyof typeof tabs>("members"),[editing,edit]=useState(false),[confirm,ask]=useState(false);
   const [typed,type]=useState("");
   const submit=useSubmit(),m=useManager();
@@ -178,12 +264,17 @@ function TeamView({team,reload}:TeamProps){
         {organization&&permitted(team)&&<button onClick={()=>edit(true)}><Pencil size={14}/>{t("编辑团队")}</button>}
       </div>
       {team.description&&<p>{team.description}</p>}
-      <small>{t(roles[team.role])} · {t("{0} 位成员",team.member_count)}</small>
+      <small>{t(roles[team.role])}</small>
+      <div className="mg-space-counts" role="status">
+        <span>{t("成员")} <strong>{metric(members.data?.members.length,members.error)}</strong></span>
+        <span>{t(personal?"个人卡片":"团队知识")} <strong>{personal&&!m.account.workspaceAccess?"—":metric(cards.data?.length,cards.error)}</strong></span>
+        <span>{t("画布")} <strong>{metric(canvases.data?.canvases.length,canvases.error)}</strong></span>
+      </div>
     </div>}
-    <Tabs labels={tabs} value={tab} change={select} disabled={editing}/>
-    <div className="mg-stack" hidden={tab!=="members"}>{tab==="members"&&<Members team={team} reload={reload}/>}</div>
-    {tab==="cards"&&<TeamKnowledge team={team} reload={reload}/>}
-    {tab==="canvases"&&<Canvases team={team} reload={reload}/>}
+    <Tabs labels={personal?{...tabs,cards:"个人卡片"}:tabs} value={tab} change={select} disabled={editing}/>
+    <div className="mg-stack" hidden={tab!=="members"}>{tab==="members"&&<Members team={team} list={members} reload={reload}/>}</div>
+    {tab==="cards"&&(personal?<PersonalCards team={team} list={cards} reload={reload}/>:<TeamKnowledge team={team} list={cards} reload={reload}/>)}
+    {tab==="canvases"&&<Canvases team={team} list={canvases} reload={reload}/>}
     {organization&&team.role==="owner"&&tab==="members"&&!editing&&<details>
       <summary>{t("高级管理")}</summary>
       <div><button type="button" className="mg-danger" disabled={submit.busy} onClick={()=>{ask(true);type("");}}>{t("解散团队")}</button></div>

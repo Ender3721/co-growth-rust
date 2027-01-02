@@ -83,6 +83,25 @@ def notices():
     return "\r\n".join(output).encode("utf8")
 
 
+def panels(binary=None):
+    # Publish separately to the authenticated API, never in the portable ZIP.
+    dist=ROOT/"apps/web/dist"
+    selected={}
+    for kind in ("Roles","Statistics","Staff","Inbox","Review"):
+        items=list((dist/"assets").glob(kind+"-*.js"))
+        if len(items)!=1 or items[0].is_symlink() or not items[0].is_file():
+            raise RuntimeError("Expected a single isolated module for "+kind)
+        path=items[0]
+        raw=path.read_bytes()
+        if not 0<len(raw)<=256*1024 or binary and (raw in binary or hashlib.sha256(raw).hexdigest().encode() not in binary):
+            raise RuntimeError("Wrong binary or embedded restricted module: "+kind)
+        selected[path.relative_to(dist).as_posix()]=raw.decode("utf8")
+    OUT.mkdir(parents=True,exist_ok=True)
+    dest=OUT/("Co-Growth-Panels-"+VERSION+".json")
+    dest.write_bytes((json.dumps(selected,sort_keys=True,ensure_ascii=False,separators=(",",":"))+"\n").encode("utf8"))
+    print(dest.relative_to(ROOT),len(selected),"role-specific modules")
+
+
 def main():
     if sys.platform != "win32" or ("host: " + TARGET) not in subprocess.check_output(["rustc", "-vV"], text=True):
         raise SystemExit("Use the Windows x64 MSVC Rust toolchain")
@@ -101,6 +120,7 @@ def main():
     for word in (str(home), str(ROOT), "CO_GROWTH_TEST_PORT", "CO_GROWTH_WEB", "CO_GROWTH_CLOUD_TOKEN"):
         if any(word.encode(encoding) in binary for encoding in ("utf8", "utf-16le")):
             raise RuntimeError("Unexpected debug, local path or credential option in release build")
+    panels(binary)
     items = {"Co-Growth.exe": binary, "LICENSE": (ROOT / "LICENSE").read_bytes(),
              "使用说明.txt": (ROOT / "docs/启动说明.txt").read_text("utf8").replace("\n", "\r\n").encode("utf-8-sig"),
              "THIRD-PARTY.txt": notices()}

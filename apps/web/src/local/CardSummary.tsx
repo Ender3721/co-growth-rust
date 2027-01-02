@@ -45,22 +45,27 @@ export function cardLabel(item:ProjectSummary){
   return name||(code?codeTitle:Array.from(first).slice(0,72).join(""))||(image||item.image?"图片卡片":"未命名卡片");
 }
 
-export function CardSummary({item,repo,collapsed}:{item:ProjectSummary;repo:Repository;collapsed?:boolean}){
+export function CardSummary({item,repo,collapsed,type,mastery}:{
+  item:ProjectSummary;repo:Repository;collapsed?:boolean;type?:string;mastery?:number;
+}){
   const {image,code,language,body}=snippet(item.excerpt??"");
   const name=snippet(item.image?.name||image).body;
   const photo=!!image||!!item.image;
   const Icon=item.privacyLocked?LockKeyhole:photo?Picture:code?Braces:FileText;
-  const label=item.privacyLocked?t("隐私已锁"):photo?t("图片"):code?(language||t("代码")):t("卡片");
+  const label=item.privacyLocked?t("隐私已锁"):type??(photo?t("图片"):code?(language||t("代码")):t("卡片"));
   const title=item.title,first=body.split("\n")[0];
   const text=!code&&title===first.replace(/^[-*] /,"")?body.slice(first.length).trim():body;
   return <div className="lc-card-summary">
     <div className="lc-card-meta">
-      <span title={label}><Icon size={15}/>{(item.privacyLocked||photo||code)&&label}</span>
+      <span title={label}><Icon size={15}/>{(type||item.privacyLocked||photo||code)&&label}</span>
       {item.updated>0&&<time dateTime={new Date(item.updated).toISOString()} title={new Date(item.updated).toLocaleString()}>
-        {new Date(item.updated).toLocaleDateString(intlLocale())}
+        {new Date(item.updated).toLocaleDateString(intlLocale(),{...(new Date(item.updated).getFullYear()===new Date().getFullYear()?{}:{year:"numeric"}),month:"short",day:"numeric"})}
       </time>}
     </div>
     <h3 title={title}>{title}</h3>
+    {!collapsed&&!item.privacyLocked&&mastery!=null&&<div className="lc-card-progress">
+      <span>{t("熟练度 {0}%",mastery)}</span><i><b style={{width:Math.max(0,Math.min(100,mastery))+"%"}}/></i>
+    </div>}
     {!collapsed&&<div className={"lc-card-body"+(photo&&text?" with-image":"")}>
       {!item.privacyLocked&&photo&&<Cover item={item} name={name||title} repo={repo}/>}
       {item.privacyLocked?<p className="lc-card-blank">{t(item.viewProtected?"联网验证查看密钥后可阅读。":"打开卡片查看正文")}</p>:code?<pre><code>{text}</code></pre>:text?<p>{text}</p>:!photo&&!body&&
