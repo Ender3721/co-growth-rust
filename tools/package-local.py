@@ -102,9 +102,21 @@ def panels(binary=None):
     print(dest.relative_to(ROOT),len(selected),"role-specific modules")
 
 
+def startup_guide():
+    text = (ROOT / "docs/启动说明.txt").read_text("utf-8-sig")
+    if not text.startswith(f"Co-Growth 本地版 {VERSION} · "):
+        raise RuntimeError("Update the version heading in docs/启动说明.txt")
+    readme = (ROOT / "README.md").read_text("utf8")
+    for url in (f"releases/download/local-v{VERSION}/{NAME}.zip", f"releases/tag/local-v{VERSION}"):
+        if url not in readme:
+            raise RuntimeError(f"Update the Windows download links in README.md for {VERSION}")
+    return text.replace("\n", "\r\n").encode("utf-8-sig")
+
+
 def main():
     if sys.platform != "win32" or ("host: " + TARGET) not in subprocess.check_output(["rustc", "-vV"], text=True):
         raise SystemExit("Use the Windows x64 MSVC Rust toolchain")
+    guide = startup_guide()
     OUT.mkdir(parents=True, exist_ok=True)
     home = Path.home()
     env = dict(os.environ)
@@ -122,7 +134,7 @@ def main():
             raise RuntimeError("Unexpected debug, local path or credential option in release build")
     panels(binary)
     items = {"Co-Growth.exe": binary, "LICENSE": (ROOT / "LICENSE").read_bytes(),
-             "使用说明.txt": (ROOT / "docs/启动说明.txt").read_text("utf8").replace("\n", "\r\n").encode("utf-8-sig"),
+             "使用说明.txt": guide,
              "THIRD-PARTY.txt": notices()}
     file = OUT / (NAME + ".zip")
     with zipfile.ZipFile(file, "w") as archive:
